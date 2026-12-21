@@ -1,5 +1,5 @@
 {
-  "_note": "경쟁 판매자 유형. count만큼 개별 판매자가 생기고 각자 조금씩 다른 값을 갖습니다. categories 또는 crops로 취급 품목을 정합니다.",
+  "_note": "경쟁 판매자 중 농가가 아닌 유통업체(대형마트, 온라인 도매 셀러, 재래시장 상인). 농가 판매자는 farms.json·farmerPersonas.json의 농가 풀에서 만들어집니다. count만큼 개별 판매자가 생기고 각자 조금씩 다른 값을 갖습니다.",
   "sellerTypes": [
     {
       "id": "big_mart",
@@ -30,35 +30,9 @@
       "customerShippingFee": 3000,
       "stockPerDay": -1,
       "sellsOutOfSeason": true,
-      "exposure": 0.6
-    },
-    {
-      "id": "direct_farm",
-      "name": "산지 직송 농가",
-      "count": 4,
-      "channels": [
-        "online"
-      ],
-      "categories": [
-        "fruit",
-        "vegetable",
-        "herb"
-      ],
-      "crops": [],
-      "priceMultiplier": {
-        "mean": 1.05,
-        "sd": 0.06
-      },
-      "attributes": {
-        "quality": 0.75,
-        "rating": 0.8,
-        "origin": 0.6,
-        "freshness": 0.6
-      },
-      "customerShippingFee": 3500,
-      "stockPerDay": 8,
-      "sellsOutOfSeason": false,
-      "exposure": 0.4
+      "exposure": 0.6,
+      "repriceEveryDays": 7,
+      "marketFollow": 0.6
     },
     {
       "id": "discount_wholesaler",
@@ -86,62 +60,9 @@
       "customerShippingFee": 3000,
       "stockPerDay": -1,
       "sellsOutOfSeason": true,
-      "exposure": 0.6
-    },
-    {
-      "id": "brand_farm",
-      "name": "유명 브랜드 농장",
-      "count": 1,
-      "channels": [
-        "online"
-      ],
-      "categories": [
-        "fruit"
-      ],
-      "crops": [],
-      "priceMultiplier": {
-        "mean": 1.35,
-        "sd": 0.05
-      },
-      "attributes": {
-        "quality": 0.95,
-        "rating": 0.92,
-        "origin": 0.7,
-        "freshness": 0.8
-      },
-      "customerShippingFee": 0,
-      "stockPerDay": 15,
-      "sellsOutOfSeason": false,
-      "exposure": 0.7
-    },
-    {
-      "id": "other_region",
-      "name": "타 지역 대체 상품",
-      "count": 2,
-      "channels": [
-        "online"
-      ],
-      "categories": [],
-      "crops": [
-        "bansi",
-        "minari",
-        "jujube",
-        "peach"
-      ],
-      "priceMultiplier": {
-        "mean": 0.95,
-        "sd": 0.05
-      },
-      "attributes": {
-        "quality": 0.6,
-        "rating": 0.65,
-        "origin": 0.0,
-        "freshness": 0.5
-      },
-      "customerShippingFee": 3000,
-      "stockPerDay": 20,
-      "sellsOutOfSeason": false,
-      "exposure": 0.5
+      "exposure": 0.6,
+      "repriceEveryDays": 3,
+      "marketFollow": 1.0
     },
     {
       "id": "local_market",
@@ -171,7 +92,9 @@
       "customerShippingFee": 0,
       "stockPerDay": 10,
       "sellsOutOfSeason": false,
-      "exposure": 1.0
+      "exposure": 1.0,
+      "repriceEveryDays": 1,
+      "marketFollow": 0.8
     }
   ]
 }

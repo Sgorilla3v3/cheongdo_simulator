@@ -19,6 +19,12 @@ export interface Seller {
   stockPerDay: number; // -1 무제한 (NPC)
   sellsOutOfSeason: boolean;
   exposure: number;
+  /** 며칠마다 가격을 다시 정하는지 */
+  repriceEveryDays: number;
+  /** 시세 변화를 가격에 반영하는 정도 (0 = 고정가) */
+  marketFollow: number;
+  /** 농가 풀에서 온 판매자 */
+  farmId?: string;
 }
 
 function attributesFrom(c: Content, src: Record<string, number>, r?: Rng): Float64Array {
@@ -47,6 +53,7 @@ export function generateNpcSellers(c: Content, worldSeed: number): Seller[] {
         ratingIndex, ratingCount: 50,
         customerShippingFee: t.customerShippingFee, stockPerDay: t.stockPerDay,
         sellsOutOfSeason: t.sellsOutOfSeason, exposure: t.exposure,
+        repriceEveryDays: t.repriceEveryDays, marketFollow: t.marketFollow,
       });
     }
   }
@@ -65,6 +72,8 @@ export function createPlayerSeller(c: Content, s: Scenario, id = "player#1"): Se
     customerShippingFee: s.player.customerShippingFee,
     stockPerDay: 0, sellsOutOfSeason: false,
     exposure: 0, // 플레이어 노출은 고객의 퍼널 단계로 결정
+    repriceEveryDays: s.player.pricing.reviewEveryDays,
+    marketFollow: s.player.pricing.mode === "fixed" ? 0 : 1,
   };
 }
 

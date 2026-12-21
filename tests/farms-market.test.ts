@@ -1,0 +1,149 @@
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
+import { validateMarketing } from "../src/content/validate.ts";
+import { generateFarms, seasonCurve } from "../src/sim/farms.ts";
+import { MarketIndex } from "../src/sim/marketIndex.ts";
+import { Rng } from "../src/sim/rng.ts";
+import { simulate } from "../src/sim/simulation.ts";
+
+const DIR = join(import.meta.dirname, "../content");
+const c = loadContent(DIR);
+const m = loadMarketing(DIR);
+const scenario = (name = "default") => loadScenario(join(DIR, `scenarios/${name}.json`));
+
+describe("경쟁 농가 풀", () => {
+  const farms = generateFarms(c, m, 42);
+
+  it("시도별 농가 수 × 1/1000만큼 생기고, 청도 농가는 따로 있음", () => {
+    expect(farms.length).toBeGreaterThan(960);
+    expect(farms.length).toBeLessThan(990);
+    expect(farms.filter((f) => f.regionId === "cheongdo").length).toBe(Math.round(7500 * c.farms.scale));
+  });
+
+  it("판매 성향 비율이 데이터와 비슷함 (±5%p)", () => {
+    const sum = c.farmerPersonas.reduce((a, p) => a + p.share, 0);
+    c.farmerPersonas.forEach((fp, i) => {
+      const got = farms.filter((f) => f.personaIndex === i).length / farms.length;
+      expect(Math.abs(got - fp.share / sum)).toBeLessThan(0.05);
+    });
+  });
+
+  it("작물별 재배 농가 비율이 growerShare와 비슷하고, 재배 지역 집중도가 반영됨", () => {
+    const growers = (id: string, region?: string) =>
+      farms.filter((f) => (!region || f.regionId === region) && f.crops.some((x) => x.cropId === id)).length;
+    expect(growers("rice") / farms.length).toBeGreaterThan(0.38);
+    expect(growers("rice") / farms.length).toBeLessThan(0.52);
+    // 반시는 청도 집중: 청도 농가 비율이 전국 비율보다 훨씬 높음
+    const cheongdo = farms.filter((f) => f.regionId === "cheongdo").length;
+    expect(growers("bansi", "cheongdo") / cheongdo).toBeGreaterThan((growers("bansi") / farms.length) * 5);
+  });
+
+  it("온라인 비중이 있는 성향만 온라인 판매자가 되고, 청도 농가는 원산지 값이 높음", () => {
+    const originI = c.factors.findIndex((f) => f.id === "origin");
+    for (const f of farms) {
+      const fp = c.farmerPersonas[f.personaIndex]!;
+      if (f.seller) {
+        expect(fp.online).not.toBeNull();
+        expect(f.seller.attributes[originI]!).toBeGreaterThan(f.regionId === "cheongdo" ? 0.6 : -1);
+      } else if (f.crops.length > 0) {
+        expect((fp.channels.online ?? 0) === 0 || !fp.online).toBe(true);
+      }
+    }
+  });
+
+  it("같은 시드 → 같은 농가 풀", () => {
+    const again = generateFarms(c, m, 42);
+    expect(again.map((f) => f.crops.map((x) => x.cropId + x.plots).join()).join("|"))
+      .toBe(farms.map((f) => f.crops.map((x) => x.cropId + x.plots).join()).join("|"));
+  });
+});
+
+describe("도매 시세", () => {
+  const farms = generateFarms(c, m, 42);
+  const peach = c.crops.find((x) => x.id === "peach")!;
+
+  it("수확기 곡선은 평균 1이고 가운데 달이 가장 많음", () => {
+    const v = peach.harvestMonths.map((mo) => seasonCurve(peach, mo, 0.6));
+    expect(v.reduce((a, b) => a + b, 0) / v.length).toBeCloseTo(1, 6);
+    expect(Math.max(...v)).toBeGreaterThan(v[0]!);
+  });
+
+  it("물량이 몰리면 시세가 내려감 (첫물 > 성수기)", () => {
+    const mi = new MarketIndex({ ...c, farms: { ...c.farms, market: { ...c.farms.market, dailyNoiseSd: 0 } } }, farms, 1);
+    const rng = new Rng(1);
+    mi.update(6, 1, new Map(), rng);
+    const first = mi.index.get("peach")!;
+    mi.update(7, 1, new Map(), rng);
+    const peak = mi.index.get("peach")!;
+    expect(first).toBeGreaterThan(peak);
+  });
+
+  it("플레이어가 공판장에 많이 내면 다음 날 시세가 내려감", () => {
+    const quiet = { ...c, farms: { ...c.farms, market: { ...c.farms.market, dailyNoiseSd: 0 } } };
+    const a = new MarketIndex(quiet, farms, 1);
+    const b = new MarketIndex(quiet, farms, 1);
+    a.update(7, 1, new Map(), new Rng(1));
+    b.update(7, 1, new Map([["peach", a.expectedSupply("peach")]]), new Rng(1));
+    expect(b.index.get("peach")!).toBeLessThan(a.index.get("peach")!);
+  });
+
+  it("수확기가 아니면 지수 1, 소매 기준가는 제철 외 배수", () => {
+    const mi = new MarketIndex(c, farms, 1);
+    mi.update(1, 1, new Map(), new Rng(1));
+    expect(mi.index.get("peach")).toBe(1);
+    expect(mi.retailRef(peach, 1)).toBe(peach.basePrice * c.economy.outOfSeasonPriceMultiplier);
+  });
+
+  it("시뮬레이션: 하루 기록에 수확기 작물 시세가 남고, 경락가가 시세를 따라감", () => {
+    const r = simulate(c, m, scenario("orchard"));
+    const july = r.days.filter((d) => d.month === 7);
+    expect(july.every((d) => d.marketIndex.peach !== undefined)).toBe(true);
+    expect(r.days.filter((d) => d.month === 1).every((d) => d.marketIndex.peach === undefined)).toBe(true);
+    const sales = r.days.flatMap((d) => d.auctionSales.filter((a) => a.crop === "peach").map((a) => ({ a, idx: d.marketIndex.peach! })));
+    expect(sales.length).toBeGreaterThan(0);
+    for (const { a, idx } of sales) expect(a.price / (peach.basePrice * idx * m.auctions.priceModel.baseRate)).toBeGreaterThan(0.5);
+  });
+
+  it("농가 온라인 판매량은 생산량 × 온라인 비중을 넘지 않음", () => {
+    const r = simulate(c, m, scenario("orchard"));
+    const farmSold = r.npc.filter((n) => n.typeId.startsWith("farm:")).reduce((a, n) => a + n.onlineUnits, 0);
+    expect(farmSold).toBeGreaterThan(0);
+    expect(r.npc.filter((n) => n.typeId.startsWith("farm:")).every((n) => n.units === n.onlineUnits)).toBe(true);
+  });
+
+  it("가격 고정 모드는 시세와 관계없이 기준가 × 배수, 시세 반영 모드는 시세를 따라감", () => {
+    const paidPrices = (mode: "fixed" | "followMarket") => {
+      const s = scenario("orchard");
+      s.player.plots = { peach: 60 };
+      s.player.pricing = { mode, reviewEveryDays: 7 };
+      const r = simulate(c, m, s);
+      const fee = s.player.customerShippingFee;
+      // 고객별 주문 금액에서 택배비·추가 운임을 빼면 게시 가격
+      const extra = (ri: number) => r.pool.regions[ri]!.extraShipping;
+      return new Set(r.customers.filter((x) => x.orders === 1).map((x) => x.spend - fee - extra(x.regionIndex)));
+    };
+    const fixed = paidPrices("fixed");
+    // 수확기가 끝난 뒤 남은 재고는 제철 외 가격(× outOfSeasonPriceMultiplier)
+    for (const p of fixed) expect([35000, 35000 * c.economy.outOfSeasonPriceMultiplier]).toContain(p);
+    expect(paidPrices("followMarket").size).toBeGreaterThan(1);
+  });
+});
+
+describe("농가 데이터 검증", () => {
+  it("없는 지역·작물 참조는 오류", () => {
+    const bad = {
+      ...c,
+      farms: { ...c.farms, regions: [...c.farms.regions, { region: "mars", farms: 10, verified: false }] },
+      farmerPersonas: [...c.farmerPersonas, { ...c.farmerPersonas[0]!, id: "x", cropFocus: { banana: 2 } }],
+    };
+    const errs = validateMarketing(bad, m).filter((i) => i.level === "error").map((i) => i.msg).join("\n");
+    expect(errs).toMatch(/mars/);
+    expect(errs).toMatch(/banana/);
+  });
+
+  it("온라인 비중이 있는데 온라인 설정이 없으면 오류", () => {
+    const bad = { ...c, farmerPersonas: [{ ...c.farmerPersonas[0]!, id: "y", channels: { online: 1 }, online: null }] };
+    expect(validateMarketing(bad, m).some((i) => i.level === "error" && /online 설정/.test(i.msg))).toBe(true);
+  });
+});

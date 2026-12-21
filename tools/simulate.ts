@@ -168,11 +168,41 @@ for (const d of all) for (const a of d.auctionSales) {
 console.log("\n[공판장 출하]");
 console.table(Object.fromEntries([...auc].map(([k, v]) => [k, { 출하: v.qty, "평균 경락가": won(v.gross / v.qty) }])));
 
+// 농가 풀과 시세
+const fpName = new Map(c.farmerPersonas.map((x) => [`farm:${x.id}`, `농가: ${x.name}`]));
+const typeName = (id: string) => fpName.get(id) ?? c.sellerTypes.find((x) => x.id === id)?.name ?? id;
+console.log(`\n[경쟁 농가 풀] 전국 ${r.farms.length}곳 (농가 ${c.farms.totalFarms.toLocaleString()}가구 × ${c.farms.scale}) · 온라인 판매 ${r.farms.filter((f) => f.seller).length}곳`);
+console.table(Object.fromEntries(c.farmerPersonas.map((fp, i) => {
+  const fs = r.farms.filter((f) => f.personaIndex === i);
+  return [fp.name, { 농가: fs.length, 청도: fs.filter((f) => f.regionId === m.regions.home).length, "작물 수(평균)": (fs.reduce((a, f) => a + f.crops.length, 0) / Math.max(1, fs.length)).toFixed(1) }];
+})));
+const myCrops = Object.keys(s.player.plots).filter((k) => (s.player.plots[k] ?? 0) > 0);
+console.log("\n[내 작물의 경쟁 농가와 시세] 시세 지수 1 = 평년, 낮을수록 물량이 몰림");
+console.table(Object.fromEntries(myCrops.map((id) => {
+  const growers = r.farms.filter((f) => f.crops.some((x) => x.cropId === id));
+  const idx = all.filter((d) => d.marketIndex[id] !== undefined).map((d) => d.marketIndex[id]!);
+  const byMonth = new Map<number, number[]>();
+  for (const d of all) if (d.marketIndex[id] !== undefined) (byMonth.get(d.month) ?? byMonth.set(d.month, []).get(d.month)!).push(d.marketIndex[id]!);
+  const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+  return [cropName.get(id), {
+    "재배 농가": growers.length, 청도: growers.filter((f) => f.regionId === m.regions.home).length,
+    "온라인 판매": growers.filter((f) => f.seller).length,
+    "평균 시세": idx.length ? avg(idx).toFixed(2) : "-",
+    "월별 시세": [...byMonth].map(([mo, v]) => `${mo}월 ${avg(v).toFixed(2)}`).join(" · "),
+  }];
+})));
+
 // 시장 점유율 (전국 잠재 고객 수요 포함)
-const byType = new Map<string, number>();
-for (const x of r.npc) byType.set(x.typeId, (byType.get(x.typeId) ?? 0) + x.units);
-const online = sum(all, (d) => d.units.online);
-byType.set("player (온라인)", online);
-const tot = [...byType.values()].reduce((a, b) => a + b, 0);
-console.log("\n[소비자 판매 점유율]");
-console.table(Object.fromEntries([...byType].sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, { 판매: v, 점유율: pct(v, tot) }])));
+const share = new Map<string, { online: number; local: number }>();
+for (const x of r.npc) {
+  const v = share.get(typeName(x.typeId)) ?? { online: 0, local: 0 };
+  v.online += x.onlineUnits; v.local += x.units - x.onlineUnits;
+  share.set(typeName(x.typeId), v);
+}
+share.set("플레이어", { online: sum(all, (d) => d.units.online), local: 0 });
+const totOn = [...share.values()].reduce((a, b) => a + b.online, 0);
+const totLo = [...share.values()].reduce((a, b) => a + b.local, 0);
+console.log("\n[소비자 판매 점유율] 온라인 / 오프라인(로컬)");
+console.table(Object.fromEntries([...share].sort((a, b) => b[1].online - a[1].online).map(([k, v]) => [k, {
+  온라인: v.online, "온라인 점유율": pct(v.online, totOn), 오프라인: v.local, "오프라인 점유율": pct(v.local, totLo),
+}])));

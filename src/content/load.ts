@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   CalendarSchema, CategorySchema, CropSchema, EconomySchema, FactorSchema,
-  PersonaSchema, ScenarioSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema, SupportProgramsSchema,
+  PersonaSchema, ScenarioSchema, FarmerPersonaSchema, FarmsSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema, SupportProgramsSchema,
   type Content, type Scenario, type Marketing,
 } from "./schema.ts";
 
@@ -50,6 +50,8 @@ export function loadContent(dir: string): Content {
     crops: parseAll(CropSchema, [...list(readJson(join(dir, "crops.json")), "crops"), ...extra("crops", "crops")], "작물"),
     personas: parseAll(PersonaSchema, [...list(readJson(join(dir, "personas.json")), "personas"), ...extra("personas", "personas")], "페르소나"),
     sellerTypes: parseAll(SellerTypeSchema, [...list(readJson(join(dir, "sellerTypes.json")), "sellerTypes"), ...extra("sellerTypes", "sellerTypes")], "판매자 유형"),
+    farmerPersonas: parseAll(FarmerPersonaSchema, [...list(readJson(join(dir, "farmerPersonas.json")), "farmerPersonas"), ...extra("farmerPersonas", "farmerPersonas")], "농가 성향"),
+    farms: FarmsSchema.parse(readJson(join(dir, "farms.json"))),
     economy: EconomySchema.parse(readJson(join(dir, "economy.json"))),
   };
 }

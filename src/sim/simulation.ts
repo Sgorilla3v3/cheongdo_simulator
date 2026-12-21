@@ -7,7 +7,10 @@ import { Inventory } from "./inventory.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
 import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from "./market.ts";
-import { Rng } from "./rng.ts";
+import { Rng, hashSeed } from "./rng.ts";
+import { generateFarms, type Farm } from "./farms.ts";
+import { MarketIndex } from "./marketIndex.ts";
+import type { Crop } from "../content/schema.ts";
 import { createPlayerSeller, generateNpcSellers, type Channel, type Seller } from "./sellers.ts";
 
 /** 하루 정산 기록 (게임의 밤 정산 화면과 같은 단위) */
@@ -26,6 +29,8 @@ export interface DayRecord {
   lostAdOrders: number; // 광고로 사려던 고객이 재고가 없어 못 산 수
   auctionSales: { market: string; crop: string; qty: number; price: number }[];
   events: string[];
+  /** 수확기 작물의 도매 시세 지수 (1 = 평년) */
+  marketIndex: Record<string, number>;
   support: { stipend: number; subsidies: number; loanIn: number; interest: number; principal: number };
   cash: number; // 하루 끝 현금 잔액
 }
@@ -34,8 +39,9 @@ export interface SimResult {
   days: DayRecord[];
   customers: Customer[];
   pool: LatentPool;
-  npc: { id: string; typeId: string; name: string; units: number; revenue: number }[];
+  npc: { id: string; typeId: string; name: string; units: number; revenue: number; onlineUnits: number }[];
   npcUnmet: number;
+  farms: Farm[];
   playerRating: number;
   spendByChannel: Record<string, number>;
   revenueByChannel: Record<string, number>; // 획득 경로별 고객이 만든 온라인 매출
@@ -62,12 +68,20 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const QI = fi("quality"), FI = fi("freshness");
 
   const npc = generateNpcSellers(c, s.seed);
+  const farms = generateFarms(c, m, s.seed);
+  const farmById = new Map(farms.map((f) => [f.id, f]));
+  for (const f of farms) if (f.seller) npc.push(f.seller);
+  const market = new MarketIndex(c, farms, s.seed);
+  let auctionYesterday = new Map<string, number>(); // 플레이어 공판장 출하량 → 다음 날 시세 물량에 더함
+  const priceBook = new Map<string, Map<string, { price: number; season: boolean }>>(); // 판매자 → 작물 → 게시 가격
+  const repriceOffset = new Map<string, number>();
+  const farmCarry = new Map<string, number>();
   const player = createPlayerSeller(c, s);
   const inv = new Inventory(cal, crops);
   const pool = createLatentPool(c, m);
   const reps = c.personas.map((_, pi) => representative(c, pi));
   const customers: Customer[] = [];
-  const npcStats = new Map(npc.map((x) => [x.id, { units: 0, revenue: 0 }]));
+  const npcStats = new Map(npc.map((x) => [x.id, { units: 0, revenue: 0, onlineUnits: 0 }]));
   let npcUnmet = 0;
   const spendByChannel: Record<string, number> = {};
   const revenueByChannel: Record<string, number> = {};
@@ -102,9 +116,38 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       revenue: { online: 0, auction: 0, local: 0 },
       cost: { production: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, marketing: 0 },
       cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, auctionSales: [],
-      events: [], support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
+      events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
     const year = date.year;
+    market.update(date.month, year, auctionYesterday, rng);
+    auctionYesterday = new Map();
+    for (const crop of c.crops) if (inSeason(crop, date.month)) rec.marketIndex[crop.id] = market.index.get(crop.id) ?? 1;
+
+    /** 판매자의 게시 가격: repriceEveryDays마다 시세(이동 평균)를 marketFollow만큼 반영해 다시 정함 */
+    const priceFor = (sel: Seller, crop: Crop): number => {
+      const season = inSeason(crop, date.month);
+      let book = priceBook.get(sel.id);
+      if (!book) priceBook.set(sel.id, (book = new Map()));
+      let off = repriceOffset.get(sel.id);
+      if (off === undefined) repriceOffset.set(sel.id, (off = hashSeed(sel.id) % sel.repriceEveryDays));
+      const cur = book.get(crop.id);
+      if (cur && cur.season === season && (day + off) % sel.repriceEveryDays !== 0) return cur.price;
+      const base = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier);
+      const idx = season ? (market.smooth.get(crop.id) ?? 1) : 1;
+      const price = Math.round(base * sel.priceMultiplier * (1 + sel.marketFollow * (idx - 1)));
+      book.set(crop.id, { price, season });
+      return price;
+    };
+    /** 농가 판매자의 오늘 온라인 물량 = 생산량 × 온라인 비중 (소수는 다음 날로) */
+    const farmStock = (farm: Farm, crop: Crop): number => {
+      const fc = farm.crops.find((x) => x.cropId === crop.id);
+      if (!fc) return 0;
+      const k = `${farm.id}|${crop.id}`;
+      const acc = (farmCarry.get(k) ?? 0) + market.produced(crop, fc.plots, date.month, year) * farm.channels.online;
+      const q = Math.floor(acc);
+      farmCarry.set(k, acc - q);
+      return q;
+    };
 
     // 0) 매월 첫날: 지원사업 신청·선정, 정착지원금, 대출 이자·상환
     if (date.day === 1) {
@@ -137,8 +180,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     for (const [cropId, plots] of Object.entries(s.player.plots)) {
       const crop = crops.get(cropId)!;
       if (!plots || !inSeason(crop, date.month)) continue;
-      const perDay = (plots * crop.yieldPerPlot * harvestsPerSeason(cal, crop)) / (crop.harvestMonths.length * cal.daysPerMonth);
-      const acc = (carry.get(cropId) ?? 0) + perDay;
+      const acc = (carry.get(cropId) ?? 0) + market.produced(crop, plots, date.month, year);
       const units = Math.floor(acc);
       carry.set(cropId, acc - units);
       inv.add(cropId, units, day);
@@ -154,13 +196,15 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           const crop = crops.get(cropId)!;
           const season = inSeason(crop, date.month);
           if (!season && !sel.sellsOutOfSeason) continue;
-          const ref = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier);
+          const farm = sel.farmId ? farmById.get(sel.farmId) : undefined;
+          const stock = farm ? farmStock(farm, crop) : sel.stockPerDay < 0 ? Infinity : sel.stockPerDay;
+          if (stock <= 0) continue;
           const ci = catIdx.get(crop.category)!;
           const key = `${ch}:${ci}`;
           if (!npcGroups.has(key)) npcGroups.set(key, []);
           npcGroups.get(key)!.push({
-            seller: sel, crop, channel: ch, categoryIndex: ci, ref, price: Math.round(ref * sel.priceMultiplier),
-            stock: sel.stockPerDay < 0 ? Infinity : sel.stockPerDay, attributes: sel.attributes,
+            seller: sel, crop, channel: ch, categoryIndex: ci, ref: market.retailRef(crop, date.month),
+            price: priceFor(sel, crop), stock, attributes: sel.attributes,
           });
         }
       }
@@ -169,14 +213,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     if (player.channels.includes("online")) {
       for (const cropId of inv.cropIds()) {
         const crop = crops.get(cropId)!;
-        const ref = crop.basePrice * (inSeason(crop, date.month) ? 1 : eco.outOfSeasonPriceMultiplier);
+        const ref = market.retailRef(crop, date.month);
         const attrs = Float64Array.from(player.attributes);
         if (FI >= 0) attrs[FI] = player.attributes[FI]! * inv.oldestValue(cropId, day);
         const ci = catIdx.get(crop.category)!;
         if (!playerListings.has(ci)) playerListings.set(ci, []);
         playerListings.get(ci)!.push({
           seller: player, crop, channel: "online", categoryIndex: ci, ref,
-          price: Math.round(ref * player.priceMultiplier), stock: inv.stock(cropId), attributes: attrs,
+          price: priceFor(player, crop), stock: inv.stock(cropId), attributes: attrs,
         });
       }
     }
@@ -243,7 +287,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       if (k <= 0) return;
       localCap.set(cropId, capLeft(cropId) - k);
       for (const part of inv.take(cropId, k, day)) {
-        const gross = part.qty * Math.round(crop.basePrice * eco.localStore.priceRate * part.value);
+        const gross = part.qty * Math.round(market.retailRef(crop, date.month) * eco.localStore.priceRate * part.value);
         rec.units.local += part.qty;
         countCrop(cropId, part.qty, true);
         rec.revenue.local += gross;
@@ -258,9 +302,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const reserve = player.channels.includes("online") ? Math.ceil(avg * s.player.sales.onlineReserveDays) : 0;
       const excess = inv.stock(cropId) - reserve;
       if (excess > 0) {
-        const mk = s.player.sales.useAuction ? bestAuctionMarket(m.auctions, crop, date.month) : undefined;
+        const idx = market.index.get(cropId) ?? 1;
+        const mk = s.player.sales.useAuction ? bestAuctionMarket(m.auctions, crop, date.month, idx) : undefined;
         if (mk) {
-          const price = auctionPrice(m.auctions, crop, date.month, rng);
+          const price = auctionPrice(m.auctions, crop, idx, rng);
+          auctionYesterday.set(cropId, (auctionYesterday.get(cropId) ?? 0) + excess);
           for (const part of inv.take(cropId, excess, day)) {
             const gross = part.qty * Math.round(price * part.value);
             rec.units.auction += part.qty;
@@ -368,6 +414,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       if (!sel.isPlayer) {
         const st = npcStats.get(sel.id)!;
         st.units++; st.revenue += paid;
+        if (l.channel === "online") st.onlineUnits++;
         return;
       }
       // 플레이어 판매
@@ -415,6 +462,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         countCrop(l.crop.id, q, false);
         const st = npcStats.get(l.seller.id)!;
         st.units += q; st.revenue += q * (l.price + l.seller.customerShippingFee);
+        if (ch === "online") st.onlineUnits += q;
       });
       npcUnmet += Math.max(0, Math.round(want) - sold);
     }
@@ -423,7 +471,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   return {
     days, customers, pool,
     npc: npc.map((x) => ({ id: x.id, typeId: x.typeId, name: x.name, ...npcStats.get(x.id)! })),
-    npcUnmet,
+    npcUnmet, farms,
     playerRating: player.ratingIndex >= 0 ? player.attributes[player.ratingIndex]! : 0,
     spendByChannel, revenueByChannel, cropUnits,
     applications: support.applications,

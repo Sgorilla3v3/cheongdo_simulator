@@ -110,6 +110,40 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   const shareSum = Object.values(c.economy.costShares).reduce((a, b) => a + b, 0);
   if (Math.abs(shareSum - 1) > 0.01) err(`economy.costShares 합계가 1이 아님 (${shareSum})`);
   const cropIds = new Set(c.crops.map((x) => x.id));
+  // 농가 풀
+  const regionIds = new Set(m.regions.regions.map((r) => r.id));
+  const catIds = new Set(c.categories.map((x) => x.id));
+  const factorIds = new Set(c.factors.map((x) => x.id));
+  const fpSeen = new Set<string>();
+  for (const fp of c.farmerPersonas) {
+    if (fpSeen.has(fp.id)) err(`농가 성향 id 중복: ${fp.id}`);
+    fpSeen.add(fp.id);
+    if (Object.values(fp.channels).reduce((a, b) => a + (b ?? 0), 0) <= 0) err(`농가 성향 ${fp.id}: 판매처 비중이 모두 0`);
+    for (const k of [...Object.keys(fp.cropFocus), ...Object.keys(fp.plotScale)]) {
+      if (k !== "default" && !cropIds.has(k) && !catIds.has(k)) err(`농가 성향 ${fp.id}: 없는 작물·품목군 '${k}'`);
+    }
+    const online = (fp.channels.online ?? 0) > 0;
+    if (online && !fp.online) err(`농가 성향 ${fp.id}: 온라인 비중이 있는데 online 설정이 없음`);
+    if (!online && fp.online) warn(`농가 성향 ${fp.id}: online 설정이 있지만 온라인 비중이 0`);
+    for (const f of Object.keys(fp.online?.attributes ?? {})) if (!factorIds.has(f)) err(`농가 성향 ${fp.id}: 없는 결정 요인 '${f}'`);
+    if (!fp.verified) warn(`농가 성향 ${fp.id}: 비율·판매처 비중 미검증 추정치`);
+  }
+  if (c.farmerPersonas.length === 0) warn("농가 성향이 없어 경쟁 농가가 생기지 않음");
+  const farmRegions = new Set<string>();
+  for (const r of c.farms.regions) {
+    if (!regionIds.has(r.region)) err(`농가 수: 없는 지역 '${r.region}'`);
+    if (farmRegions.has(r.region)) err(`농가 수: 지역 중복 '${r.region}'`);
+    farmRegions.add(r.region);
+    if (!r.verified) warn(`농가 수 ${r.region}: 미검증 추정치`);
+  }
+  for (const id of regionIds) if (!farmRegions.has(id)) warn(`지역 ${id}: 농가 수가 없어 경쟁 농가 0`);
+  const farmSum = c.farms.regions.reduce((a, r) => a + r.farms, 0);
+  if (Math.abs(farmSum - c.farms.totalFarms) / c.farms.totalFarms > 0.01) warn(`시도별 농가 수 합계 ${farmSum}가 전체 ${c.farms.totalFarms}와 다름`);
+  for (const crop of c.crops) {
+    if (!crop.supply) { warn(`작물 ${crop.id}: supply가 없어 경쟁 농가와 시세 변동이 없음`); continue; }
+    for (const k of Object.keys(crop.supply.regionWeights)) if (k !== "*" && !regionIds.has(k)) err(`작물 ${crop.id}: 재배 지역에 없는 지역 '${k}'`);
+    if (!crop.supply.verified) warn(`작물 ${crop.id}: 재배 농가 비율·지역 분포 미검증`);
+  }
   for (const mk of m.auctions.markets) {
     for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);
     if (!mk.verified) warn(`공판장 ${mk.id}: 운영 정보 미검증`);

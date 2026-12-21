@@ -58,6 +58,16 @@ export const CropSchema = z.object({
   minValue: Unit01.default(0.5),
   /** 생산 단가 구성 비율 (없으면 economy.costShares) */
   costShares: z.record(z.string(), Unit01).optional(),
+  /** 전국 농가 풀에서 이 작물을 키우는 정도 (없으면 경쟁 농가 없음) */
+  supply: z.object({
+    /** 전체 농가 중 이 작물을 주력으로 키우는 비율 */
+    growerShare: Unit01,
+    /** 농가 한 곳의 평균 재배 규모 (플레이어 밭 단위) */
+    typicalPlots: z.number().positive(),
+    /** 지역별 재배 집중도 (농가 수 대비 배수, "*" = 나머지 지역, 기본 1) */
+    regionWeights: z.record(z.string(), z.number().min(0)).default({}),
+    verified: z.boolean().default(false),
+  }).optional(),
   note: z.string().default(""),
   verified: z.boolean().default(false),
 });
@@ -94,6 +104,57 @@ export const SellerTypeSchema = z.object({
   stockPerDay: z.number().int().min(-1),
   sellsOutOfSeason: z.boolean(),
   exposure: Unit01,
+  /** 며칠마다 시세를 보고 가격을 다시 정하는지 */
+  repriceEveryDays: z.number().int().min(1).default(7),
+  /** 시세 변화를 가격에 반영하는 정도 (0 = 고정가, 1 = 시세 그대로) */
+  marketFollow: Unit01.default(1),
+});
+
+export const FARM_CHANNELS = ["auction", "collector", "contract", "local", "online"] as const;
+export type FarmChannel = (typeof FARM_CHANNELS)[number];
+
+/** 농가 판매 성향: 주력 판매처, 키우는 작물, 재배 규모, 온라인 판매 방식 */
+export const FarmerPersonaSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  share: z.number().positive(),
+  /** 판매처별 물량 비중 (합계는 자동 정규화) */
+  channels: z.partialRecord(z.enum(FARM_CHANNELS), z.number().min(0)),
+  /** 작물 id 또는 품목군 id → 그 작물을 키울 확률 배수 */
+  cropFocus: z.record(z.string(), z.number().min(0)).default({}),
+  /** 작물 id 또는 품목군 id 또는 "default" → 재배 규모 배수 (작물 typicalPlots에 곱함) */
+  plotScale: z.record(z.string(), Dist).refine((r) => "default" in r, { message: "plotScale에 default가 필요합니다" }),
+  /** 온라인 판매를 하는 성향만 */
+  online: z.object({
+    priceMultiplier: Dist,
+    repriceEveryDays: z.number().int().min(1),
+    marketFollow: Unit01,
+    attributes: z.record(z.string(), Unit01),
+    exposure: Unit01,
+    customerShippingFee: z.number().min(0),
+  }).nullable().default(null),
+  verified: z.boolean().default(false),
+});
+
+export const FarmsSchema = z.object({
+  year: z.number().int(),
+  source: z.string(),
+  totalFarms: z.number().int().positive(),
+  scale: z.number().positive(),
+  regions: z.array(z.object({
+    region: z.string(), farms: z.number().int().min(0), verified: z.boolean().default(false), note: z.string().optional(),
+  })).min(1),
+  /** 원산지 요인 값: 청도 농가 / 다른 지역 농가 */
+  origin: z.object({ home: Unit01, other: Unit01 }),
+  market: z.object({
+    flexibility: z.number().min(0),
+    seasonPeakiness: z.number().min(0),
+    yearShockSd: z.number().min(0),
+    dailyNoiseSd: z.number().min(0),
+    smoothingDays: z.number().int().min(1),
+    minIndex: z.number().positive(),
+    maxIndex: z.number().positive(),
+  }),
 });
 
 export const EconomySchema = z.object({
@@ -123,6 +184,11 @@ export const ScenarioSchema = z.object({
     plots: z.record(z.string(), z.number().min(0)),
     attributes: z.record(z.string(), Unit01),
     priceMultiplier: z.number().positive(),
+    /** 가격 정하기: fixed = 기준가 × 배수 고정, followMarket = 며칠마다 시세를 보고 다시 정함 */
+    pricing: z.object({
+      mode: z.enum(["fixed", "followMarket"]).default("followMarket"),
+      reviewEveryDays: z.number().int().min(1).default(7),
+    }).prefault({}),
     customerShippingFee: z.number().min(0),
     profile: z.object({
       age: z.number().int().min(15),
@@ -158,7 +224,8 @@ export const ScenarioSchema = z.object({
 });
 
 export const AuctionsSchema = z.object({
-  priceModel: z.object({ baseRate: Unit01, sd: z.number().min(0), peakDiscount: Unit01, edgePremium: Unit01 }),
+  /** 경락가 = 시세(기준가 × 물량 지수) × baseRate × 하루 변동(sd) */
+  priceModel: z.object({ baseRate: Unit01, sd: z.number().min(0) }),
   markets: z.array(z.object({
     id: z.string(), name: z.string(), address: z.string(),
     active: z.boolean(), verified: z.boolean().default(false),
@@ -221,6 +288,8 @@ export type Persona = z.infer<typeof PersonaSchema>;
 export type SellerType = z.infer<typeof SellerTypeSchema>;
 export type Economy = z.infer<typeof EconomySchema>;
 export type Scenario = z.infer<typeof ScenarioSchema>;
+export type FarmerPersona = z.infer<typeof FarmerPersonaSchema>;
+export type Farms = z.infer<typeof FarmsSchema>;
 
 export interface Content {
   calendar: Calendar;
@@ -229,6 +298,8 @@ export interface Content {
   crops: Crop[];
   personas: Persona[];
   sellerTypes: SellerType[];
+  farmerPersonas: FarmerPersona[];
+  farms: Farms;
   economy: Economy;
 }
 
