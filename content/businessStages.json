@@ -1,0 +1,10 @@
+{
+  "_note": "사업 단계. 단계가 올라갈수록 쓸 수 있는 홍보·광고 채널이 늘고, 사업자 정보 표시·브랜드 신뢰로 전환율이 오릅니다. 배수는 게임 밸런스용 값입니다.",
+  "stages": [
+    { "id": "individual", "order": 0, "name": "개인 (미등록)", "requires": [], "trustMultiplier": 0.7 },
+    { "id": "registered", "order": 1, "name": "사업자 등록", "requires": ["사업자등록"], "trustMultiplier": 0.85 },
+    { "id": "online_seller", "order": 2, "name": "통신판매업 신고", "requires": ["사업자등록", "구매안전서비스", "통신판매업 신고"], "trustMultiplier": 1.0 },
+    { "id": "marketplace", "order": 3, "name": "오픈마켓·쇼핑몰 입점", "requires": ["통신판매업 신고", "입점 심사"], "trustMultiplier": 1.1 },
+    { "id": "brand", "order": 4, "name": "브랜드 (상표·자사몰)", "requires": ["상표 출원", "자사몰"], "trustMultiplier": 1.25 }
+  ]
+}

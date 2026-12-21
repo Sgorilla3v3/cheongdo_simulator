@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   CalendarSchema, CategorySchema, CropSchema, EconomySchema, FactorSchema,
-  PersonaSchema, ScenarioSchema, SellerTypeSchema, type Content, type Scenario,
+  PersonaSchema, ScenarioSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema,
+  type Content, type Scenario, type Marketing,
 } from "./schema.ts";
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
@@ -55,4 +56,13 @@ export function loadContent(dir: string): Content {
 
 export function loadScenario(path: string): Scenario {
   return ScenarioSchema.parse(readJson(path));
+}
+
+/** 지역·사업 단계·광고 채널 데이터 */
+export function loadMarketing(dir: string): Marketing {
+  return {
+    regions: RegionsSchema.parse(readJson(join(dir, "regions.json"))),
+    stages: StagesSchema.parse(readJson(join(dir, "businessStages.json"))).stages.sort((a, b) => a.order - b.order),
+    ads: AdChannelsSchema.parse(readJson(join(dir, "adChannels.json"))),
+  };
 }

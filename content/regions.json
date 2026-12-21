@@ -1,0 +1,26 @@
+{
+  "_note": "2025년 12월 31일 기준 주민등록인구(명)를 1/1000로 환산해 잠재 고객 수로 씁니다. 전국 합계(51,117,378), 부산(약 324만), 수도권 합계(26,081,644)만 보도자료로 확인했고 나머지 시도는 2024년 말 값과 2025년 증감 보도를 바탕으로 한 추정치(만 명 단위)입니다. 행정안전부 주민등록 인구통계(jumin.mois.go.kr) 원자료로 교체하세요. 거리는 청도 기준 대략적인 도로 거리(km)입니다.",
+  "year": 2025,
+  "scale": 0.001,
+  "home": "cheongdo",
+  "regions": [
+    { "id": "cheongdo", "name": "청도군", "kind": "군", "population": 41000, "distanceKm": 0, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "daegu", "name": "대구광역시", "kind": "광역시", "population": 2350000, "distanceKm": 40, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "gyeongbuk", "name": "경상북도(청도 제외)", "kind": "도", "population": 2480000, "distanceKm": 90, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "ulsan", "name": "울산광역시", "kind": "광역시", "population": 1090000, "distanceKm": 70, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "busan", "name": "부산광역시", "kind": "광역시", "population": 3240000, "distanceKm": 90, "deliveryDays": 1, "extraShipping": 0, "verified": true },
+    { "id": "gyeongnam", "name": "경상남도", "kind": "도", "population": 3210000, "distanceKm": 100, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "daejeon", "name": "대전광역시", "kind": "광역시", "population": 1440000, "distanceKm": 200, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "sejong", "name": "세종특별자치시", "kind": "특별자치시", "population": 390000, "distanceKm": 230, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "chungbuk", "name": "충청북도", "kind": "도", "population": 1600000, "distanceKm": 220, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "gwangju", "name": "광주광역시", "kind": "광역시", "population": 1400000, "distanceKm": 220, "deliveryDays": 2, "extraShipping": 0, "verified": false },
+    { "id": "jeonbuk", "name": "전북특별자치도", "kind": "도", "population": 1720000, "distanceKm": 230, "deliveryDays": 2, "extraShipping": 0, "verified": false },
+    { "id": "chungnam", "name": "충청남도", "kind": "도", "population": 2140000, "distanceKm": 270, "deliveryDays": 2, "extraShipping": 0, "verified": false },
+    { "id": "jeonnam", "name": "전라남도", "kind": "도", "population": 1770000, "distanceKm": 270, "deliveryDays": 2, "extraShipping": 0, "verified": false },
+    { "id": "seoul", "name": "서울특별시", "kind": "특별시", "population": 9300000, "distanceKm": 300, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "gyeonggi", "name": "경기도", "kind": "도", "population": 13730000, "distanceKm": 310, "deliveryDays": 1, "extraShipping": 0, "verified": false },
+    { "id": "incheon", "name": "인천광역시", "kind": "광역시", "population": 3050000, "distanceKm": 330, "deliveryDays": 2, "extraShipping": 0, "verified": false },
+    { "id": "gangwon", "name": "강원특별자치도", "kind": "도", "population": 1510000, "distanceKm": 330, "deliveryDays": 2, "extraShipping": 0, "verified": false },
+    { "id": "jeju", "name": "제주특별자치도", "kind": "도", "population": 665000, "distanceKm": 450, "deliveryDays": 3, "extraShipping": 3000, "verified": false }
+  ]
+}

@@ -1,4 +1,4 @@
-import type { Content, Scenario } from "./schema.ts";
+import type { Content, Marketing, Scenario } from "./schema.ts";
 
 export interface Issue { level: "error" | "warn"; msg: string }
 
@@ -63,5 +63,25 @@ export function validateContent(c: Content, scenario?: Scenario): Issue[] {
     for (const id of Object.keys(scenario.player.plots)) if (!crops.has(id)) err(`시나리오: 없는 작물 '${id}'`);
     for (const f of Object.keys(scenario.player.attributes)) if (!factors.has(f)) err(`시나리오: 없는 결정 요인 '${f}'`);
   }
+  return issues;
+}
+
+/** 모든 페르소나가 최소 하나의 경로로 새 고객을 얻을 수 있는지 등 마케팅 데이터 검사 */
+export function validateMarketing(c: Content, m: Marketing): Issue[] {
+  const issues: Issue[] = [];
+  const err = (msg: string) => issues.push({ level: "error", msg });
+  const warn = (msg: string) => issues.push({ level: "warn", msg });
+  const channels = new Set(m.ads.channels.map((x) => x.id));
+  const stages = new Set(m.stages.map((x) => x.id));
+  for (const ch of m.ads.channels) if (!stages.has(ch.minStage)) err(`광고 채널 ${ch.id}: 없는 사업 단계 '${ch.minStage}'`);
+  if (!m.regions.regions.some((r) => r.id === m.regions.home)) err(`지역: 출발지 '${m.regions.home}'가 목록에 없음`);
+  for (const p of c.personas) {
+    for (const id of Object.keys(p.channelAffinity)) if (!channels.has(id)) err(`페르소나 ${p.id}: 없는 광고 채널 '${id}'`);
+    const usable = Object.entries(p.channelAffinity).filter(([, v]) => v > 0).map(([k]) => k);
+    if (usable.length === 0) err(`페르소나 ${p.id}: 새 고객을 얻을 경로가 없음 (channelAffinity가 모두 0)`);
+    else if (usable.every((id) => id === "word_of_mouth")) warn(`페르소나 ${p.id}: 획득 경로가 입소문뿐`);
+    for (const ch of m.ads.channels) if (!(ch.id in p.channelAffinity)) warn(`페르소나 ${p.id}: 채널 '${ch.id}' 반응도 없음 (0으로 처리)`);
+  }
+  for (const r of m.regions.regions) if (!r.verified) warn(`지역 ${r.id}: 인구 미검증 추정치`);
   return issues;
 }

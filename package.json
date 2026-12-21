@@ -6,6 +6,7 @@
     "sim": "tsx tools/simulate.ts",
     "validate": "tsx tools/validate-content.ts",
     "crops": "tsx tools/crop-calendar.ts",
+    "campaign": "tsx tools/campaign.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

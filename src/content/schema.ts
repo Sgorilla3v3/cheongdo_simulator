@@ -60,6 +60,8 @@ export const PersonaSchema = z.object({
   cropAffinity: z.record(z.string(), z.number().positive()).default({}),
   followPropensity: Unit01,
   reviewPropensity: Unit01,
+  /** 홍보·광고 채널별 반응도 (0 = 반응 없음) */
+  channelAffinity: z.record(z.string(), z.number().min(0)).default({}),
 });
 
 export const SellerTypeSchema = z.object({
@@ -128,4 +130,59 @@ export interface Content {
   personas: Persona[];
   sellerTypes: SellerType[];
   economy: Economy;
+}
+
+export const RegionsSchema = z.object({
+  year: z.number().int(),
+  scale: z.number().positive(),
+  home: z.string(),
+  regions: z.array(z.object({
+    id: z.string(), name: z.string(), kind: z.string(),
+    population: z.number().int().min(0),
+    distanceKm: z.number().min(0),
+    deliveryDays: z.number().int().min(1),
+    extraShipping: z.number().min(0),
+    verified: z.boolean().default(false),
+  })).min(1),
+});
+
+export const StagesSchema = z.object({
+  stages: z.array(z.object({
+    id: z.string(), order: z.number().int(), name: z.string(),
+    requires: z.array(z.string()), trustMultiplier: z.number().positive(),
+  })).min(1),
+});
+
+export const AdChannelsSchema = z.object({
+  channels: z.array(z.object({
+    id: z.string(), name: z.string(), realWorld: z.string(), minStage: z.string(),
+    pricing: z.enum(["fixed", "cpm", "cpc"]),
+    unitCost: z.number().min(0),
+    unitsPerCampaign: z.number().min(0),
+    reachPerUnit: z.number().min(0),
+    clickRate: Unit01,
+    conversionRate: Unit01,
+    /** -1 = 전국 */
+    maxDistanceKm: z.number(),
+    distanceSensitivity: z.number().min(0),
+    campaignDays: z.number().int().min(1),
+    /** 도달 인원 중 잠재 고객(타깃 시장)에 속하는 비율 */
+    targeting: Unit01,
+  })).min(1),
+  /** 이번 캠페인에서 관심 고객 중 바로 사는 비율 (나머지는 관심·고려 단계로 남음) */
+  interestToPurchase: Unit01,
+  distance: z.object({ halfEfficiencyKm: z.number().positive(), deliveryDayPenalty: Unit01 }),
+  randomWeight: z.object({ sd: z.number().min(0), rounding: z.enum(["stochastic", "floor", "round"]) }),
+});
+
+export type Regions = z.infer<typeof RegionsSchema>;
+export type Region = Regions["regions"][number];
+export type Stage = z.infer<typeof StagesSchema>["stages"][number];
+export type AdChannels = z.infer<typeof AdChannelsSchema>;
+export type AdChannel = AdChannels["channels"][number];
+
+export interface Marketing {
+  regions: Regions;
+  stages: Stage[];
+  ads: AdChannels;
 }
