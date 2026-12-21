@@ -1,7 +1,7 @@
 import type { Content, FunnelStageId, Marketing, Scenario, Stage } from "../content/schema.ts";
 import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisition.ts";
 import { auctionPrice, bestAuctionMarket } from "./auction.ts";
-import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
+import { dateOf, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
 import { Inventory } from "./inventory.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
@@ -59,7 +59,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const t0 = performance.now();
   const cal = c.calendar;
   const totalDays = opts.days ?? Math.round(s.years * 12 * cal.daysPerMonth);
-  const rng = new Rng(s.seed);
+  // 하위 시스템마다 난수 흐름을 나눕니다. 한 시스템을 고쳐도 다른 시스템의 결과(예: 지원사업 선정)가 흔들리지 않습니다.
+  const stream = (name: string) => new Rng(hashSeed(s.seed, "stream", name));
+  const rng = {
+    market: stream("market"), support: stream("support"), campaign: stream("campaign"),
+    demand: stream("demand"), auction: stream("auction"), crm: stream("crm"),
+  };
   const eco = c.economy;
   const funnel = new Map(m.funnel.stages.map((x) => [x.id, x]));
   const rules = m.funnel.rules;
@@ -127,7 +132,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
     const year = date.year;
-    market.update(date.month, year, auctionYesterday, rng);
+    market.update(date.month, year, auctionYesterday, rng.market);
     auctionYesterday = new Map();
     for (const crop of c.crops) if (inSeason(crop, date.month)) rec.marketIndex[crop.id] = market.index.get(crop.id) ?? 1;
 
@@ -160,7 +165,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 0) 매월 첫날: 지원사업 신청·선정, 정착지원금, 대출 이자·상환
     if (date.day === 1) {
       const before = support.loans.reduce((a, l) => a + l.principal, 0);
-      support.apply(monthNo, date.month, stage, rng);
+      support.apply(monthNo, date.month, stage, rng.support);
       rec.support.loanIn = support.loans.reduce((a, l) => a + l.principal, 0) - before;
       rec.support.stipend = support.monthlyStipend(monthNo);
       const pay = support.loanPayments(monthNo);
@@ -239,7 +244,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     for (const camp of s.player.campaigns) {
       if (monthNo < camp.fromMonth || (camp.toMonth && monthNo > camp.toMonth)) continue;
       if ((day - (camp.fromMonth - 1) * cal.daysPerMonth) % camp.everyDays !== 0) continue;
-      const res = runCampaign(c, m, pool, camp.channel, camp.budget, stage, rng);
+      const res = runCampaign(c, m, pool, camp.channel, camp.budget, stage, rng.campaign);
       if (!res.allowed) continue;
       rec.cost.marketing += res.spend;
       rec.support.subsidies += support.subsidy("marketing", res.spend, 0, year);
@@ -281,7 +286,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
 
     // 4-b) 나를 아는 개인 고객의 구매 결정 (플레이어와 NPC가 경쟁)
-    const order = rng.shuffle(customers.slice());
+    const order = rng.demand.shuffle(customers.slice());
     for (const cu of order) {
       const fx = fxOf(cu.personaIndex);
       for (let ci = 0; ci < c.categories.length; ci++) {
@@ -289,7 +294,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const mult = cu.onlinePreference * channelNeed(fx, "online", ci) + (1 - cu.onlinePreference) * channelNeed(fx, "local", ci);
         cu.need[ci] = Math.min(3, cu.need[ci]! + cu.needRate[ci]! * mult);
         if (cu.need[ci]! < 1) continue;
-        const ch: Channel = rng.next() < cu.onlinePreference ? "online" : "local";
+        const ch: Channel = rng.demand.next() < cu.onlinePreference ? "online" : "local";
         const best = chooseFor(cu, ch, ci);
         if (!best) continue;
         buy(cu, best.l, best.v);
@@ -324,7 +329,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const idx = market.index.get(cropId) ?? 1;
         const mk = s.player.sales.useAuction ? bestAuctionMarket(m.auctions, crop, date.month, idx) : undefined;
         if (mk) {
-          const price = auctionPrice(m.auctions, crop, idx, rng);
+          const price = auctionPrice(m.auctions, crop, idx, rng.auction);
           auctionYesterday.set(cropId, (auctionYesterday.get(cropId) ?? 0) + excess);
           for (const part of inv.take(cropId, excess, day)) {
             const gross = part.qty * Math.round(price * part.value);
@@ -356,7 +361,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
     const advocates = customers.filter((x) => x.stage === "advocate");
     for (const a of advocates) {
-      if (rng.next() >= rules.referralPerAdvocateDay) continue;
+      if (rng.crm.next() >= rules.referralPerAdvocateDay) continue;
       if ((pool.latent[a.regionIndex]![a.personaIndex] ?? 0) <= 0) continue;
       pool.latent[a.regionIndex]![a.personaIndex]!--;
       customers.push(createCustomer(c, s.seed, customers.length, a.personaIndex, a.regionIndex, "interested", "referral", day));
@@ -390,8 +395,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     function chooseFor(cu: Customer, ch: Channel, ci: number) {
       let best: { l: Listing; v: number } | undefined;
       const consider = (l: Listing, visible: number) => {
-        if (l.stock <= 0 || rng.next() >= visible) return;
-        const v = surplus(c, cu, l, ctxFor(cu, l.seller), FI) + rng.normal(0, 0.03 * l.ref);
+        if (l.stock <= 0 || rng.demand.next() >= visible) return;
+        const v = surplus(c, cu, l, ctxFor(cu, l.seller), FI) + rng.demand.normal(0, 0.03 * l.ref);
         if (v > 0 && (!best || v > best.v)) best = { l, v };
       };
       for (const l of npcGroups.get(`${ch}:${ci}`) ?? []) consider(l, l.seller.exposure);
@@ -425,7 +430,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const region = pool.regions[cu.regionIndex]!;
       const paid = l.price + sel.customerShippingFee + region.extraShipping;
       const sat = satisfaction(l, v, QI, FI);
-      if (sel.ratingIndex >= 0 && rng.next() < cu.persona.reviewPropensity) {
+      if (sel.ratingIndex >= 0 && rng.crm.next() < cu.persona.reviewPropensity) {
         const r = sel.attributes[sel.ratingIndex]!;
         sel.attributes[sel.ratingIndex] = (r * sel.ratingCount + sat) / (sel.ratingCount + 1);
         sel.ratingCount++;
@@ -458,7 +463,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       if (sat > 0.6) {
         for (const ch of crmChannels) {
           if (cu.crm.has(ch.id) || stage.order < stageOrder.get(ch.minStage)!) continue;
-          if (rng.next() >= cu.persona.followPropensity * ch.joinRate) continue;
+          if (rng.crm.next() >= cu.persona.followPropensity * ch.joinRate) continue;
           cu.crm.add(ch.id);
           bump(rec.crmJoins, ch.id);
           cu.relation.set(sel.id, Math.min(eco.crm.maxRelation, (cu.relation.get(sel.id) ?? 0) + ch.relation));
@@ -484,7 +489,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       let sold = 0;
       ls.forEach((l, i) => {
         if (!ws[i]) return;
-        const q = Math.min(l.stock, toInt((want * ws[i]!) / total, rng, 0, "stochastic"));
+        const q = Math.min(l.stock, toInt((want * ws[i]!) / total, rng.demand, 0, "stochastic"));
         if (q <= 0) return;
         l.stock -= q; sold += q;
         countCrop(l.crop.id, q, false);

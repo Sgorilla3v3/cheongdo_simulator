@@ -24,7 +24,11 @@ npm test                  # 확장성·재현성·성능 테스트
 | 결정 요인 | `content/factors/*.json` | 페르소나 `weights`, 판매자 `attributes`에 같은 id로 값 추가 (없으면 0/기준값) |
 | 품목군 | `content/categories/*.json` | 작물·페르소나·판매자가 id로 참조 |
 | 시즌 이벤트 | `content/calendar.json`의 `events` | 월·일, 대상 태그·품목군·작물·판매처, 필요도·예산·가격 민감도 배수 |
-| 지원사업 | `content/supportPrograms.json` | 자격(나이·영농 경력·교육·사업 단계), 선정률, 효과(정착 지원금·대출·비용 절감·실비·단위 지원) |
+| 농가 판매 성향 | `content/farmerPersonas/*.json` | 판매처 비중, 작물·품목군별 선택 배수와 재배 규모, 온라인 가격 행동 |
+| 작물의 경쟁 농가 | `crops.json`의 `supply` | 재배 농가 비율, 평균 규모, 지역 집중도. 없으면 경쟁 농가와 시세 변동 없음 |
+| 광고 채널 · 공판장 | `content/adChannels/*.json` · `content/auctions/*.json` | 같은 형식의 항목을 넣으면 합쳐짐 |
+| 고객 관리 채널 | `economy.json`의 `crm.channels` | 운영 시작 단계, 가입률, 관계·이탈 유예·회원가 효과 |
+| 지원사업 | `content/supportPrograms.json`, `content/supportPrograms/*.json` | 자격(나이·영농 경력·교육·사업 단계), 선정률, 효과(정착 지원금·대출·비용 절감·실비·단위 지원) |
 
 잘못된 참조(없는 작물, 요인 등)는 `npm run validate`와 시뮬레이션 시작 시 오류로 막힙니다.
 

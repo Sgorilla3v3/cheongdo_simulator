@@ -10,7 +10,15 @@
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
   },
-  "include": ["src", "tools", "tests"]
+  "include": [
+    "src",
+    "tools",
+    "tests"
+  ]
 }

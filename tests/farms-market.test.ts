@@ -147,3 +147,16 @@ describe("농가 데이터 검증", () => {
     expect(validateMarketing(bad, m).some((i) => i.level === "error" && /online 설정/.test(i.msg))).toBe(true);
   });
 });
+
+describe("난수 흐름 분리", () => {
+  it("광고 계획을 바꿔도 지원사업 선정 결과와 그해 작황은 그대로", () => {
+    const a = scenario();
+    const b = scenario();
+    b.player.campaigns = b.player.campaigns.map((x) => ({ ...x, budget: x.budget * 2 }));
+    const ra = simulate(c, m, a), rb = simulate(c, m, b);
+    expect(rb.applications.map((x) => x.result)).toEqual(ra.applications.map((x) => x.result));
+    const firstDay = (r: typeof ra) => r.days.find((d) => d.marketIndex.bansi !== undefined)!.marketIndex.bansi;
+    expect(firstDay(rb)).toBe(firstDay(ra));
+  });
+});
+

@@ -17,31 +17,38 @@ function list(raw: unknown, key: string): unknown[] {
   return v;
 }
 
+/** 확장 폴더 content/<kind>/*.json 의 항목들 (파일 이름 순) */
+function extras(dir: string, kind: string, key: string): unknown[] {
+  const sub = join(dir, kind);
+  if (!existsSync(sub)) return [];
+  return readdirSync(sub)
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .flatMap((f) => {
+      const raw = readJson(join(sub, f));
+      return Array.isArray(raw) || (raw as Record<string, unknown>)[key] ? list(raw, key) : [raw];
+    });
+}
+
+/** 항목마다 형식 검사. 오류 메시지에 종류와 id를 붙입니다. */
+function parseItems<T extends z.ZodTypeAny>(schema: T, items: unknown[], label: string): z.infer<T>[] {
+  return items.map((item, i) => {
+    const r = schema.safeParse(item);
+    if (!r.success) {
+      const id = (item as { id?: string }).id ?? `#${i}`;
+      throw new Error(`${label} '${id}' 형식 오류:\n${z.prettifyError(r.error)}`);
+    }
+    return r.data as z.infer<T>;
+  });
+}
+
 /**
  * content/ 디렉터리를 읽습니다. 확장용 하위 폴더(content/<kind>/*.json)도 합칩니다.
  * 예: content/crops/apple.json 을 추가하면 코드 수정 없이 작물이 늘어납니다.
  */
 export function loadContent(dir: string): Content {
-  const extra = (kind: string, key: string): unknown[] => {
-    const sub = join(dir, kind);
-    if (!existsSync(sub)) return [];
-    return readdirSync(sub)
-      .filter((f) => f.endsWith(".json"))
-      .sort()
-      .flatMap((f) => {
-        const raw = readJson(join(sub, f));
-        return Array.isArray(raw) || (raw as Record<string, unknown>)[key] ? list(raw, key) : [raw];
-      });
-  };
-  const parseAll = <T extends z.ZodTypeAny>(schema: T, items: unknown[], label: string) =>
-    items.map((item, i) => {
-      const r = schema.safeParse(item);
-      if (!r.success) {
-        const id = (item as { id?: string }).id ?? `#${i}`;
-        throw new Error(`${label} '${id}' 형식 오류:\n${z.prettifyError(r.error)}`);
-      }
-      return r.data as z.infer<T>;
-    });
+  const extra = (kind: string, key: string) => extras(dir, kind, key);
+  const parseAll = <T extends z.ZodTypeAny>(schema: T, items: unknown[], label: string) => parseItems(schema, items, label);
 
   return {
     calendar: CalendarSchema.parse(readJson(join(dir, "calendar.json"))),
@@ -60,14 +67,24 @@ export function loadScenario(path: string): Scenario {
   return ScenarioSchema.parse(readJson(path));
 }
 
-/** 지역·사업 단계·광고 채널 데이터 */
+/**
+ * 지역·사업 단계·광고 채널·공판장·퍼널·지원사업 데이터.
+ * 목록형 데이터는 Content처럼 확장 폴더로 늘릴 수 있습니다:
+ * content/adChannels/*.json, content/auctions/*.json (공판장), content/supportPrograms/*.json
+ */
 export function loadMarketing(dir: string): Marketing {
+  const ads = AdChannelsSchema.parse(readJson(join(dir, "adChannels.json")));
+  ads.channels.push(...parseItems(AdChannelsSchema.shape.channels.element, extras(dir, "adChannels", "channels"), "광고 채널"));
+  const auctions = AuctionsSchema.parse(readJson(join(dir, "auctions.json")));
+  auctions.markets.push(...parseItems(AuctionsSchema.shape.markets.element, extras(dir, "auctions", "markets"), "공판장"));
+  const support = SupportProgramsSchema.parse(readJson(join(dir, "supportPrograms.json"))).programs;
+  support.push(...parseItems(SupportProgramsSchema.shape.programs.element, extras(dir, "supportPrograms", "programs"), "지원사업"));
   return {
     regions: RegionsSchema.parse(readJson(join(dir, "regions.json"))),
     stages: StagesSchema.parse(readJson(join(dir, "businessStages.json"))).stages.sort((a, b) => a.order - b.order),
-    ads: AdChannelsSchema.parse(readJson(join(dir, "adChannels.json"))),
-    auctions: AuctionsSchema.parse(readJson(join(dir, "auctions.json"))),
+    ads,
+    auctions,
     funnel: FunnelSchema.parse(readJson(join(dir, "funnel.json"))),
-    support: SupportProgramsSchema.parse(readJson(join(dir, "supportPrograms.json"))).programs,
+    support,
   };
 }

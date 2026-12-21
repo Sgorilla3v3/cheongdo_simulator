@@ -89,6 +89,16 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   const issues: Issue[] = [];
   const err = (msg: string) => issues.push({ level: "error", msg });
   const warn = (msg: string) => issues.push({ level: "warn", msg });
+  const dupes = (kind: string, ids: string[]) => {
+    const seen = new Set<string>();
+    for (const id of ids) { if (seen.has(id)) err(`${kind} id 중복: ${id}`); seen.add(id); }
+  };
+  dupes("광고 채널", m.ads.channels.map((x) => x.id));
+  dupes("공판장", m.auctions.markets.map((x) => x.id));
+  dupes("지원사업", m.support.map((x) => x.id));
+  dupes("사업 단계", m.stages.map((x) => x.id));
+  dupes("지역", m.regions.regions.map((x) => x.id));
+  dupes("고객 관리 채널", c.economy.crm.channels.map((x) => x.id));
   const channels = new Set(m.ads.channels.map((x) => x.id));
   const stages = new Set(m.stages.map((x) => x.id));
   for (const ch of m.ads.channels) if (!stages.has(ch.minStage)) err(`광고 채널 ${ch.id}: 없는 사업 단계 '${ch.minStage}'`);

@@ -128,11 +128,34 @@ describe("데이터만 추가해서 확장", () => {
   it("새 판매자 유형이 시장에서 경쟁", () => {
     expect(r.npc.filter((x) => x.typeId === "live_commerce").reduce((a, b) => a + b.units, 0)).toBeGreaterThan(0);
   });
-  it("새 공판장도 데이터로 추가 가능", () => {
-    const d2 = withExtras({});
-    const m2 = loadMarketing(d2);
-    m2.auctions.markets.push({ ...m2.auctions.markets[0]!, id: "new_market", name: "새 공판장" });
-    expect(validateMarketing(loadContent(d2), m2).filter((i) => i.level === "error")).toEqual([]);
+  it("새 공판장·광고 채널·지원사업·농가 성향도 확장 폴더로 추가 가능", () => {
+    const base = loadMarketing(CONTENT);
+    const d2 = withExtras({
+      "auctions/new_market.json": { ...base.auctions.markets[0]!, id: "new_market", name: "새 공판장", crops: ["apple"] },
+      "adChannels/youtube.json": { ...base.ads.channels.find((x) => x.id === "instagram_ads")!, id: "youtube_ads", name: "유튜브 광고" },
+      "supportPrograms/cheongdo_brand.json": { ...base.support.find((x) => x.id === "packaging_support")!, id: "cheongdo_brand", name: "청도 공동 브랜드 포장재" },
+      "farmerPersonas/smart_farm.json": {
+        id: "smart_farm", name: "스마트팜", share: 0.01, channels: { contract: 0.5, online: 0.5 },
+        cropFocus: { strawberry: 5 }, plotScale: { default: { mean: 2, sd: 0.3 } },
+        online: { priceMultiplier: { mean: 1.1, sd: 0.05 }, repriceEveryDays: 7, marketFollow: 0.7,
+          attributes: { quality: 0.85, rating: 0.8, freshness: 0.9 }, exposure: 0.2, customerShippingFee: 3000 },
+      },
+      "crops/apple.json": { ...loadContent(CONTENT).crops.find((x) => x.id === "peach")!, id: "apple", name: "사과", cheongdo: false },
+    });
+    const c2 = loadContent(d2), m2 = loadMarketing(d2);
+    expect(m2.auctions.markets.map((x) => x.id)).toContain("new_market");
+    expect(m2.ads.channels.map((x) => x.id)).toContain("youtube_ads");
+    expect(m2.support.map((x) => x.id)).toContain("cheongdo_brand");
+    expect(c2.farmerPersonas.map((x) => x.id)).toContain("smart_farm");
+    expect(validateMarketing(c2, m2).filter((i) => i.level === "error")).toEqual([]);
+  });
+
+  it("같은 id를 확장 폴더에 또 넣으면 오류", () => {
+    const base = loadMarketing(CONTENT);
+    const d3 = withExtras({ "auctions/dup.json": base.auctions.markets[0]!, "adChannels/dup.json": base.ads.channels[0]! });
+    const msgs = validateMarketing(loadContent(d3), loadMarketing(d3)).filter((i) => i.level === "error").map((i) => i.msg).join("\n");
+    expect(msgs).toMatch(/공판장 id 중복/);
+    expect(msgs).toMatch(/광고 채널 id 중복/);
   });
 });
 

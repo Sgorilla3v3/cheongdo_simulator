@@ -33,6 +33,9 @@ if (dayArg) {
   console.table({ "온라인 매출": won(d.revenue.online), "공판장 매출": won(d.revenue.auction), "직매장 매출": won(d.revenue.local), "비용 합계": won(sumCost(d)), "오늘 입금": won(d.cashIn) });
   console.log("비용 내역", Object.fromEntries(Object.entries(d.cost).map(([k, v]) => [k, won(v)])));
   console.log("새 고객", d.newCustomers, "첫 구매", d.firstOrders, "재고 부족으로 놓친 광고 주문", d.lostAdOrders);
+  console.log("고객 관리 채널 새 가입", d.crmJoins);
+  const myIdx = Object.entries(d.marketIndex).filter(([k]) => (s.player.plots[k] ?? 0) > 0);
+  if (myIdx.length) console.log("오늘 시세 (1 = 평년)", Object.fromEntries(myIdx.map(([k, v]) => [cropName.get(k), v.toFixed(2)])));
   for (const a of d.auctionSales) console.log(`공판장: ${mkName.get(a.market)} · ${cropName.get(a.crop)} ${a.qty}단위 · 경락가 ${won(a.price)}`);
   process.exit(0);
 }
