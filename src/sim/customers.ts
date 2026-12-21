@@ -22,7 +22,8 @@ export interface Customer extends Buyer {
   stage: FunnelStageId;
   need: Float64Array;
   relation: Map<string, number>; // 판매자 id → 관계 점수
-  follows: boolean; // 플레이어 SNS 팔로우
+  /** 가입한 고객 관리 채널 (economy.crm.channels id) */
+  crm: Set<string>;
   orders: number; // 플레이어에게 산 횟수
   spend: number;
   lastOrderDay: number;
@@ -68,7 +69,7 @@ export function createCustomer(
   return {
     ...traits(c, persona, pi, r),
     id, regionIndex, acquiredBy, acquiredDay: day, stage,
-    need, relation: new Map(), follows: false,
+    need, relation: new Map(), crm: new Set(),
     orders: 0, spend: 0, lastOrderDay: day, satisfaction: 0.6,
   };
 }

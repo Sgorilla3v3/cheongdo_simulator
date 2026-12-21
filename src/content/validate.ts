@@ -107,6 +107,7 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     for (const e of pg.effects) if (e.type === "costReduction" && !components.has(e.component)) err(`지원사업 ${pg.id}: 없는 비용 항목 '${e.component}'`);
     if (!pg.verified) warn(`지원사업 ${pg.id}: 조건 미검증 추정치`);
   }
+  for (const ch of c.economy.crm.channels) if (!stages.has(ch.minStage)) err(`고객 관리 채널 ${ch.id}: 없는 사업 단계 '${ch.minStage}'`);
   const shareSum = Object.values(c.economy.costShares).reduce((a, b) => a + b, 0);
   if (Math.abs(shareSum - 1) > 0.01) err(`economy.costShares 합계가 1이 아님 (${shareSum})`);
   const cropIds = new Set(c.crops.map((x) => x.id));

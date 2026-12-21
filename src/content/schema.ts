@@ -164,7 +164,23 @@ export const EconomySchema = z.object({
   shippingCostPerUnit: z.number().min(0),
   localStore: z.object({ name: z.string(), priceRate: Unit01, feeRate: Unit01, dailyCapPerCrop: z.number().int().min(0) }),
   crm: z.object({
-    followRelation: Unit01,
+    /** 고객 관리 채널 (인스타그램 팔로우, 카카오톡 채널, 네이버 찜 등) */
+    channels: z.array(z.object({
+      id: z.string(),
+      name: z.string(),
+      /** 이 사업 단계부터 운영 가능 */
+      minStage: z.string(),
+      /** 가입 확률 배수 (페르소나 followPropensity에 곱함) */
+      joinRate: z.number().min(0),
+      /** 가입 시 관계 점수 증가 (관계 하한은 이 값의 절반) */
+      relation: Unit01,
+      /** 마지막 구매 후 이탈까지 늘어나는 일수 (알림·소식 효과) */
+      churnDaysBonus: z.number().int().min(0),
+      /** 쿠폰·회원가 효과 (1보다 작으면 가격에 덜 민감) */
+      priceSensitivityMultiplier: z.number().positive().default(1),
+      /** 이탈 후에도 내 상품이 보임 */
+      alwaysVisible: z.boolean().default(true),
+    })).default([]),
     repeatRelation: Unit01,
     relationDecayPerDay: Unit01,
     maxRelation: z.number().positive(),
@@ -190,6 +206,8 @@ export const ScenarioSchema = z.object({
       reviewEveryDays: z.number().int().min(1).default(7),
     }).prefault({}),
     customerShippingFee: z.number().min(0),
+    /** 여러해살이(과수) 나무 나이(년). 첫 수확 햇수보다 어리면 수확 없음 */
+    orchardAgeYears: z.number().min(0).default(10),
     profile: z.object({
       age: z.number().int().min(15),
       farmingYears: z.number().min(0).default(0),
@@ -226,6 +244,8 @@ export const ScenarioSchema = z.object({
 export const AuctionsSchema = z.object({
   /** 경락가 = 시세(기준가 × 물량 지수) × baseRate × 하루 변동(sd) */
   priceModel: z.object({ baseRate: Unit01, sd: z.number().min(0) }),
+  /** 공판장까지 운송비 (원/단위/km) */
+  transportPerUnitKm: z.number().min(0).default(0),
   markets: z.array(z.object({
     id: z.string(), name: z.string(), address: z.string(),
     active: z.boolean(), verified: z.boolean().default(false),

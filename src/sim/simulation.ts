@@ -27,6 +27,7 @@ export interface DayRecord {
   newCustomers: Record<string, number>; // 획득 경로별 (관심 이상)
   firstOrders: Record<string, number>; // 획득 경로별 첫 구매
   lostAdOrders: number; // 광고로 사려던 고객이 재고가 없어 못 산 수
+  crmJoins: Record<string, number>; // 고객 관리 채널별 새 가입
   auctionSales: { market: string; crop: string; qty: number; price: number }[];
   events: string[];
   /** 수확기 작물의 도매 시세 지수 (1 = 평년) */
@@ -103,6 +104,13 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     return reached.sort((a, b) => b.order - a.order)[0] ?? m.stages[0]!;
   };
   const onlineOrder = m.stages.find((x) => x.id === "online_seller")!.order;
+  const stageOrder = new Map(m.stages.map((x) => [x.id, x.order]));
+  const crmChannels = eco.crm.channels;
+  const crmById = new Map(crmChannels.map((x) => [x.id, x]));
+  const crmOf = (cu: Customer) => [...cu.crm].map((id) => crmById.get(id)!);
+  /** 광고 효과가 캠페인 기간에 나눠 들어오는 대기열: 날짜 → 고객 */
+  const arrivals = new Map<number, { pi: number; ri: number; channel: string; buyNow: boolean }[]>();
+  const adChannel = new Map(m.ads.channels.map((x) => [x.id, x]));
   const settle = (day: number, amount: number) => { pendingCash[day] = (pendingCash[day] ?? 0) + amount; };
 
   for (let day = 0; day < totalDays; day++) {
@@ -115,7 +123,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       units: { online: 0, auction: 0, local: 0, spoiled: 0, produced: 0 },
       revenue: { online: 0, auction: 0, local: 0 },
       cost: { production: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, marketing: 0 },
-      cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, auctionSales: [],
+      cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, crmJoins: {}, auctionSales: [],
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
     const year = date.year;
@@ -180,6 +188,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     for (const [cropId, plots] of Object.entries(s.player.plots)) {
       const crop = crops.get(cropId)!;
       if (!plots || !inSeason(crop, date.month)) continue;
+      // 여러해살이: 나무가 첫 수확 나이에 이르기 전에는 수확 없음
+      if (crop.kind === "perennial" && s.player.orchardAgeYears + (year - 1) < crop.yearsToFirstHarvest) continue;
       const acc = (carry.get(cropId) ?? 0) + market.produced(crop, plots, date.month, year);
       const units = Math.floor(acc);
       carry.set(cropId, acc - units);
@@ -234,17 +244,26 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.cost.marketing += res.spend;
       rec.support.subsidies += support.subsidy("marketing", res.spend, 0, year);
       bump(spendByChannel, camp.channel, res.spend);
+      // 캠페인 기간(campaignDays) 동안 고르게 들어옴
+      const span = adChannel.get(camp.channel)!.campaignDays;
+      let n = 0;
       for (const cell of res.cells) {
         const ri = pool.regions.findIndex((r) => r.id === cell.region);
         const pi = c.personas.findIndex((p) => p.id === cell.persona);
         for (let k = 0; k < cell.interested; k++) {
-          const cu = createCustomer(c, s.seed, customers.length, pi, ri, "interested", camp.channel, day);
-          customers.push(cu);
-          bump(rec.newCustomers, camp.channel);
-          if (k < cell.customers && !firstOrder(cu)) rec.lostAdOrders++;
+          const at = day + (n++ % span);
+          if (!arrivals.has(at)) arrivals.set(at, []);
+          arrivals.get(at)!.push({ pi, ri, channel: camp.channel, buyNow: k < cell.customers });
         }
       }
     }
+    for (const a of arrivals.get(day) ?? []) {
+      const cu = createCustomer(c, s.seed, customers.length, a.pi, a.ri, "interested", a.channel, day);
+      customers.push(cu);
+      bump(rec.newCustomers, a.channel);
+      if (a.buyNow && !firstOrder(cu)) rec.lostAdOrders++;
+    }
+    arrivals.delete(day);
 
     // 4-a) 잠재 고객(나를 모르는 사람)의 수요 → NPC 판매자 (페르소나별 묶음 계산)
     for (let pi = 0; pi < reps.length; pi++) {
@@ -313,8 +332,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
             countCrop(cropId, part.qty, true);
             rec.revenue.auction += gross;
             rec.cost.auctionFee += gross * mk.feeRate;
-            rec.cost.handling += part.qty * mk.handlingPerUnit;
-            settle(day + mk.settlementDays, gross * (1 - mk.feeRate) - part.qty * mk.handlingPerUnit);
+            const handling = part.qty * (mk.handlingPerUnit + m.auctions.transportPerUnitKm * mk.distanceKm);
+            rec.cost.handling += handling;
+            settle(day + mk.settlementDays, gross * (1 - mk.feeRate) - handling);
           }
           rec.auctionSales.push({ market: mk.id, crop: cropId, qty: excess, price });
         } else {
@@ -328,10 +348,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 6) 관계 감소, 이탈, 추천
     for (const cu of customers) {
       for (const [sid, v] of cu.relation) {
-        const floor = sid === player.id && cu.follows ? eco.crm.followRelation * 0.5 : 0;
+        const floor = sid === player.id ? crmOf(cu).reduce((a, x) => a + x.relation, 0) * 0.5 : 0;
         cu.relation.set(sid, Math.max(floor, v - eco.crm.relationDecayPerDay));
       }
-      if (cu.stage !== "churned" && day - cu.lastOrderDay > rules.churnAfterDays) cu.stage = "churned";
+      const churnDays = rules.churnAfterDays + crmOf(cu).reduce((a, x) => a + x.churnDaysBonus, 0);
+      if (cu.stage !== "churned" && day - cu.lastOrderDay > churnDays) cu.stage = "churned";
     }
     const advocates = customers.filter((x) => x.stage === "advocate");
     for (const a of advocates) {
@@ -357,7 +378,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       return {
         relation: cu.relation.get(sel.id) ?? 0,
         trustPenalty: fs?.trustPenalty ?? 0,
-        priceSensitivityMultiplier: (fs?.priceSensitivityMultiplier ?? 1) * fxOf(cu.personaIndex).priceSensitivity,
+        priceSensitivityMultiplier: (fs?.priceSensitivityMultiplier ?? 1) * fxOf(cu.personaIndex).priceSensitivity
+          * (sel.isPlayer ? crmOf(cu).reduce((a, x) => a * x.priceSensitivityMultiplier, 1) : 1),
         extraShipping: region.extraShipping,
         deliveryDays: region.deliveryDays,
         budgetMultiplier: fxOf(cu.personaIndex).budget,
@@ -375,7 +397,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       for (const l of npcGroups.get(`${ch}:${ci}`) ?? []) consider(l, l.seller.exposure);
       if (ch === "online") {
         const vis = funnel.get(cu.stage)!.playerVisibility;
-        for (const l of playerListings.get(ci) ?? []) consider(l, cu.follows ? 1 : vis);
+        for (const l of playerListings.get(ci) ?? []) consider(l, crmOf(cu).some((x) => x.alwaysVisible) ? 1 : vis);
       }
       return best;
     }
@@ -432,9 +454,15 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       bump(revenueByChannel, cu.acquiredBy, paid);
       cu.orders++; cu.spend += paid; cu.lastOrderDay = day;
       cu.satisfaction = (cu.satisfaction * (cu.orders - 1) + sat) / cu.orders;
-      if (!cu.follows && sat > 0.6 && rng.next() < cu.persona.followPropensity) {
-        cu.follows = true;
-        cu.relation.set(sel.id, Math.min(eco.crm.maxRelation, (cu.relation.get(sel.id) ?? 0) + eco.crm.followRelation));
+      // 만족한 고객은 운영 중인 고객 관리 채널에 가입 (인스타그램, 카카오톡 채널, 네이버 찜 …)
+      if (sat > 0.6) {
+        for (const ch of crmChannels) {
+          if (cu.crm.has(ch.id) || stage.order < stageOrder.get(ch.minStage)!) continue;
+          if (rng.next() >= cu.persona.followPropensity * ch.joinRate) continue;
+          cu.crm.add(ch.id);
+          bump(rec.crmJoins, ch.id);
+          cu.relation.set(sel.id, Math.min(eco.crm.maxRelation, (cu.relation.get(sel.id) ?? 0) + ch.relation));
+        }
       }
       // 퍼널 단계 이동
       if (sat < rules.churnOnSatisfactionBelow) cu.stage = "churned";

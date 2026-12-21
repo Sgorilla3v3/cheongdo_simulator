@@ -110,6 +110,11 @@
       "onlineReserveDays": 4,
       "useAuction": true,
       "localStoreWhenDaysLeft": 1
+    },
+    "orchardAgeYears": 8,
+    "pricing": {
+      "mode": "followMarket",
+      "reviewEveryDays": 7
     }
   }
 }

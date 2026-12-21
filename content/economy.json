@@ -11,10 +11,42 @@
     "dailyCapPerCrop": 10
   },
   "crm": {
-    "followRelation": 0.3,
     "repeatRelation": 0.1,
     "relationDecayPerDay": 0.003,
-    "maxRelation": 1
+    "maxRelation": 1,
+    "_note": "구매 후 만족한 고객이 가입하는 고객 관리 채널. 가입 확률 = 페르소나 followPropensity × joinRate. 효과는 가입한 채널을 모두 더합니다. 수치는 게임 밸런스용 추정치입니다.",
+    "channels": [
+      {
+        "id": "instagram",
+        "name": "인스타그램 팔로우",
+        "minStage": "individual",
+        "joinRate": 1.0,
+        "relation": 0.3,
+        "churnDaysBonus": 7,
+        "priceSensitivityMultiplier": 1.0,
+        "alwaysVisible": true
+      },
+      {
+        "id": "kakao",
+        "name": "카카오톡 채널 친구",
+        "minStage": "registered",
+        "joinRate": 0.8,
+        "relation": 0.2,
+        "churnDaysBonus": 28,
+        "priceSensitivityMultiplier": 0.95,
+        "alwaysVisible": true
+      },
+      {
+        "id": "naver_zzim",
+        "name": "네이버 스마트스토어 찜",
+        "minStage": "online_seller",
+        "joinRate": 0.6,
+        "relation": 0.15,
+        "churnDaysBonus": 14,
+        "priceSensitivityMultiplier": 1.0,
+        "alwaysVisible": true
+      }
+    ]
   },
   "outOfSeasonPriceMultiplier": 1.3,
   "settlementDays": {

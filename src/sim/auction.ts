@@ -14,7 +14,7 @@ export function auctionPrice(a: Auctions, crop: Crop, marketIndex: number, rng: 
 /** 오늘 이 작물을 받는 공판장 중 순수취가(수수료·하차비 뺀 값)가 가장 높은 곳 */
 export function bestAuctionMarket(a: Auctions, crop: Crop, month: number, marketIndex = 1): AuctionMarket | undefined {
   const base = expectedAuctionPrice(a, crop, marketIndex);
-  const net = (mk: AuctionMarket) => base * (1 - mk.feeRate) - mk.handlingPerUnit;
+  const net = (mk: AuctionMarket) => base * (1 - mk.feeRate) - mk.handlingPerUnit - a.transportPerUnitKm * mk.distanceKm;
   return a.markets
     .filter((mk) => mk.active && mk.crops.includes(crop.id) && mk.openMonths.includes(month))
     .sort((x, y) => net(y) - net(x))[0];

@@ -77,8 +77,18 @@ console.table({
 
 // 지원사업과 현금 흐름
 const progName = new Map(m.support.map((x) => [x.id, x.name]));
+console.log("\n[사업 단계별 필요 절차]");
+console.table(Object.fromEntries(m.stages.map((st) => [st.name, {
+  도달: st.order === m.stages[0]!.order ? "시작" : s.player.stages.find((x) => x.stage === st.id) ? `${s.player.stages.find((x) => x.stage === st.id)!.month}개월차` : "-",
+  "필요 절차": st.requires.join(", ") || "없음",
+}])));
 console.log("\n[지원사업 신청 결과]");
-console.table(r.applications.map((a) => ({ 사업: progName.get(a.programId), 신청: `${a.month}개월차`, 결과: { selected: "선정", rejected: "탈락", ineligible: "자격 미달" }[a.result], 사유: a.reason ?? "" })));
+const progOf = new Map(m.support.map((x) => [x.id, x]));
+console.table(r.applications.map((a) => ({
+  사업: progName.get(a.programId), 주관: progOf.get(a.programId)?.provider ?? "", 신청: `${a.month}개월차`,
+  결과: { selected: "선정", rejected: "탈락", ineligible: "자격 미달" }[a.result], 사유: a.reason ?? "",
+  "의무 사항": a.result === "selected" ? (progOf.get(a.programId)?.obligations.join(", ") ?? "") : "",
+})));
 const sp = (k: keyof DayRecord["support"]) => sum(all, (d) => d.support[k]);
 console.log("[지원금·대출·현금]");
 console.table({
@@ -139,7 +149,7 @@ console.table({
     return [funnelName.get(st)!, { 인원: n, 비율: pct(n, potential) }];
   })),
 });
-console.log(`SNS 팔로워 ${r.customers.filter((x) => x.follows).length}명 · 평점 ${(r.playerRating * 5).toFixed(2)}/5`);
+console.log(`평점 ${(r.playerRating * 5).toFixed(2)}/5 · 고객 관리 채널: ${c.economy.crm.channels.map((ch) => `${ch.name} ${r.customers.filter((x) => x.crm.has(ch.id)).length}명`).join(" · ")}`);
 
 console.log("\n[페르소나별 고객]");
 console.table(Object.fromEntries(c.personas.map((p, pi) => {
