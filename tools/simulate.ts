@@ -1,51 +1,145 @@
 import { join } from "node:path";
-import { loadContent, loadScenario } from "../src/content/load.ts";
-import { validateContent } from "../src/content/validate.ts";
-import { simulate } from "../src/sim/simulation.ts";
+import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
+import { validateContent, validateMarketing } from "../src/content/validate.ts";
+import { FUNNEL_ORDER, simulate, type DayRecord } from "../src/sim/simulation.ts";
 import { CONTENT, arg } from "./paths.ts";
 
-const c = loadContent(arg("content") ?? CONTENT);
-const s = loadScenario(arg("scenario") ?? join(CONTENT, "scenarios/default.json"));
-if (arg("customers")) s.customers = Number(arg("customers"));
+const dir = arg("content") ?? CONTENT;
+const c = loadContent(dir);
+const m = loadMarketing(dir);
+const s = loadScenario(arg("scenario") ?? join(dir, "scenarios/default.json"));
 if (arg("seed")) s.seed = Number(arg("seed"));
-const errors = validateContent(c, s).filter((i) => i.level === "error");
+if (arg("years")) s.years = Number(arg("years"));
+const errors = [...validateContent(c, s, m), ...validateMarketing(c, m)].filter((i) => i.level === "error");
 if (errors.length) { for (const e of errors) console.error("✗", e.msg); process.exit(1); }
 
-const r = simulate(c, s);
+const r = simulate(c, m, s);
 const won = (n: number) => `${Math.round(n).toLocaleString()}원`;
 const pct = (a: number, b: number) => (b ? ((a / b) * 100).toFixed(1) : "0.0") + "%";
-const p = r.player;
+const sumCost = (d: DayRecord) => Object.values(d.cost).reduce((a, b) => a + b, 0);
+const sumRev = (d: DayRecord) => d.revenue.online + d.revenue.auction + d.revenue.local;
+const stageName = new Map(m.stages.map((x) => [x.id, x.name]));
+const chName = new Map<string, string>([...m.ads.channels.map((x) => [x.id, x.name] as [string, string]), ["referral", "추천"]]);
+const cropName = new Map(c.crops.map((x) => [x.id, x.name]));
+const mkName = new Map(m.auctions.markets.map((x) => [x.id, x.name]));
 
-console.log(`\n=== 시뮬레이션: 고객 ${r.customers}명 · ${r.days}일 (${(r.days / c.calendar.daysPerMonth).toFixed(0)}개월) · ${r.elapsedMs.toFixed(0)}ms ===\n`);
-console.log("[플레이어 손익]");
-console.table({
-  "생산량(단위)": p.produced, "온라인 판매": p.onlineUnits, "로컬 매장 도매": p.localUnits, "폐기": p.spoiledUnits,
-  "온라인 매출": won(p.onlineRevenue), "로컬 매출": won(p.localRevenue),
-  "생산 비용": won(p.productionCost), "수수료": won(p.platformFees), "포장비": won(p.packaging),
-  "택배비": won(p.shipping), "광고비": won(p.ads), "순이익": won(p.profit),
-});
-console.log("[고객 지표]");
-console.table({
-  "신규 고객": p.newCustomers, "재구매 주문": p.repeatOrders,
-  "재구매 비율": pct(p.repeatOrders, p.onlineUnits),
-  "고객 획득 비용(CAC)": p.newCustomers ? won(p.ads / p.newCustomers) : "-",
-  "팔로워": p.followers, "평점(0~1)": p.rating.toFixed(3),
-});
-
-const totalOnline = r.sellers.reduce((a, b) => a + b.units, 0);
-const byType = new Map<string, { units: number; revenue: number }>();
-for (const x of r.sellers) {
-  const t = byType.get(x.typeId) ?? { units: 0, revenue: 0 };
-  t.units += x.units; t.revenue += x.revenue; byType.set(x.typeId, t);
+// 하루 정산 보기
+const dayArg = arg("day");
+if (dayArg) {
+  const d = r.days[Number(dayArg) - 1];
+  if (!d) { console.error("범위 밖의 날짜"); process.exit(1); }
+  console.log(`\n=== ${d.year}년차 ${d.month}월 ${d.dayOfMonth}일 정산 (${stageName.get(d.stage)}) ===`);
+  console.table({ 생산: d.units.produced, 온라인: d.units.online, 공판장: d.units.auction, 직매장: d.units.local, 폐기: d.units.spoiled });
+  console.table({ "온라인 매출": won(d.revenue.online), "공판장 매출": won(d.revenue.auction), "직매장 매출": won(d.revenue.local), "비용 합계": won(sumCost(d)), "오늘 입금": won(d.cashIn) });
+  console.log("비용 내역", Object.fromEntries(Object.entries(d.cost).map(([k, v]) => [k, won(v)])));
+  console.log("새 고객", d.newCustomers, "첫 구매", d.firstOrders, "재고 부족으로 놓친 광고 주문", d.lostAdOrders);
+  for (const a of d.auctionSales) console.log(`공판장: ${mkName.get(a.market)} · ${cropName.get(a.crop)} ${a.qty}단위 · 경락가 ${won(a.price)}`);
+  process.exit(0);
 }
-console.log("[판매자 유형별 점유율 (고객 대상 판매)]");
-console.table(Object.fromEntries([...byType].sort((a, b) => b[1].units - a[1].units).map(([k, v]) => [k, { 판매: v.units, 점유율: pct(v.units, totalOnline), 매출: won(v.revenue) }])));
 
-console.log("[페르소나별 구매]");
-console.table(Object.fromEntries(Object.values(r.byPersona).map((v) => [v.name, { 고객수: v.customers, 주문: v.orders, "플레이어 주문": v.playerOrders, "플레이어 비중": pct(v.playerOrders, v.orders), "1인당 지출": won(v.spend / Math.max(1, v.customers)) }])));
+console.log(`\n=== 시뮬레이션 ${r.days.length}일 (${(r.days.length / c.calendar.daysPerMonth).toFixed(0)}개월) · 개인 고객 ${r.customers.length}명 · ${r.elapsedMs.toFixed(0)}ms ===`);
 
-console.log("[작물별 판매]");
-console.table(Object.fromEntries(Object.values(r.byCrop).filter((v) => v.totalUnits).map((v) => [v.name, { 전체: v.totalUnits, 플레이어: v.playerUnits, 비중: pct(v.playerUnits, v.totalUnits) }])));
+// 월별 손익
+const months = new Map<number, DayRecord[]>();
+for (const d of r.days) {
+  const k = Math.floor(d.day / c.calendar.daysPerMonth) + 1;
+  if (!months.has(k)) months.set(k, []);
+  months.get(k)!.push(d);
+}
+const sum = (ds: DayRecord[], f: (d: DayRecord) => number) => ds.reduce((a, d) => a + f(d), 0);
+console.log("\n[월별 손익 (천원)]");
+console.table(Object.fromEntries([...months].map(([k, ds]) => [`${k}개월차 (${ds[0]!.month}월)`, {
+  단계: stageName.get(ds[ds.length - 1]!.stage),
+  생산: sum(ds, (d) => d.units.produced),
+  "온라인/공판장/직매장/폐기": `${sum(ds, (d) => d.units.online)}/${sum(ds, (d) => d.units.auction)}/${sum(ds, (d) => d.units.local)}/${sum(ds, (d) => d.units.spoiled)}`,
+  매출: Math.round(sum(ds, sumRev) / 1000),
+  비용: Math.round(sum(ds, sumCost) / 1000),
+  "광고·홍보": Math.round(sum(ds, (d) => d.cost.marketing) / 1000),
+  손익: Math.round((sum(ds, sumRev) - sum(ds, sumCost)) / 1000),
+  입금: Math.round(sum(ds, (d) => d.cashIn) / 1000),
+  "새 고객": sum(ds, (d) => Object.values(d.newCustomers).reduce((a, b) => a + b, 0)),
+}])));
 
-console.log("[구매 포기 (마음에 드는 상품 없음)]", r.unmetByCategory);
-console.log("[월별 플레이어 매출]", p.monthlyRevenue.map((v, i) => `${i + 1}월 ${Math.round(v / 1000)}k`).join(" · "));
+const all = r.days;
+const rev = { online: sum(all, (d) => d.revenue.online), auction: sum(all, (d) => d.revenue.auction), local: sum(all, (d) => d.revenue.local) };
+const costTotals = Object.fromEntries(Object.keys(all[0]!.cost).map((k) => [k, sum(all, (d) => d.cost[k as keyof DayRecord["cost"]])]));
+const totalRev = rev.online + rev.auction + rev.local;
+const totalCost = Object.values(costTotals).reduce((a, b) => a + b, 0);
+console.log("\n[연간 손익]");
+console.table({
+  "온라인 매출": won(rev.online), "공판장 매출": won(rev.auction), "직매장 매출": won(rev.local),
+  "생산 비용": won(costTotals.production!), "온라인 수수료": won(costTotals.platformFee!), 포장비: won(costTotals.packaging!),
+  택배비: won(costTotals.shipping!), "공판장 수수료": won(costTotals.auctionFee!), "공판장 운송·하차": won(costTotals.handling!),
+  "직매장 수수료": won(costTotals.localFee!), "광고·홍보": won(costTotals.marketing!),
+  순이익: won(totalRev - totalCost), "폐기 단위": sum(all, (d) => d.units.spoiled),
+  "광고 후 품절로 놓친 주문": sum(all, (d) => d.lostAdOrders),
+});
+
+// 채널별 획득 성과
+const acquired: Record<string, number> = {}, firsts: Record<string, number> = {};
+for (const d of all) {
+  for (const [k, v] of Object.entries(d.newCustomers)) acquired[k] = (acquired[k] ?? 0) + v;
+  for (const [k, v] of Object.entries(d.firstOrders)) firsts[k] = (firsts[k] ?? 0) + v;
+}
+const buyers: Record<string, number> = {};
+for (const cu of r.customers) if (cu.orders > 0) buyers[cu.acquiredBy] = (buyers[cu.acquiredBy] ?? 0) + 1;
+console.log("\n[획득 경로별 성과]");
+console.table(Object.fromEntries(Object.keys({ ...acquired, ...r.spendByChannel }).map((k) => {
+  const spend = r.spendByChannel[k] ?? 0;
+  const revenue = r.revenueByChannel[k] ?? 0;
+  return [chName.get(k) ?? k, {
+    비용: won(spend), "관심 고객": acquired[k] ?? 0, "구매 고객": buyers[k] ?? 0,
+    "CAC(구매 고객)": buyers[k] ? won(spend / buyers[k]!) : "-",
+    "누적 매출": won(revenue), ROAS: spend ? `${(revenue / spend * 100).toFixed(0)}%` : "-",
+  }];
+})));
+
+// 퍼널
+console.log("\n[퍼널 현황 (연말)]");
+const funnelName = new Map(m.funnel.stages.map((x) => [x.id, x.name]));
+const latentLeft = r.pool.latent.flat().reduce((a, b) => a + b, 0);
+const potential = r.pool.potential.flat().reduce((a, b) => a + b, 0);
+console.table({
+  "잠재 고객(나를 모름)": { 인원: latentLeft, 비율: pct(latentLeft, potential) },
+  ...Object.fromEntries(FUNNEL_ORDER.map((st) => {
+    const n = r.customers.filter((x) => x.stage === st).length;
+    return [funnelName.get(st)!, { 인원: n, 비율: pct(n, potential) }];
+  })),
+});
+console.log(`SNS 팔로워 ${r.customers.filter((x) => x.follows).length}명 · 평점 ${(r.playerRating * 5).toFixed(2)}/5`);
+
+console.log("\n[페르소나별 고객]");
+console.table(Object.fromEntries(c.personas.map((p, pi) => {
+  const cs = r.customers.filter((x) => x.personaIndex === pi);
+  return [p.name, {
+    "관심 이상": cs.length, "구매 경험": cs.filter((x) => x.orders > 0).length,
+    단골: cs.filter((x) => x.stage === "repeat" || x.stage === "advocate").length,
+    이탈: cs.filter((x) => x.stage === "churned").length,
+    "1인 매출": won(cs.reduce((a, x) => a + x.spend, 0) / Math.max(1, cs.length)),
+  }];
+})));
+
+console.log("\n[지역별 고객]");
+console.table(Object.fromEntries(r.pool.regions.map((reg, ri) => {
+  const cs = r.customers.filter((x) => x.regionIndex === ri);
+  return [reg.name, { "관심 이상": cs.length, "구매 경험": cs.filter((x) => x.orders > 0).length, 매출: won(cs.reduce((a, x) => a + x.spend, 0)) }];
+}).filter(([, v]) => (v as { "관심 이상": number })["관심 이상"] > 0)));
+
+// 공판장
+const auc = new Map<string, { qty: number; gross: number }>();
+for (const d of all) for (const a of d.auctionSales) {
+  const k = `${mkName.get(a.market)} · ${cropName.get(a.crop)}`;
+  const v = auc.get(k) ?? { qty: 0, gross: 0 };
+  v.qty += a.qty; v.gross += a.qty * a.price; auc.set(k, v);
+}
+console.log("\n[공판장 출하]");
+console.table(Object.fromEntries([...auc].map(([k, v]) => [k, { 출하: v.qty, "평균 경락가": won(v.gross / v.qty) }])));
+
+// 시장 점유율 (전국 잠재 고객 수요 포함)
+const byType = new Map<string, number>();
+for (const x of r.npc) byType.set(x.typeId, (byType.get(x.typeId) ?? 0) + x.units);
+const online = sum(all, (d) => d.units.online);
+byType.set("player (온라인)", online);
+const tot = [...byType.values()].reduce((a, b) => a + b, 0);
+console.log("\n[소비자 판매 점유율]");
+console.table(Object.fromEntries([...byType].sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, { 판매: v, 점유율: pct(v, tot) }])));

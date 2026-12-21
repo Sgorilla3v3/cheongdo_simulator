@@ -1,0 +1,18 @@
+{
+  "_note": "내 가게를 아는 고객의 퍼널 단계. '인지'는 숫자로만 집계하고, 관심 이후부터 개인 고객으로 생성합니다.",
+  "stages": [
+    { "id": "interested", "name": "관심", "playerVisibility": 1.0, "trustPenalty": 0.15, "priceSensitivityMultiplier": 1.15 },
+    { "id": "customer", "name": "첫 구매", "playerVisibility": 1.0, "trustPenalty": 0.05, "priceSensitivityMultiplier": 1.05 },
+    { "id": "repeat", "name": "재구매", "playerVisibility": 1.0, "trustPenalty": 0.0, "priceSensitivityMultiplier": 0.9 },
+    { "id": "advocate", "name": "추천", "playerVisibility": 1.0, "trustPenalty": 0.0, "priceSensitivityMultiplier": 0.85 },
+    { "id": "churned", "name": "이탈", "playerVisibility": 0.2, "trustPenalty": 0.25, "priceSensitivityMultiplier": 1.2 }
+  ],
+  "rules": {
+    "repeatAfterOrders": 2,
+    "advocateAfterOrders": 4,
+    "advocateMinSatisfaction": 0.7,
+    "churnAfterDays": 42,
+    "churnOnSatisfactionBelow": 0.3,
+    "referralPerAdvocateDay": 0.01
+  }
+}

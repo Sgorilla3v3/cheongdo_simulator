@@ -48,11 +48,11 @@ describe("고객 획득", () => {
     expect(r.allowed).toBe(false);
   });
 
-  it("획득한 고객은 잠재 고객 풀에서 빠짐", () => {
+  it("관심 이상이 된 고객은 잠재 고객 풀에서 빠짐", () => {
     const pool = createLatentPool(c, m);
     const before = pool.latent.flat().reduce((a, b) => a + b, 0);
     const r = runCampaign(c, m, pool, "instagram_ads", 1_000_000, top, new Rng(5));
-    expect(pool.latent.flat().reduce((a, b) => a + b, 0)).toBe(before - r.customers);
+    expect(pool.latent.flat().reduce((a, b) => a + b, 0)).toBe(before - r.interested);
   });
 
   it("멀수록 효율이 낮음 (대구 > 서울 > 제주)", () => {

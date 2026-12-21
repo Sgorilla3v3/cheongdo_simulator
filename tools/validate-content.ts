@@ -5,7 +5,8 @@ import { CONTENT, arg } from "./paths.ts";
 
 const c = loadContent(arg("content") ?? CONTENT);
 const scenario = loadScenario(arg("scenario") ?? join(CONTENT, "scenarios/default.json"));
-const issues = [...validateContent(c, scenario), ...validateMarketing(c, loadMarketing(arg("content") ?? CONTENT))];
+const mk = loadMarketing(arg("content") ?? CONTENT);
+const issues = [...validateContent(c, scenario, mk), ...validateMarketing(c, mk)];
 const errors = issues.filter((i) => i.level === "error");
 const warns = issues.filter((i) => i.level === "warn");
 console.log(`작물 ${c.crops.length} · 페르소나 ${c.personas.length} · 판매자 유형 ${c.sellerTypes.length} · 결정 요인 ${c.factors.length} · 품목군 ${c.categories.length}`);

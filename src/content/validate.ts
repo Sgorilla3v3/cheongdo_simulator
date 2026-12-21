@@ -3,7 +3,7 @@ import type { Content, Marketing, Scenario } from "./schema.ts";
 export interface Issue { level: "error" | "warn"; msg: string }
 
 /** 데이터끼리의 참조(작물→품목군, 페르소나→요인 등)를 검사합니다. 형식 검사는 load 단계에서 끝납니다. */
-export function validateContent(c: Content, scenario?: Scenario): Issue[] {
+export function validateContent(c: Content, scenario?: Scenario, m?: Marketing): Issue[] {
   const issues: Issue[] = [];
   const err = (msg: string) => issues.push({ level: "error", msg });
   const warn = (msg: string) => issues.push({ level: "warn", msg });
@@ -62,6 +62,16 @@ export function validateContent(c: Content, scenario?: Scenario): Issue[] {
   if (scenario) {
     for (const id of Object.keys(scenario.player.plots)) if (!crops.has(id)) err(`시나리오: 없는 작물 '${id}'`);
     for (const f of Object.keys(scenario.player.attributes)) if (!factors.has(f)) err(`시나리오: 없는 결정 요인 '${f}'`);
+    if (m) {
+      const stages = new Set(m.stages.map((x) => x.id));
+      const chans = new Map(m.ads.channels.map((x) => [x.id, x]));
+      for (const st of scenario.player.stages) if (!stages.has(st.stage)) err(`시나리오: 없는 사업 단계 '${st.stage}'`);
+      for (const cp of scenario.player.campaigns) {
+        const ch = chans.get(cp.channel);
+        if (!ch) { err(`시나리오: 없는 광고 채널 '${cp.channel}'`); continue; }
+        if (ch.pricing === "fixed" && cp.budget < ch.unitCost) warn(`시나리오: '${cp.channel}' 예산이 1회 비용보다 적어 실행되지 않음`);
+      }
+    }
   }
   return issues;
 }
@@ -83,5 +93,10 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     for (const ch of m.ads.channels) if (!(ch.id in p.channelAffinity)) warn(`페르소나 ${p.id}: 채널 '${ch.id}' 반응도 없음 (0으로 처리)`);
   }
   for (const r of m.regions.regions) if (!r.verified) warn(`지역 ${r.id}: 인구 미검증 추정치`);
+  const cropIds = new Set(c.crops.map((x) => x.id));
+  for (const mk of m.auctions.markets) {
+    for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);
+    if (!mk.verified) warn(`공판장 ${mk.id}: 운영 정보 미검증`);
+  }
   return issues;
 }

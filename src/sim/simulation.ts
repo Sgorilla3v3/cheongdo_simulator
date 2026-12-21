@@ -1,278 +1,390 @@
-import type { Content, Crop, Scenario } from "../content/schema.ts";
-import { dateOf, harvestsPerSeason, inSeason, toGameDays } from "./calendar.ts";
-import { generateCustomers, type Customer } from "./customers.ts";
-import { Rng, clamp } from "./rng.ts";
+import type { Content, FunnelStageId, Marketing, Scenario, Stage } from "../content/schema.ts";
+import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisition.ts";
+import { auctionPrice, bestAuctionMarket } from "./auction.ts";
+import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
+import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
+import { Inventory } from "./inventory.ts";
+import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from "./market.ts";
+import { Rng } from "./rng.ts";
 import { createPlayerSeller, generateNpcSellers, type Channel, type Seller } from "./sellers.ts";
 
-interface Listing {
-  seller: Seller;
-  crop: Crop;
-  cropIdx: number;
-  channel: Channel;
-  price: number;
-  stock: number;
-  ref: number; // 고객 기준가
-}
-
-interface Batch { qty: number; expiresDay: number }
-
-export interface PlayerStats {
-  produced: number;
-  productionCost: number;
-  onlineUnits: number;
-  onlineRevenue: number; // 고객 결제액(택배비 포함)
-  localUnits: number;
-  localRevenue: number;
-  platformFees: number;
-  packaging: number;
-  shipping: number;
-  ads: number;
-  spoiledUnits: number;
-  newCustomers: number;
-  repeatOrders: number;
-  followers: number;
-  rating: number;
-  profit: number;
-  monthlyRevenue: number[];
+/** 하루 정산 기록 (게임의 밤 정산 화면과 같은 단위) */
+export interface DayRecord {
+  day: number;
+  year: number;
+  month: number;
+  dayOfMonth: number;
+  stage: string;
+  units: { online: number; auction: number; local: number; spoiled: number; produced: number };
+  revenue: { online: number; auction: number; local: number };
+  cost: { production: number; platformFee: number; packaging: number; shipping: number; auctionFee: number; handling: number; localFee: number; marketing: number };
+  cashIn: number; // 오늘 입금된 정산액 (판매일 + 정산 기간)
+  newCustomers: Record<string, number>; // 획득 경로별 (관심 이상)
+  firstOrders: Record<string, number>; // 획득 경로별 첫 구매
+  lostAdOrders: number; // 광고로 사려던 고객이 재고가 없어 못 산 수
+  auctionSales: { market: string; crop: string; qty: number; price: number }[];
 }
 
 export interface SimResult {
-  days: number;
-  customers: number;
-  player: PlayerStats;
-  sellers: { id: string; typeId: string; name: string; units: number; revenue: number; rating: number }[];
-  byCrop: Record<string, { name: string; totalUnits: number; playerUnits: number }>;
-  byPersona: Record<string, { name: string; customers: number; orders: number; playerOrders: number; spend: number }>;
-  unmetByCategory: Record<string, number>;
+  days: DayRecord[];
+  customers: Customer[];
+  pool: LatentPool;
+  npc: { id: string; typeId: string; name: string; units: number; revenue: number }[];
+  npcUnmet: number;
+  playerRating: number;
+  spendByChannel: Record<string, number>;
+  revenueByChannel: Record<string, number>; // 획득 경로별 고객이 만든 온라인 매출
+  cropUnits: Record<string, { total: number; player: number }>; // 소비자 판매 + 플레이어 출하
   elapsedMs: number;
 }
 
-export function simulate(c: Content, s: Scenario, opts: { days?: number } = {}): SimResult {
+const ORDER: FunnelStageId[] = ["interested", "customer", "repeat", "advocate", "churned"];
+
+export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: number } = {}): SimResult {
   const t0 = performance.now();
   const cal = c.calendar;
-  const days = opts.days ?? Math.round(s.years * 12 * cal.daysPerMonth);
+  const totalDays = opts.days ?? Math.round(s.years * 12 * cal.daysPerMonth);
   const rng = new Rng(s.seed);
   const eco = c.economy;
+  const funnel = new Map(m.funnel.stages.map((x) => [x.id, x]));
+  const rules = m.funnel.rules;
+  const crops = new Map(c.crops.map((x) => [x.id, x]));
+  const catIdx = new Map(c.categories.map((x, i) => [x.id, i]));
+  const fi = (id: string) => c.factors.findIndex((f) => f.id === id);
+  const QI = fi("quality"), FI = fi("freshness");
 
-  const customers = generateCustomers(c, s.seed, s.customers);
   const npc = generateNpcSellers(c, s.seed);
   const player = createPlayerSeller(c, s);
-  const sellers = [...npc, player];
-
-  const catIdx = new Map(c.categories.map((x, i) => [x.id, i]));
-  const cropIdx = new Map(c.crops.map((x, i) => [x.id, i]));
-  const fIdx = (id: string) => c.factors.findIndex((f) => f.id === id);
-  const qualityI = fIdx("quality");
-  const freshI = fIdx("freshness");
-  const baselines = Float64Array.from(c.factors.map((f) => f.baseline));
-
-  // 플레이어 재고
-  const inventory = new Map<string, Batch[]>();
+  const inv = new Inventory(cal, crops);
+  const pool = createLatentPool(c, m);
+  const reps = c.personas.map((_, pi) => representative(c, pi));
+  const customers: Customer[] = [];
+  const npcStats = new Map(npc.map((x) => [x.id, { units: 0, revenue: 0 }]));
+  let npcUnmet = 0;
+  const spendByChannel: Record<string, number> = {};
+  const revenueByChannel: Record<string, number> = {};
+  const pendingCash: number[] = [];
+  const recentOnline = new Map<string, number[]>(); // 작물별 최근 7일 온라인 판매량
   const carry = new Map<string, number>();
-
-  const ps: PlayerStats = {
-    produced: 0, productionCost: 0, onlineUnits: 0, onlineRevenue: 0, localUnits: 0, localRevenue: 0,
-    platformFees: 0, packaging: 0, shipping: 0, ads: 0, spoiledUnits: 0, newCustomers: 0,
-    repeatOrders: 0, followers: 0, rating: 0, profit: 0, monthlyRevenue: new Array(12).fill(0),
-  };
-  const sellerStats = new Map(sellers.map((x) => [x.id, { units: 0, revenue: 0 }]));
-  const byCrop: SimResult["byCrop"] = Object.fromEntries(c.crops.map((x) => [x.id, { name: x.name, totalUnits: 0, playerUnits: 0 }]));
-  const byPersona: SimResult["byPersona"] = Object.fromEntries(
-    c.personas.map((p) => [p.id, { name: p.name, customers: 0, orders: 0, playerOrders: 0, spend: 0 }]),
-  );
-  for (const cu of customers) byPersona[cu.persona.id]!.customers++;
-  const unmet: Record<string, number> = Object.fromEntries(c.categories.map((x) => [x.id, 0]));
-
-  const stockOf = (crop: string) => (inventory.get(crop) ?? []).reduce((a, b) => a + b.qty, 0);
-  const takeOldest = (crop: string, n: number) => {
-    const bs = inventory.get(crop) ?? [];
-    while (n > 0 && bs.length) {
-      const b = bs[0]!;
-      const k = Math.min(n, b.qty);
-      b.qty -= k; n -= k;
-      if (b.qty === 0) bs.shift();
-    }
+  const days: DayRecord[] = [];
+  const cropUnits: SimResult["cropUnits"] = Object.fromEntries(c.crops.map((x) => [x.id, { total: 0, player: 0 }]));
+  const countCrop = (id: string, q: number, isPlayer: boolean) => {
+    cropUnits[id]!.total += q;
+    if (isPlayer) cropUnits[id]!.player += q;
   };
 
-  let today = 0;
-  let adBoost = 0;
-  for (let day = 0; day < days; day++) {
-    today = day;
+  const stageAt = (monthNo: number): Stage => {
+    const reached = s.player.stages.filter((x) => x.month <= monthNo).map((x) => m.stages.find((st) => st.id === x.stage)!);
+    return reached.sort((a, b) => b.order - a.order)[0] ?? m.stages[0]!;
+  };
+  const onlineOrder = m.stages.find((x) => x.id === "online_seller")!.order;
+  const settle = (day: number, amount: number) => { pendingCash[day] = (pendingCash[day] ?? 0) + amount; };
+
+  for (let day = 0; day < totalDays; day++) {
     const date = dateOf(cal, day);
-    const mIdx = date.month - 1;
+    const monthNo = Math.floor(day / cal.daysPerMonth) + 1;
+    const stage = stageAt(monthNo);
+    player.channels = stage.order >= onlineOrder ? ["online"] : [];
+    const rec: DayRecord = {
+      day, year: date.year, month: date.month, dayOfMonth: date.day, stage: stage.id,
+      units: { online: 0, auction: 0, local: 0, spoiled: 0, produced: 0 },
+      revenue: { online: 0, auction: 0, local: 0 },
+      cost: { production: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, marketing: 0 },
+      cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, auctionSales: [],
+    };
+    const bump = (o: Record<string, number>, k: string, v = 1) => { o[k] = (o[k] ?? 0) + v; };
 
-    // 1) 플레이어 생산 (시뮬레이터에서는 제때 심었다고 가정; 나무는 이미 결실기)
+    // 최근 7일 온라인 판매량 기록 (오늘 칸 추가)
+    for (const cropId of Object.keys(s.player.plots)) {
+      const h = recentOnline.get(cropId) ?? [];
+      h.push(0);
+      if (h.length > 7) h.shift();
+      recentOnline.set(cropId, h);
+    }
+
+    // 1) 생산: 생산 계획 봇 (게임에서는 농장 생육 모듈이 수확 묶음을 넘겨줌)
     for (const [cropId, plots] of Object.entries(s.player.plots)) {
-      const crop = c.crops[cropIdx.get(cropId)!]!;
+      const crop = crops.get(cropId)!;
       if (!plots || !inSeason(crop, date.month)) continue;
       const perDay = (plots * crop.yieldPerPlot * harvestsPerSeason(cal, crop)) / (crop.harvestMonths.length * cal.daysPerMonth);
       const acc = (carry.get(cropId) ?? 0) + perDay;
       const units = Math.floor(acc);
       carry.set(cropId, acc - units);
-      if (units > 0) {
-        if (!inventory.has(cropId)) inventory.set(cropId, []);
-        inventory.get(cropId)!.push({ qty: units, expiresDay: day + toGameDays(cal, crop.shelfLifeDays) });
-        ps.produced += units;
-        ps.productionCost += units * crop.productionCost;
+      inv.add(cropId, units, day);
+      rec.units.produced += units;
+      rec.cost.production += units * crop.productionCost;
+    }
+
+    // 2) 오늘의 상품 목록
+    const npcGroups = new Map<string, Listing[]>(); // `${channel}:${category}`
+    for (const sel of npc) {
+      for (const ch of sel.channels) {
+        for (const cropId of sel.crops) {
+          const crop = crops.get(cropId)!;
+          const season = inSeason(crop, date.month);
+          if (!season && !sel.sellsOutOfSeason) continue;
+          const ref = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier);
+          const ci = catIdx.get(crop.category)!;
+          const key = `${ch}:${ci}`;
+          if (!npcGroups.has(key)) npcGroups.set(key, []);
+          npcGroups.get(key)!.push({
+            seller: sel, crop, channel: ch, categoryIndex: ci, ref, price: Math.round(ref * sel.priceMultiplier),
+            stock: sel.stockPerDay < 0 ? Infinity : sel.stockPerDay, attributes: sel.attributes,
+          });
+        }
+      }
+    }
+    const playerListings = new Map<number, Listing[]>(); // category → 플레이어 온라인 상품
+    if (player.channels.includes("online")) {
+      for (const cropId of inv.cropIds()) {
+        const crop = crops.get(cropId)!;
+        const ref = crop.basePrice * (inSeason(crop, date.month) ? 1 : eco.outOfSeasonPriceMultiplier);
+        const attrs = Float64Array.from(player.attributes);
+        if (FI >= 0) attrs[FI] = player.attributes[FI]! * inv.oldestValue(cropId, day);
+        const ci = catIdx.get(crop.category)!;
+        if (!playerListings.has(ci)) playerListings.set(ci, []);
+        playerListings.get(ci)!.push({
+          seller: player, crop, channel: "online", categoryIndex: ci, ref,
+          price: Math.round(ref * player.priceMultiplier), stock: inv.stock(cropId), attributes: attrs,
+        });
       }
     }
 
-    // 2) 오늘의 상품 목록 (판매처·품목군별)
-    const groups = new Map<string, Listing[]>();
-    for (const sel of sellers) {
-      for (const ch of sel.channels) {
-        for (const cropId of sel.crops) {
-          const ci = cropIdx.get(cropId)!;
-          const crop = c.crops[ci]!;
-          const season = inSeason(crop, date.month);
-          let stock: number;
-          if (sel.isPlayer) {
-            stock = stockOf(cropId);
-          } else {
-            if (!season && !sel.sellsOutOfSeason) continue;
-            stock = sel.stockPerDay < 0 ? Infinity : sel.stockPerDay;
-          }
-          if (stock <= 0) continue;
-          const ref = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier);
-          const key = `${ch}:${catIdx.get(crop.category)}`;
-          if (!groups.has(key)) groups.set(key, []);
-          groups.get(key)!.push({ seller: sel, crop, cropIdx: ci, channel: ch, price: Math.round(ref * sel.priceMultiplier), stock, ref });
+    // 3) 홍보·광고 캠페인 → 새 고객 (관심 이상은 개인 고객으로 생성)
+    for (const camp of s.player.campaigns) {
+      if (monthNo < camp.fromMonth || (camp.toMonth && monthNo > camp.toMonth)) continue;
+      if ((day - (camp.fromMonth - 1) * cal.daysPerMonth) % camp.everyDays !== 0) continue;
+      const res = runCampaign(c, m, pool, camp.channel, camp.budget, stage, rng);
+      if (!res.allowed) continue;
+      rec.cost.marketing += res.spend;
+      bump(spendByChannel, camp.channel, res.spend);
+      for (const cell of res.cells) {
+        const ri = pool.regions.findIndex((r) => r.id === cell.region);
+        const pi = c.personas.findIndex((p) => p.id === cell.persona);
+        for (let k = 0; k < cell.interested; k++) {
+          const cu = createCustomer(c, s.seed, customers.length, pi, ri, "interested", camp.channel, day);
+          customers.push(cu);
+          bump(rec.newCustomers, camp.channel);
+          if (k < cell.customers && !firstOrder(cu)) rec.lostAdOrders++;
         }
       }
     }
 
-    // 3) 광고
-    adBoost = 0;
-    if (s.player.registeredOnline && s.player.adBudgetPerDay > 0) {
-      ps.ads += s.player.adBudgetPerDay;
-      adBoost = (eco.ads.maxExposureBoost * s.player.adBudgetPerDay) / (s.player.adBudgetPerDay + eco.ads.halfSaturationPerDay);
+    // 4-a) 잠재 고객(나를 모르는 사람)의 수요 → NPC 판매자 (페르소나별 묶음 계산)
+    const events = cal.events.filter((e) => e.month === date.month && e.days.includes(date.day));
+    for (let pi = 0; pi < reps.length; pi++) {
+      const rep = reps[pi]!;
+      const latent = pool.latent.reduce((a, row) => a + row[pi]!, 0);
+      if (latent <= 0) continue;
+      const mult = events.reduce((acc, e) => (rep.persona.tags.includes(e.tag) ? acc * e.needMultiplier : acc), 1);
+      for (let ci = 0; ci < c.categories.length; ci++) {
+        const want = latent * rep.needRate[ci]! * mult;
+        if (want <= 0) continue;
+        for (const [ch, share] of [["online", rep.onlinePreference], ["local", 1 - rep.onlinePreference]] as const) {
+          npcAggregate(rep, ch, ci, want * share);
+        }
+      }
     }
 
-    // 4) 고객 구매 결정
-    const events = cal.events.filter((e) => e.month === date.month && e.days.includes(date.day));
+    // 4-b) 나를 아는 개인 고객의 구매 결정 (플레이어와 NPC가 경쟁)
     const order = rng.shuffle(customers.slice());
     for (const cu of order) {
-      const mult = events.reduce((m, e) => (cu.persona.tags.includes(e.tag) ? m * e.needMultiplier : m), 1);
+      const mult = events.reduce((acc, e) => (cu.persona.tags.includes(e.tag) ? acc * e.needMultiplier : acc), 1);
       for (let ci = 0; ci < c.categories.length; ci++) {
         if (cu.needRate[ci] === 0) continue;
         cu.need[ci] = Math.min(3, cu.need[ci]! + cu.needRate[ci]! * mult);
         if (cu.need[ci]! < 1) continue;
-        const channel: Channel = rng.next() < cu.onlinePreference ? "online" : "local";
-        const cands = groups.get(`${channel}:${ci}`);
-        const best = cands ? choose(cu, cands, channel) : undefined;
-        if (!best) { unmet[c.categories[ci]!.id]!++; continue; }
-        buy(cu, best.l, best.surplus);
+        const ch: Channel = rng.next() < cu.onlinePreference ? "online" : "local";
+        const best = chooseFor(cu, ch, ci);
+        if (!best) continue;
+        buy(cu, best.l, best.v);
         cu.need[ci]! -= 1;
       }
     }
 
-    // 5) 관계 감소
+    // 5) 판매 전략: 온라인 예비분을 남기고 초과분은 공판장 → 공판장이 없으면 로컬푸드 직매장
+    const localCap = new Map<string, number>();
+    const capLeft = (id: string) => localCap.get(id) ?? eco.localStore.dailyCapPerCrop;
+    const sellLocal = (cropId: string, qty: number) => {
+      const crop = crops.get(cropId)!;
+      const k = Math.min(qty, capLeft(cropId));
+      if (k <= 0) return;
+      localCap.set(cropId, capLeft(cropId) - k);
+      for (const part of inv.take(cropId, k, day)) {
+        const gross = part.qty * Math.round(crop.basePrice * eco.localStore.priceRate * part.value);
+        rec.units.local += part.qty;
+        countCrop(cropId, part.qty, true);
+        rec.revenue.local += gross;
+        rec.cost.localFee += gross * eco.localStore.feeRate;
+        settle(day + eco.settlementDays.localStore, gross * (1 - eco.localStore.feeRate));
+      }
+    };
+    for (const cropId of inv.cropIds()) {
+      const crop = crops.get(cropId)!;
+      const hist = recentOnline.get(cropId) ?? [];
+      const avg = hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : 0;
+      const reserve = player.channels.includes("online") ? Math.ceil(avg * s.player.sales.onlineReserveDays) : 0;
+      const excess = inv.stock(cropId) - reserve;
+      if (excess > 0) {
+        const mk = s.player.sales.useAuction ? bestAuctionMarket(m.auctions, crop, date.month) : undefined;
+        if (mk) {
+          const price = auctionPrice(m.auctions, crop, date.month, rng);
+          for (const part of inv.take(cropId, excess, day)) {
+            const gross = part.qty * Math.round(price * part.value);
+            rec.units.auction += part.qty;
+            countCrop(cropId, part.qty, true);
+            rec.revenue.auction += gross;
+            rec.cost.auctionFee += gross * mk.feeRate;
+            rec.cost.handling += part.qty * mk.handlingPerUnit;
+            settle(day + mk.settlementDays, gross * (1 - mk.feeRate) - part.qty * mk.handlingPerUnit);
+          }
+          rec.auctionSales.push({ market: mk.id, crop: cropId, qty: excess, price });
+        } else {
+          sellLocal(cropId, excess);
+        }
+      }
+      sellLocal(cropId, inv.expiring(cropId, day, s.player.sales.localStoreWhenDaysLeft));
+    }
+    for (const [, q] of inv.discardExpired(day)) rec.units.spoiled += q;
+
+    // 6) 관계 감소, 이탈, 추천
     for (const cu of customers) {
       for (const [sid, v] of cu.relation) {
-        const floor = cu.follows.has(sid) ? eco.crm.followRelation * 0.5 : 0;
+        const floor = sid === player.id && cu.follows ? eco.crm.followRelation * 0.5 : 0;
         cu.relation.set(sid, Math.max(floor, v - eco.crm.relationDecayPerDay));
       }
+      if (cu.stage !== "churned" && day - cu.lastOrderDay > rules.churnAfterDays) cu.stage = "churned";
+    }
+    const advocates = customers.filter((x) => x.stage === "advocate");
+    for (const a of advocates) {
+      if (rng.next() >= rules.referralPerAdvocateDay) continue;
+      if ((pool.latent[a.regionIndex]![a.personaIndex] ?? 0) <= 0) continue;
+      pool.latent[a.regionIndex]![a.personaIndex]!--;
+      customers.push(createCustomer(c, s.seed, customers.length, a.personaIndex, a.regionIndex, "interested", "referral", day));
+      bump(rec.newCustomers, "referral");
     }
 
-    // 6) 유통기한 임박 재고 → 로컬 매장 도매, 지난 재고 → 폐기
-    for (const [cropId, bs] of inventory) {
-      const crop = c.crops[cropIdx.get(cropId)!]!;
-      let cap = eco.localStore.dailyCapPerCrop;
-      for (const b of bs) {
-        if (b.expiresDay - day <= s.player.localSellWhenDaysLeft && cap > 0) {
-          const k = Math.min(cap, b.qty);
-          const rev = k * Math.round(crop.basePrice * eco.localStore.wholesaleRate);
-          ps.localUnits += k; ps.localRevenue += rev; ps.monthlyRevenue[mIdx] = (ps.monthlyRevenue[mIdx] ?? 0) + rev;
-          byCrop[cropId]!.playerUnits += k; byCrop[cropId]!.totalUnits += k;
-          b.qty -= k; cap -= k;
+    days.push(rec);
+
+    // ---- 하루 안에서 쓰는 함수들 ----
+    function ctxFor(cu: Customer, sel: Seller): BuyContext {
+      const region = pool.regions[cu.regionIndex]!;
+      const fs = sel.isPlayer ? funnel.get(cu.stage)! : undefined;
+      return {
+        relation: cu.relation.get(sel.id) ?? 0,
+        trustPenalty: fs?.trustPenalty ?? 0,
+        priceSensitivityMultiplier: fs?.priceSensitivityMultiplier ?? 1,
+        extraShipping: region.extraShipping,
+        deliveryDays: region.deliveryDays,
+      };
+    }
+
+    function chooseFor(cu: Customer, ch: Channel, ci: number) {
+      let best: { l: Listing; v: number } | undefined;
+      const consider = (l: Listing, visible: number) => {
+        if (l.stock <= 0 || rng.next() >= visible) return;
+        const v = surplus(c, cu, l, ctxFor(cu, l.seller), FI) + rng.normal(0, 0.03 * l.ref);
+        if (v > 0 && (!best || v > best.v)) best = { l, v };
+      };
+      for (const l of npcGroups.get(`${ch}:${ci}`) ?? []) consider(l, l.seller.exposure);
+      if (ch === "online") {
+        const vis = funnel.get(cu.stage)!.playerVisibility;
+        for (const l of playerListings.get(ci) ?? []) consider(l, cu.follows ? 1 : vis);
+      }
+      return best;
+    }
+
+    /** 광고를 보고 바로 사기로 한 고객: 플레이어 재고 중 가장 끌리는 상품을 산다 */
+    function firstOrder(cu: Customer): boolean {
+      let best: { l: Listing; v: number } | undefined;
+      for (const [ci, ls] of playerListings) {
+        if (cu.needRate[ci] === 0) continue;
+        for (const l of ls) {
+          if (l.stock <= 0) continue;
+          const v = surplus(c, cu, l, ctxFor(cu, player), FI);
+          if (v > -Infinity && (!best || v > best.v)) best = { l, v };
         }
-        if (b.expiresDay <= day) { ps.spoiledUnits += b.qty; b.qty = 0; }
       }
-      inventory.set(cropId, bs.filter((b) => b.qty > 0));
+      if (!best) return false;
+      buy(cu, best.l, Math.max(0, best.v));
+      bump(rec.firstOrders, cu.acquiredBy);
+      return true;
     }
-  }
 
-  function choose(cu: Customer, cands: Listing[], channel: Channel) {
-    let best: { l: Listing; surplus: number } | undefined;
-    for (const l of cands) {
-      if (l.stock <= 0) continue;
+    function buy(cu: Customer, l: Listing, v: number) {
       const sel = l.seller;
-      if (channel === "online" && !cu.follows.has(sel.id)) {
-        const p = sel.exposure + (sel.isPlayer ? adBoost : 0);
-        if (rng.next() >= p) continue;
+      l.stock -= 1;
+      const region = pool.regions[cu.regionIndex]!;
+      const paid = l.price + sel.customerShippingFee + region.extraShipping;
+      const sat = satisfaction(l, v, QI, FI);
+      if (sel.ratingIndex >= 0 && rng.next() < cu.persona.reviewPropensity) {
+        const r = sel.attributes[sel.ratingIndex]!;
+        sel.attributes[sel.ratingIndex] = (r * sel.ratingCount + sat) / (sel.ratingCount + 1);
+        sel.ratingCount++;
       }
-      const cost = l.price + sel.customerShippingFee;
-      if (cost > cu.budget) continue;
-      let score = 1;
-      for (let f = 0; f < cu.weights.length; f++) score += cu.weights[f]! * (sel.attributes[f]! - baselines[f]!);
-      score += cu.relationWeight * (cu.relation.get(sel.id) ?? 0);
-      const wtp = l.ref * (cu.persona.cropAffinity[l.crop.id] ?? 1) * score;
-      const surplus = wtp - cu.priceSensitivity * cost + rng.normal(0, 0.03 * l.ref);
-      if (surplus > 0 && (!best || surplus > best.surplus)) best = { l, surplus };
+      countCrop(l.crop.id, 1, sel.isPlayer);
+      const rel = cu.relation.get(sel.id) ?? 0;
+      cu.relation.set(sel.id, Math.min(eco.crm.maxRelation, rel + (cu.relation.has(sel.id) ? eco.crm.repeatRelation : 0)));
+      if (!sel.isPlayer) {
+        const st = npcStats.get(sel.id)!;
+        st.units++; st.revenue += paid;
+        return;
+      }
+      // 플레이어 판매
+      inv.take(l.crop.id, 1, day);
+      rec.units.online++;
+      rec.revenue.online += paid;
+      rec.cost.platformFee += paid * (eco.platformFeeRate + eco.paymentFeeRate);
+      rec.cost.packaging += eco.packagingCostPerUnit;
+      rec.cost.shipping += eco.shippingCostPerUnit + region.extraShipping;
+      settle(day + eco.settlementDays.online, paid * (1 - eco.platformFeeRate - eco.paymentFeeRate));
+      const hist = recentOnline.get(l.crop.id);
+      if (hist?.length) hist[hist.length - 1]!++;
+      bump(revenueByChannel, cu.acquiredBy, paid);
+      cu.orders++; cu.spend += paid; cu.lastOrderDay = day;
+      cu.satisfaction = (cu.satisfaction * (cu.orders - 1) + sat) / cu.orders;
+      if (!cu.follows && sat > 0.6 && rng.next() < cu.persona.followPropensity) {
+        cu.follows = true;
+        cu.relation.set(sel.id, Math.min(eco.crm.maxRelation, (cu.relation.get(sel.id) ?? 0) + eco.crm.followRelation));
+      }
+      // 퍼널 단계 이동
+      if (sat < rules.churnOnSatisfactionBelow) cu.stage = "churned";
+      else if (cu.orders >= rules.advocateAfterOrders && cu.satisfaction >= rules.advocateMinSatisfaction) cu.stage = "advocate";
+      else if (cu.orders >= rules.repeatAfterOrders) cu.stage = "repeat";
+      else cu.stage = "customer";
     }
-    return best;
-  }
 
-  function buy(cu: Customer, l: Listing, surplus: number) {
-    const sel = l.seller;
-    l.stock -= 1;
-    const paid = l.price + sel.customerShippingFee;
-    const st = sellerStats.get(sel.id)!;
-    st.units++; st.revenue += paid;
-    byCrop[l.crop.id]!.totalUnits++;
-    const bp = byPersona[cu.persona.id]!;
-    bp.orders++; bp.spend += paid;
-
-    const q = qualityI >= 0 ? sel.attributes[qualityI]! : 0.5;
-    const fr = freshI >= 0 ? sel.attributes[freshI]! : 0.5;
-    const sat = clamp(0.5 + (q - 0.5) + 0.5 * (fr - 0.5) + (0.5 * surplus) / l.ref, 0, 1);
-    if (sel.ratingIndex >= 0 && rng.next() < cu.persona.reviewPropensity) {
-      const r = sel.attributes[sel.ratingIndex]!;
-      sel.attributes[sel.ratingIndex] = (r * sel.ratingCount + sat) / (sel.ratingCount + 1);
-      sel.ratingCount++;
-    }
-
-    const rel = cu.relation.get(sel.id) ?? 0;
-    let next = rel;
-    if (cu.boughtFrom.has(sel.id)) {
-      next += eco.crm.repeatRelation;
-      if (sel.isPlayer) ps.repeatOrders++;
-    } else {
-      cu.boughtFrom.add(sel.id);
-      if (sel.isPlayer) ps.newCustomers++;
-    }
-    if (sat > 0.6 && !cu.follows.has(sel.id) && rng.next() < cu.persona.followPropensity) {
-      cu.follows.add(sel.id);
-      next += eco.crm.followRelation;
-    }
-    cu.relation.set(sel.id, Math.min(eco.crm.maxRelation, next));
-
-    if (sel.isPlayer) {
-      takeOldest(l.crop.id, 1);
-      ps.onlineUnits++; ps.onlineRevenue += paid;
-      ps.platformFees += paid * (eco.platformFeeRate + eco.paymentFeeRate);
-      ps.packaging += eco.packagingCostPerUnit;
-      ps.shipping += eco.shippingCostPerUnit;
-      { const mi = Math.floor(today / cal.daysPerMonth) % 12; ps.monthlyRevenue[mi] = (ps.monthlyRevenue[mi] ?? 0) + paid; }
-      byCrop[l.crop.id]!.playerUnits++;
-      bp.playerOrders++;
+    /** 대표 구매자 기준으로 NPC 상품에 수요를 나눕니다 (softmax, 사지 않음 선택지 포함). */
+    function npcAggregate(rep: Buyer, ch: Channel, ci: number, want: number) {
+      const ls = (npcGroups.get(`${ch}:${ci}`) ?? []).filter((l) => l.stock > 0);
+      const T = eco.npcMarket.softmaxTemperature;
+      const ws = ls.map((l) => {
+        const v = surplus(c, rep, l, NEUTRAL, FI);
+        return v > 0 ? l.seller.exposure * Math.exp(Math.min(50, v / (T * l.ref))) : 0;
+      });
+      const total = 1 + ws.reduce((a, b) => a + b, 0); // 1 = 사지 않음
+      let sold = 0;
+      ls.forEach((l, i) => {
+        if (!ws[i]) return;
+        const q = Math.min(l.stock, toInt((want * ws[i]!) / total, rng, 0, "stochastic"));
+        if (q <= 0) return;
+        l.stock -= q; sold += q;
+        countCrop(l.crop.id, q, false);
+        const st = npcStats.get(l.seller.id)!;
+        st.units += q; st.revenue += q * (l.price + l.seller.customerShippingFee);
+      });
+      npcUnmet += Math.max(0, Math.round(want) - sold);
     }
   }
-
-  ps.followers = customers.filter((cu) => cu.follows.has(player.id)).length;
-  ps.rating = player.ratingIndex >= 0 ? player.attributes[player.ratingIndex]! : 0;
-  ps.profit = ps.onlineRevenue + ps.localRevenue - ps.productionCost - ps.platformFees - ps.packaging - ps.shipping - ps.ads;
 
   return {
-    days,
-    customers: customers.length,
-    player: ps,
-    sellers: sellers.map((x) => ({
-      id: x.id, typeId: x.typeId, name: x.name,
-      units: sellerStats.get(x.id)!.units, revenue: sellerStats.get(x.id)!.revenue,
-      rating: x.ratingIndex >= 0 ? x.attributes[x.ratingIndex]! : 0,
-    })),
-    byCrop, byPersona, unmetByCategory: unmet,
+    days, customers, pool,
+    npc: npc.map((x) => ({ id: x.id, typeId: x.typeId, name: x.name, ...npcStats.get(x.id)! })),
+    npcUnmet,
+    playerRating: player.ratingIndex >= 0 ? player.attributes[player.ratingIndex]! : 0,
+    spendByChannel, revenueByChannel, cropUnits,
     elapsedMs: performance.now() - t0,
   };
 }
+
+export const FUNNEL_ORDER = ORDER;

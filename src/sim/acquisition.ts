@@ -114,7 +114,7 @@ export function runCampaign(
       const reached = Math.min(latent, toInt(cellReach * ch.targeting, rng, sd, rounding));
       const customers = Math.min(reached, toInt(expBuy, rng, sd, rounding));
       const interested = Math.min(reached, Math.max(customers, toInt(expBuy / m.ads.interestToPurchase, rng, sd, rounding)));
-      pool.latent[ri]![pi] = latent - customers;
+      pool.latent[ri]![pi] = latent - interested; // 관심 이상은 나를 알게 되어 잠재 고객 풀에서 빠짐
       R += reached; I += interested; C += customers;
       if (reached || customers) cells.push({ region: r.id, persona: p.id, reached, interested, customers });
     });

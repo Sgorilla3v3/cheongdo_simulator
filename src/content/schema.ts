@@ -42,6 +42,9 @@ export const CropSchema = z.object({
   basePrice: z.number().positive(),
   productionCost: z.number().min(0),
   shelfLifeDays: z.number().int().positive(),
+  /** 실제 일수: 수확 후 최상 가치 유지 기간. 이후 shelfLifeDays까지 minValue로 하락 */
+  peakDays: z.number().int().min(0).optional(),
+  minValue: Unit01.default(0.5),
   note: z.string().default(""),
   verified: z.boolean().default(false),
 });
@@ -85,8 +88,7 @@ export const EconomySchema = z.object({
   paymentFeeRate: Unit01,
   packagingCostPerUnit: z.number().min(0),
   shippingCostPerUnit: z.number().min(0),
-  localStore: z.object({ wholesaleRate: Unit01, dailyCapPerCrop: z.number().int().min(0) }),
-  ads: z.object({ maxExposureBoost: Unit01, halfSaturationPerDay: z.number().positive() }),
+  localStore: z.object({ name: z.string(), priceRate: Unit01, feeRate: Unit01, dailyCapPerCrop: z.number().int().min(0) }),
   crm: z.object({
     followRelation: Unit01,
     repeatRelation: Unit01,
@@ -94,22 +96,63 @@ export const EconomySchema = z.object({
     maxRelation: z.number().positive(),
   }),
   outOfSeasonPriceMultiplier: z.number().positive(),
+  settlementDays: z.object({ online: z.number().int().min(0), localStore: z.number().int().min(0) }),
+  npcMarket: z.object({ softmaxTemperature: z.number().positive() }),
 });
 
 export const ScenarioSchema = z.object({
   seed: z.number().int(),
-  customers: z.number().int().min(1),
   years: z.number().min(0.1),
   player: z.object({
     name: z.string(),
-    registeredOnline: z.boolean(),
     plots: z.record(z.string(), z.number().min(0)),
     attributes: z.record(z.string(), Unit01),
     priceMultiplier: z.number().positive(),
     customerShippingFee: z.number().min(0),
-    adBudgetPerDay: z.number().min(0),
-    initialExposure: Unit01,
-    localSellWhenDaysLeft: z.number().int().min(0),
+    /** 진행 개월(1부터)에 도달하는 사업 단계 */
+    stages: z.array(z.object({ month: z.number().int().min(1), stage: z.string() })).min(1),
+    campaigns: z.array(z.object({
+      channel: z.string(),
+      budget: z.number().min(0),
+      everyDays: z.number().int().min(1),
+      fromMonth: z.number().int().min(1).default(1),
+      toMonth: z.number().int().min(1).optional(),
+    })),
+    sales: z.object({
+      /** 온라인 판매용으로 남겨 둘 재고 (최근 판매량 × 일수). 나머지는 공판장 출하 */
+      onlineReserveDays: z.number().min(0),
+      useAuction: z.boolean(),
+      localStoreWhenDaysLeft: z.number().int().min(0),
+    }),
+  }),
+});
+
+export const AuctionsSchema = z.object({
+  priceModel: z.object({ baseRate: Unit01, sd: z.number().min(0), peakDiscount: Unit01, edgePremium: Unit01 }),
+  markets: z.array(z.object({
+    id: z.string(), name: z.string(), address: z.string(),
+    active: z.boolean(), verified: z.boolean().default(false),
+    crops: z.array(z.string()), openMonths: z.array(Month).min(1),
+    feeRate: Unit01, handlingPerUnit: z.number().min(0),
+    settlementDays: z.number().int().min(0), distanceKm: z.number().min(0),
+  })),
+});
+
+export const FunnelSchema = z.object({
+  stages: z.array(z.object({
+    id: z.enum(["interested", "customer", "repeat", "advocate", "churned"]),
+    name: z.string(),
+    playerVisibility: Unit01,
+    trustPenalty: Unit01,
+    priceSensitivityMultiplier: z.number().positive(),
+  })).length(5),
+  rules: z.object({
+    repeatAfterOrders: z.number().int().min(1),
+    advocateAfterOrders: z.number().int().min(1),
+    advocateMinSatisfaction: Unit01,
+    churnAfterDays: z.number().int().min(1),
+    churnOnSatisfactionBelow: Unit01,
+    referralPerAdvocateDay: Unit01,
   }),
 });
 
@@ -181,8 +224,15 @@ export type Stage = z.infer<typeof StagesSchema>["stages"][number];
 export type AdChannels = z.infer<typeof AdChannelsSchema>;
 export type AdChannel = AdChannels["channels"][number];
 
+export type Auctions = z.infer<typeof AuctionsSchema>;
+export type AuctionMarket = Auctions["markets"][number];
+export type Funnel = z.infer<typeof FunnelSchema>;
+export type FunnelStageId = Funnel["stages"][number]["id"];
+
 export interface Marketing {
   regions: Regions;
   stages: Stage[];
   ads: AdChannels;
+  auctions: Auctions;
+  funnel: Funnel;
 }

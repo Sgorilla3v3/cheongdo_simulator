@@ -1,0 +1,77 @@
+{
+  "_note": "과수원 규모를 키운 시나리오: 공판장 출하 비중이 커집니다.",
+  "seed": 42,
+  "years": 1,
+  "player": {
+    "name": "플레이어 농장",
+    "plots": {
+      "bansi": 80,
+      "peach": 60,
+      "plum": 15,
+      "jujube": 15,
+      "minari": 3,
+      "shiitake": 2,
+      "potato": 3,
+      "pepper": 2
+    },
+    "attributes": {
+      "quality": 0.65,
+      "rating": 0.6,
+      "origin": 0.9,
+      "freshness": 0.8
+    },
+    "priceMultiplier": 1.0,
+    "customerShippingFee": 3500,
+    "stages": [
+      {
+        "month": 1,
+        "stage": "registered"
+      },
+      {
+        "month": 2,
+        "stage": "online_seller"
+      },
+      {
+        "month": 5,
+        "stage": "marketplace"
+      }
+    ],
+    "campaigns": [
+      {
+        "channel": "word_of_mouth",
+        "budget": 0,
+        "everyDays": 7,
+        "fromMonth": 1
+      },
+      {
+        "channel": "instagram_post",
+        "budget": 0,
+        "everyDays": 1,
+        "fromMonth": 1
+      },
+      {
+        "channel": "tasting_event",
+        "budget": 200000,
+        "everyDays": 14,
+        "fromMonth": 2
+      },
+      {
+        "channel": "instagram_ads",
+        "budget": 150000,
+        "everyDays": 7,
+        "fromMonth": 3
+      },
+      {
+        "channel": "naver_shopping_ads",
+        "budget": 200000,
+        "everyDays": 7,
+        "fromMonth": 5
+      }
+    ],
+    "sales": {
+      "onlineReserveDays": 4,
+      "useAuction": true,
+      "localStoreWhenDaysLeft": 1
+    }
+  }
+}

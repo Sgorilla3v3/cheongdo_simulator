@@ -1,10 +1,12 @@
 # 청도 농장 경제 시뮬레이터 (프로토타입)
 
+설계 진행 보고: [docs/DESIGN.md](docs/DESIGN.md)
+
 화면 없이 경제 규칙만 돌려 보는 도구입니다. 나중에 게임의 `shared/economy`로 옮겨 씁니다.
 
 ```bash
 npm run validate          # 콘텐츠 데이터 검사 (--all: 미검증 경고까지)
-npm run sim               # 1년 시뮬레이션 (--customers 10000 --seed 7 --scenario 경로)
+npm run sim               # 1년 시뮬레이션 (--seed 7 --years 2 --scenario content/scenarios/orchard.json --day 60)
 npm run crops             # docs/crop-calendar.md 재배력 표 생성
 npm run campaign          # 지역별 잠재 고객, 사업 단계 × 광고 채널별 획득 고객·CAC (--budget 500000 --channel naver_shopping_ads)
 npm test                  # 확장성·재현성·성능 테스트

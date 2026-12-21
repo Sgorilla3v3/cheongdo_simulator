@@ -4,8 +4,24 @@
   "paymentFeeRate": 0.035,
   "packagingCostPerUnit": 1500,
   "shippingCostPerUnit": 3500,
-  "localStore": { "wholesaleRate": 0.55, "dailyCapPerCrop": 20 },
-  "ads": { "maxExposureBoost": 0.5, "halfSaturationPerDay": 30000 },
-  "crm": { "followRelation": 0.3, "repeatRelation": 0.1, "relationDecayPerDay": 0.003, "maxRelation": 1 },
-  "outOfSeasonPriceMultiplier": 1.3
+  "localStore": {
+    "name": "로컬푸드 직매장",
+    "priceRate": 0.85,
+    "feeRate": 0.12,
+    "dailyCapPerCrop": 10
+  },
+  "crm": {
+    "followRelation": 0.3,
+    "repeatRelation": 0.1,
+    "relationDecayPerDay": 0.003,
+    "maxRelation": 1
+  },
+  "outOfSeasonPriceMultiplier": 1.3,
+  "settlementDays": {
+    "online": 7,
+    "localStore": 10
+  },
+  "npcMarket": {
+    "softmaxTemperature": 0.08
+  }
 }

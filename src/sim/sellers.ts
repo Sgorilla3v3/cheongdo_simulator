@@ -56,7 +56,7 @@ export function generateNpcSellers(c: Content, worldSeed: number): Seller[] {
 export function createPlayerSeller(c: Content, s: Scenario, id = "player#1"): Seller {
   return {
     id, typeId: "player", name: s.player.name, isPlayer: true,
-    channels: s.player.registeredOnline ? ["online"] : [],
+    channels: [], // 통신판매업 신고 단계부터 ["online"]
     crops: new Set(Object.keys(s.player.plots).filter((k) => (s.player.plots[k] ?? 0) > 0)),
     priceMultiplier: s.player.priceMultiplier,
     attributes: attributesFrom(c, s.player.attributes),
@@ -64,7 +64,7 @@ export function createPlayerSeller(c: Content, s: Scenario, id = "player#1"): Se
     ratingCount: 3,
     customerShippingFee: s.player.customerShippingFee,
     stockPerDay: 0, sellsOutOfSeason: false,
-    exposure: s.player.initialExposure,
+    exposure: 0, // 플레이어 노출은 고객의 퍼널 단계로 결정
   };
 }
 
