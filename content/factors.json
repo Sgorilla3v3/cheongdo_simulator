@@ -1,0 +1,6 @@
+[
+  { "id": "quality",   "name": "품질",        "baseline": 0.5 },
+  { "id": "rating",    "name": "리뷰 평점",   "baseline": 0.6 },
+  { "id": "origin",    "name": "원산지·청도", "baseline": 0.3 },
+  { "id": "freshness", "name": "신선도·배송", "baseline": 0.5 }
+]

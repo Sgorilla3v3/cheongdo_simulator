@@ -1,0 +1,21 @@
+{
+  "name": "cheongdo-farm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim": "tsx tools/simulate.ts",
+    "validate": "tsx tools/validate-content.ts",
+    "crops": "tsx tools/crop-calendar.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

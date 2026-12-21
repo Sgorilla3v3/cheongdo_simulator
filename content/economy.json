@@ -1,0 +1,11 @@
+{
+  "_note": "모든 금액은 게임 밸런스용 임시값(원)입니다. 실제 수수료·택배비와 다를 수 있습니다.",
+  "platformFeeRate": 0.06,
+  "paymentFeeRate": 0.035,
+  "packagingCostPerUnit": 1500,
+  "shippingCostPerUnit": 3500,
+  "localStore": { "wholesaleRate": 0.55, "dailyCapPerCrop": 20 },
+  "ads": { "maxExposureBoost": 0.5, "halfSaturationPerDay": 30000 },
+  "crm": { "followRelation": 0.3, "repeatRelation": 0.1, "relationDecayPerDay": 0.003, "maxRelation": 1 },
+  "outOfSeasonPriceMultiplier": 1.3
+}

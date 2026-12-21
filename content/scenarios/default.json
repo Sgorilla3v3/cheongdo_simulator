@@ -1,0 +1,17 @@
+{
+  "_note": "시뮬레이터용 플레이어 봇 설정. 실제 게임에서는 플레이어 행동이 이 값을 대신합니다.",
+  "seed": 42,
+  "customers": 1000,
+  "years": 1,
+  "player": {
+    "name": "플레이어 농장",
+    "registeredOnline": true,
+    "plots": { "bansi": 4, "peach": 3, "minari": 3, "shiitake": 2, "potato": 3, "pepper": 2 },
+    "attributes": { "quality": 0.65, "rating": 0.6, "origin": 0.9, "freshness": 0.8 },
+    "priceMultiplier": 1.0,
+    "customerShippingFee": 3500,
+    "adBudgetPerDay": 10000,
+    "initialExposure": 0.2,
+    "localSellWhenDaysLeft": 1
+  }
+}

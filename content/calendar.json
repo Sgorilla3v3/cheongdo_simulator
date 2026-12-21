@@ -1,0 +1,8 @@
+{
+  "daysPerMonth": 7,
+  "realDaysPerMonth": 30,
+  "events": [
+    { "id": "seollal", "name": "설날", "month": 1, "days": [5, 6, 7], "tag": "gift", "needMultiplier": 4 },
+    { "id": "chuseok", "name": "추석", "month": 9, "days": [4, 5, 6], "tag": "gift", "needMultiplier": 4 }
+  ]
+}

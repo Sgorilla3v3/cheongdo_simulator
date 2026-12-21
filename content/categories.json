@@ -1,0 +1,7 @@
+[
+  { "id": "fruit", "name": "과일" },
+  { "id": "vegetable", "name": "채소" },
+  { "id": "herb", "name": "나물·미나리" },
+  { "id": "grain", "name": "곡물" },
+  { "id": "mushroom", "name": "버섯" }
+]

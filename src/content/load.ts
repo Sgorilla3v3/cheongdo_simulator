@@ -1,0 +1,58 @@
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import {
+  CalendarSchema, CategorySchema, CropSchema, EconomySchema, FactorSchema,
+  PersonaSchema, ScenarioSchema, SellerTypeSchema, type Content, type Scenario,
+} from "./schema.ts";
+
+const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
+
+/** 배열 파일에서 목록을 꺼냅니다. `{ "crops": [...] }` 형태와 맨 배열 형태를 모두 받습니다. */
+function list(raw: unknown, key: string): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  const v = (raw as Record<string, unknown>)[key];
+  if (!Array.isArray(v)) throw new Error(`'${key}' 배열이 없습니다`);
+  return v;
+}
+
+/**
+ * content/ 디렉터리를 읽습니다. 확장용 하위 폴더(content/<kind>/*.json)도 합칩니다.
+ * 예: content/crops/apple.json 을 추가하면 코드 수정 없이 작물이 늘어납니다.
+ */
+export function loadContent(dir: string): Content {
+  const extra = (kind: string, key: string): unknown[] => {
+    const sub = join(dir, kind);
+    if (!existsSync(sub)) return [];
+    return readdirSync(sub)
+      .filter((f) => f.endsWith(".json"))
+      .sort()
+      .flatMap((f) => {
+        const raw = readJson(join(sub, f));
+        return Array.isArray(raw) || (raw as Record<string, unknown>)[key] ? list(raw, key) : [raw];
+      });
+  };
+  const parseAll = <T extends z.ZodTypeAny>(schema: T, items: unknown[], label: string) =>
+    items.map((item, i) => {
+      const r = schema.safeParse(item);
+      if (!r.success) {
+        const id = (item as { id?: string }).id ?? `#${i}`;
+        throw new Error(`${label} '${id}' 형식 오류:\n${z.prettifyError(r.error)}`);
+      }
+      return r.data as z.infer<T>;
+    });
+
+  return {
+    calendar: CalendarSchema.parse(readJson(join(dir, "calendar.json"))),
+    categories: parseAll(CategorySchema, [...list(readJson(join(dir, "categories.json")), "categories"), ...extra("categories", "categories")], "품목군"),
+    factors: parseAll(FactorSchema, [...list(readJson(join(dir, "factors.json")), "factors"), ...extra("factors", "factors")], "결정 요인"),
+    crops: parseAll(CropSchema, [...list(readJson(join(dir, "crops.json")), "crops"), ...extra("crops", "crops")], "작물"),
+    personas: parseAll(PersonaSchema, [...list(readJson(join(dir, "personas.json")), "personas"), ...extra("personas", "personas")], "페르소나"),
+    sellerTypes: parseAll(SellerTypeSchema, [...list(readJson(join(dir, "sellerTypes.json")), "sellerTypes"), ...extra("sellerTypes", "sellerTypes")], "판매자 유형"),
+    economy: EconomySchema.parse(readJson(join(dir, "economy.json"))),
+  };
+}
+
+export function loadScenario(path: string): Scenario {
+  return ScenarioSchema.parse(readJson(path));
+}
