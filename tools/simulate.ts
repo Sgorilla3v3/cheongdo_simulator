@@ -75,6 +75,39 @@ console.table({
   "광고 후 품절로 놓친 주문": sum(all, (d) => d.lostAdOrders),
 });
 
+// 지원사업과 현금 흐름
+const progName = new Map(m.support.map((x) => [x.id, x.name]));
+console.log("\n[지원사업 신청 결과]");
+console.table(r.applications.map((a) => ({ 사업: progName.get(a.programId), 신청: `${a.month}개월차`, 결과: { selected: "선정", rejected: "탈락", ineligible: "자격 미달" }[a.result], 사유: a.reason ?? "" })));
+const sp = (k: keyof DayRecord["support"]) => sum(all, (d) => d.support[k]);
+console.log("[지원금·대출·현금]");
+console.table({
+  "정착지원금": won(sp("stipend")), "비용 환급·단위 지원": won(sp("subsidies")),
+  "대출 실행": won(sp("loanIn")), "대출 이자": won(sp("interest")), "원금 상환": won(sp("principal")), "연말 대출 잔액": won(r.loanBalance),
+  "시작 현금": won(s.player.profile.startingCash), "연말 현금": won(all[all.length - 1]!.cash),
+  "최저 현금": `${won(r.minCash.cash)} (${Math.floor(r.minCash.day / c.calendar.daysPerMonth) + 1}개월차)`,
+  "지원금 포함 순이익": won(totalRev - totalCost + sp("stipend") + sp("subsidies") - sp("interest")),
+});
+
+// 생산 규모와 판매 채널
+const lost = sum(all, (d) => d.lostAdOrders);
+const firstTotal = all.reduce((a, d) => a + Object.values(d.firstOrders).reduce((x, y) => x + y, 0), 0);
+if (lost > 0) {
+  console.log(`\n[생산 규모 점검] 광고를 보고 사러 왔지만 재고가 없어 놓친 주문 ${lost}건 (성사 ${firstTotal}건 대비 ${pct(lost, lost + firstTotal)}).`);
+  const byMonth = [...months].filter(([, ds]) => sum(ds, (d) => d.lostAdOrders) > 0).map(([k, ds]) => `${k}개월차 ${sum(ds, (d) => d.lostAdOrders)}건`);
+  console.log(`  발생 시기: ${byMonth.join(" · ")}  → 수확이 없는 달의 광고를 줄이거나, 판매 가능한 작물·저장 상품을 늘리세요.`);
+}
+
+// 시즌 이벤트
+const evName = new Map(c.calendar.events.map((e) => [e.id, e.name]));
+const evDays = new Map<string, DayRecord[]>();
+for (const d of all) for (const e of d.events) { if (!evDays.has(e)) evDays.set(e, []); evDays.get(e)!.push(d); }
+const avgOnline = sum(all, (d) => d.revenue.online) / all.length;
+console.log("\n[시즌 이벤트 기간 온라인 매출]");
+console.table(Object.fromEntries([...evDays].map(([k, ds]) => [evName.get(k), {
+  일수: ds.length, "하루 평균 매출": won(sum(ds, (d) => d.revenue.online) / ds.length), "평소 대비": `${(sum(ds, (d) => d.revenue.online) / ds.length / Math.max(1, avgOnline) * 100).toFixed(0)}%`,
+}])));
+
 // 채널별 획득 성과
 const acquired: Record<string, number> = {}, firsts: Record<string, number> = {};
 for (const d of all) {

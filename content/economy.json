@@ -23,5 +23,10 @@
   },
   "npcMarket": {
     "softmaxTemperature": 0.08
+  },
+  "costShares": {
+    "materials": 0.35,
+    "labor": 0.45,
+    "machinery": 0.2
   }
 }

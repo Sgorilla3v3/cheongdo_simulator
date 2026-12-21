@@ -20,9 +20,14 @@ export interface BuyContext {
   priceSensitivityMultiplier: number;
   extraShipping: number; // 지역 추가 운임 (제주 등)
   deliveryDays: number;
+  budgetMultiplier: number; // 명절 등 이벤트 예산 배수
+  cropBoost: ReadonlySet<string>; // 이벤트 기간에 특히 찾는 작물
 }
 
-export const NEUTRAL: BuyContext = { relation: 0, trustPenalty: 0, priceSensitivityMultiplier: 1, extraShipping: 0, deliveryDays: 1 };
+export const NEUTRAL: BuyContext = {
+  relation: 0, trustPenalty: 0, priceSensitivityMultiplier: 1, extraShipping: 0, deliveryDays: 1,
+  budgetMultiplier: 1, cropBoost: new Set(),
+};
 
 /**
  * 구매 이득(원). 0보다 크면 살 의향이 있습니다.
@@ -31,14 +36,15 @@ export const NEUTRAL: BuyContext = { relation: 0, trustPenalty: 0, priceSensitiv
  */
 export function surplus(c: Content, b: Buyer, l: Listing, ctx: BuyContext, freshnessIndex: number): number {
   const cost = l.price + l.seller.customerShippingFee + (l.channel === "online" ? ctx.extraShipping : 0);
-  if (cost > b.budget) return -Infinity;
+  if (cost > b.budget * ctx.budgetMultiplier) return -Infinity;
   let score = 1 + b.relationWeight * ctx.relation - ctx.trustPenalty;
   for (let f = 0; f < b.weights.length; f++) {
     let a = l.attributes[f]!;
     if (f === freshnessIndex && l.channel === "online") a = Math.max(0, a - 0.05 * (ctx.deliveryDays - 1));
     score += b.weights[f]! * (a - c.factors[f]!.baseline);
   }
-  const wtp = l.ref * (b.persona.cropAffinity[l.crop.id] ?? 1) * score;
+  const boost = ctx.cropBoost.has(l.crop.id) ? 1.2 : 1;
+  const wtp = l.ref * (b.persona.cropAffinity[l.crop.id] ?? 1) * boost * score;
   return wtp - b.priceSensitivity * ctx.priceSensitivityMultiplier * cost;
 }
 

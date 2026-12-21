@@ -2,7 +2,200 @@
   "daysPerMonth": 7,
   "realDaysPerMonth": 30,
   "events": [
-    { "id": "seollal", "name": "설날", "month": 1, "days": [5, 6, 7], "tag": "gift", "needMultiplier": 4 },
-    { "id": "chuseok", "name": "추석", "month": 9, "days": [4, 5, 6], "tag": "gift", "needMultiplier": 4 }
-  ]
+    {
+      "id": "seollal",
+      "name": "설날 선물 시즌",
+      "kind": "gift",
+      "month": 1,
+      "days": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "tags": [
+        "gift"
+      ],
+      "categories": [
+        "fruit",
+        "grain",
+        "mushroom"
+      ],
+      "crops": [
+        "bansi",
+        "jujube",
+        "shiitake"
+      ],
+      "needMultiplier": 4,
+      "budgetMultiplier": 3,
+      "priceSensitivityMultiplier": 0.7
+    },
+    {
+      "id": "valentine",
+      "name": "발렌타인·화이트데이",
+      "kind": "seasonal",
+      "month": 2,
+      "days": [
+        2,
+        3
+      ],
+      "tags": [
+        "trend"
+      ],
+      "categories": [
+        "fruit"
+      ],
+      "crops": [
+        "strawberry"
+      ],
+      "needMultiplier": 2,
+      "budgetMultiplier": 1.5,
+      "priceSensitivityMultiplier": 1
+    },
+    {
+      "id": "parents_day",
+      "name": "어버이날",
+      "kind": "gift",
+      "month": 5,
+      "days": [
+        1,
+        2,
+        3
+      ],
+      "tags": [
+        "gift"
+      ],
+      "categories": [
+        "fruit"
+      ],
+      "crops": [],
+      "needMultiplier": 3,
+      "budgetMultiplier": 2.5,
+      "priceSensitivityMultiplier": 0.7
+    },
+    {
+      "id": "boknal",
+      "name": "복날·여름 보양",
+      "kind": "seasonal",
+      "month": 7,
+      "days": [
+        3,
+        4,
+        5
+      ],
+      "tags": [],
+      "categories": [
+        "fruit"
+      ],
+      "crops": [
+        "peach",
+        "plum"
+      ],
+      "needMultiplier": 1.5,
+      "budgetMultiplier": 1,
+      "priceSensitivityMultiplier": 1
+    },
+    {
+      "id": "chuseok",
+      "name": "추석 선물 시즌",
+      "kind": "gift",
+      "month": 9,
+      "days": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "tags": [
+        "gift"
+      ],
+      "categories": [
+        "fruit",
+        "grain",
+        "mushroom"
+      ],
+      "crops": [
+        "bansi",
+        "jujube",
+        "peach",
+        "shiitake"
+      ],
+      "needMultiplier": 4,
+      "budgetMultiplier": 3,
+      "priceSensitivityMultiplier": 0.7
+    },
+    {
+      "id": "bansi_festival",
+      "name": "청도 반시축제",
+      "kind": "festival",
+      "month": 10,
+      "days": [
+        4,
+        5,
+        6
+      ],
+      "tags": [],
+      "categories": [
+        "fruit"
+      ],
+      "crops": [
+        "bansi"
+      ],
+      "channel": "local",
+      "needMultiplier": 2.5,
+      "budgetMultiplier": 1.2,
+      "priceSensitivityMultiplier": 1
+    },
+    {
+      "id": "kimjang",
+      "name": "김장철",
+      "kind": "seasonal",
+      "month": 11,
+      "days": [
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "tags": [],
+      "categories": [
+        "vegetable"
+      ],
+      "crops": [
+        "cabbage",
+        "pepper",
+        "garlic"
+      ],
+      "needMultiplier": 2.5,
+      "budgetMultiplier": 1.5,
+      "priceSensitivityMultiplier": 1
+    },
+    {
+      "id": "year_end",
+      "name": "연말 선물",
+      "kind": "gift",
+      "month": 12,
+      "days": [
+        5,
+        6,
+        7
+      ],
+      "tags": [
+        "gift"
+      ],
+      "categories": [
+        "fruit",
+        "mushroom"
+      ],
+      "crops": [
+        "strawberry",
+        "shiitake"
+      ],
+      "needMultiplier": 2,
+      "budgetMultiplier": 2,
+      "priceSensitivityMultiplier": 0.7
+    }
+  ],
+  "_note": "이벤트: tags가 비어 있으면 모든 페르소나, categories/crops가 비어 있으면 모든 품목. channel을 지정하면 그 판매처 수요만 늘어납니다. 날짜는 게임 달력 기준 대략값입니다."
 }

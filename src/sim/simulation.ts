@@ -4,6 +4,8 @@ import { auctionPrice, bestAuctionMarket } from "./auction.ts";
 import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
 import { Inventory } from "./inventory.ts";
+import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
+import { SupportState, type ApplicationResult } from "./support.ts";
 import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from "./market.ts";
 import { Rng } from "./rng.ts";
 import { createPlayerSeller, generateNpcSellers, type Channel, type Seller } from "./sellers.ts";
@@ -23,6 +25,9 @@ export interface DayRecord {
   firstOrders: Record<string, number>; // 획득 경로별 첫 구매
   lostAdOrders: number; // 광고로 사려던 고객이 재고가 없어 못 산 수
   auctionSales: { market: string; crop: string; qty: number; price: number }[];
+  events: string[];
+  support: { stipend: number; subsidies: number; loanIn: number; interest: number; principal: number };
+  cash: number; // 하루 끝 현금 잔액
 }
 
 export interface SimResult {
@@ -35,6 +40,9 @@ export interface SimResult {
   spendByChannel: Record<string, number>;
   revenueByChannel: Record<string, number>; // 획득 경로별 고객이 만든 온라인 매출
   cropUnits: Record<string, { total: number; player: number }>; // 소비자 판매 + 플레이어 출하
+  applications: ApplicationResult[];
+  loanBalance: number;
+  minCash: { cash: number; day: number };
   elapsedMs: number;
 }
 
@@ -67,6 +75,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const recentOnline = new Map<string, number[]>(); // 작물별 최근 7일 온라인 판매량
   const carry = new Map<string, number>();
   const days: DayRecord[] = [];
+  const support = new SupportState(c, m, s);
+  let cash = s.player.profile.startingCash;
+  let minCash = { cash, day: 0 };
   const cropUnits: SimResult["cropUnits"] = Object.fromEntries(c.crops.map((x) => [x.id, { total: 0, player: 0 }]));
   const countCrop = (id: string, q: number, isPlayer: boolean) => {
     cropUnits[id]!.total += q;
@@ -91,6 +102,26 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       revenue: { online: 0, auction: 0, local: 0 },
       cost: { production: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, marketing: 0 },
       cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, auctionSales: [],
+      events: [], support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
+    };
+    const year = date.year;
+
+    // 0) 매월 첫날: 지원사업 신청·선정, 정착지원금, 대출 이자·상환
+    if (date.day === 1) {
+      const before = support.loans.reduce((a, l) => a + l.principal, 0);
+      support.apply(monthNo, date.month, stage, rng);
+      rec.support.loanIn = support.loans.reduce((a, l) => a + l.principal, 0) - before;
+      rec.support.stipend = support.monthlyStipend(monthNo);
+      const pay = support.loanPayments(monthNo);
+      rec.support.interest = pay.interest;
+      rec.support.principal = pay.principal;
+    }
+    const todays = activeEvents(c, date.month, date.day);
+    rec.events = todays.map((e) => e.id);
+    const fxCache = new Map<number, EventEffect>();
+    const fxOf = (pi: number) => {
+      if (!fxCache.has(pi)) fxCache.set(pi, eventEffect(c, todays, c.personas[pi]!));
+      return fxCache.get(pi)!;
     };
     const bump = (o: Record<string, number>, k: string, v = 1) => { o[k] = (o[k] ?? 0) + v; };
 
@@ -112,7 +143,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       carry.set(cropId, acc - units);
       inv.add(cropId, units, day);
       rec.units.produced += units;
-      rec.cost.production += units * crop.productionCost;
+      rec.cost.production += units * crop.productionCost * support.costMultiplier(crop);
     }
 
     // 2) 오늘의 상품 목록
@@ -157,6 +188,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const res = runCampaign(c, m, pool, camp.channel, camp.budget, stage, rng);
       if (!res.allowed) continue;
       rec.cost.marketing += res.spend;
+      rec.support.subsidies += support.subsidy("marketing", res.spend, 0, year);
       bump(spendByChannel, camp.channel, res.spend);
       for (const cell of res.cells) {
         const ri = pool.regions.findIndex((r) => r.id === cell.region);
@@ -171,17 +203,16 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
 
     // 4-a) 잠재 고객(나를 모르는 사람)의 수요 → NPC 판매자 (페르소나별 묶음 계산)
-    const events = cal.events.filter((e) => e.month === date.month && e.days.includes(date.day));
     for (let pi = 0; pi < reps.length; pi++) {
       const rep = reps[pi]!;
       const latent = pool.latent.reduce((a, row) => a + row[pi]!, 0);
       if (latent <= 0) continue;
-      const mult = events.reduce((acc, e) => (rep.persona.tags.includes(e.tag) ? acc * e.needMultiplier : acc), 1);
+      const fx = fxOf(pi);
       for (let ci = 0; ci < c.categories.length; ci++) {
-        const want = latent * rep.needRate[ci]! * mult;
-        if (want <= 0) continue;
+        const base = latent * rep.needRate[ci]!;
+        if (base <= 0) continue;
         for (const [ch, share] of [["online", rep.onlinePreference], ["local", 1 - rep.onlinePreference]] as const) {
-          npcAggregate(rep, ch, ci, want * share);
+          npcAggregate(rep, ch, ci, base * share * channelNeed(fx, ch, ci), fx);
         }
       }
     }
@@ -189,9 +220,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 4-b) 나를 아는 개인 고객의 구매 결정 (플레이어와 NPC가 경쟁)
     const order = rng.shuffle(customers.slice());
     for (const cu of order) {
-      const mult = events.reduce((acc, e) => (cu.persona.tags.includes(e.tag) ? acc * e.needMultiplier : acc), 1);
+      const fx = fxOf(cu.personaIndex);
       for (let ci = 0; ci < c.categories.length; ci++) {
         if (cu.needRate[ci] === 0) continue;
+        const mult = cu.onlinePreference * channelNeed(fx, "online", ci) + (1 - cu.onlinePreference) * channelNeed(fx, "local", ci);
         cu.need[ci] = Math.min(3, cu.need[ci]! + cu.needRate[ci]! * mult);
         if (cu.need[ci]! < 1) continue;
         const ch: Channel = rng.next() < cu.onlinePreference ? "online" : "local";
@@ -264,6 +296,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       bump(rec.newCustomers, "referral");
     }
 
+    // 7) 현금 흐름: 판매 대금은 정산일에 입금, 수수료는 정산액에서 차감됨
+    const sp = rec.support;
+    cash += rec.cashIn + sp.stipend + sp.subsidies + sp.loanIn
+      - (rec.cost.production + rec.cost.packaging + rec.cost.shipping + rec.cost.marketing + sp.interest + sp.principal);
+    rec.cash = cash;
+    if (cash < minCash.cash) minCash = { cash, day };
     days.push(rec);
 
     // ---- 하루 안에서 쓰는 함수들 ----
@@ -273,9 +311,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       return {
         relation: cu.relation.get(sel.id) ?? 0,
         trustPenalty: fs?.trustPenalty ?? 0,
-        priceSensitivityMultiplier: fs?.priceSensitivityMultiplier ?? 1,
+        priceSensitivityMultiplier: (fs?.priceSensitivityMultiplier ?? 1) * fxOf(cu.personaIndex).priceSensitivity,
         extraShipping: region.extraShipping,
         deliveryDays: region.deliveryDays,
+        budgetMultiplier: fxOf(cu.personaIndex).budget,
+        cropBoost: fxOf(cu.personaIndex).cropBoost,
       };
     }
 
@@ -337,6 +377,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.cost.platformFee += paid * (eco.platformFeeRate + eco.paymentFeeRate);
       rec.cost.packaging += eco.packagingCostPerUnit;
       rec.cost.shipping += eco.shippingCostPerUnit + region.extraShipping;
+      rec.support.subsidies += support.subsidy("packaging", eco.packagingCostPerUnit, 1, year)
+        + support.subsidy("shipping", eco.shippingCostPerUnit + region.extraShipping, 1, year);
       settle(day + eco.settlementDays.online, paid * (1 - eco.platformFeeRate - eco.paymentFeeRate));
       const hist = recentOnline.get(l.crop.id);
       if (hist?.length) hist[hist.length - 1]!++;
@@ -355,11 +397,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
 
     /** 대표 구매자 기준으로 NPC 상품에 수요를 나눕니다 (softmax, 사지 않음 선택지 포함). */
-    function npcAggregate(rep: Buyer, ch: Channel, ci: number, want: number) {
+    function npcAggregate(rep: Buyer, ch: Channel, ci: number, want: number, fx: EventEffect) {
+      const ctx: BuyContext = { ...NEUTRAL, budgetMultiplier: fx.budget, priceSensitivityMultiplier: fx.priceSensitivity, cropBoost: fx.cropBoost };
       const ls = (npcGroups.get(`${ch}:${ci}`) ?? []).filter((l) => l.stock > 0);
       const T = eco.npcMarket.softmaxTemperature;
       const ws = ls.map((l) => {
-        const v = surplus(c, rep, l, NEUTRAL, FI);
+        const v = surplus(c, rep, l, ctx, FI);
         return v > 0 ? l.seller.exposure * Math.exp(Math.min(50, v / (T * l.ref))) : 0;
       });
       const total = 1 + ws.reduce((a, b) => a + b, 0); // 1 = 사지 않음
@@ -383,6 +426,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     npcUnmet,
     playerRating: player.ratingIndex >= 0 ? player.attributes[player.ratingIndex]! : 0,
     spendByChannel, revenueByChannel, cropUnits,
+    applications: support.applications,
+    loanBalance: support.loans.reduce((a, l) => a + l.balance, 0),
+    minCash,
     elapsedMs: performance.now() - t0,
   };
 }

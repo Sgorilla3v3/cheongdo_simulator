@@ -4,19 +4,30 @@ const Month = z.number().int().min(1).max(12);
 const Unit01 = z.number().min(0).max(1);
 const Dist = z.object({ mean: z.number(), sd: z.number().min(0) });
 
+export const EventSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(["gift", "seasonal", "festival"]),
+  month: Month,
+  days: z.array(z.number().int().min(1)).min(1),
+  /** 비어 있으면 모든 페르소나 */
+  tags: z.array(z.string()).default([]),
+  /** 비어 있으면 모든 품목군 */
+  categories: z.array(z.string()).default([]),
+  /** 이 기간에 특히 찾는 작물 (선호 ×1.2) */
+  crops: z.array(z.string()).default([]),
+  /** 지정하면 그 판매처 수요만 증가 */
+  channel: z.enum(["online", "local"]).optional(),
+  needMultiplier: z.number().min(0),
+  budgetMultiplier: z.number().positive().default(1),
+  /** 선물은 가격을 덜 따짐 (1보다 작으면 덜 민감) */
+  priceSensitivityMultiplier: z.number().positive().default(1),
+});
+
 export const CalendarSchema = z.object({
   daysPerMonth: z.number().int().min(1),
   realDaysPerMonth: z.number().int().min(1),
-  events: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      month: Month,
-      days: z.array(z.number().int().min(1)),
-      tag: z.string(),
-      needMultiplier: z.number().min(0),
-    }),
-  ),
+  events: z.array(EventSchema),
 });
 
 export const CategorySchema = z.object({ id: z.string(), name: z.string() });
@@ -45,6 +56,8 @@ export const CropSchema = z.object({
   /** 실제 일수: 수확 후 최상 가치 유지 기간. 이후 shelfLifeDays까지 minValue로 하락 */
   peakDays: z.number().int().min(0).optional(),
   minValue: Unit01.default(0.5),
+  /** 생산 단가 구성 비율 (없으면 economy.costShares) */
+  costShares: z.record(z.string(), Unit01).optional(),
   note: z.string().default(""),
   verified: z.boolean().default(false),
 });
@@ -98,6 +111,8 @@ export const EconomySchema = z.object({
   outOfSeasonPriceMultiplier: z.number().positive(),
   settlementDays: z.object({ online: z.number().int().min(0), localStore: z.number().int().min(0) }),
   npcMarket: z.object({ softmaxTemperature: z.number().positive() }),
+  /** 생산 단가 구성: 농자재 · 노동 · 기계 */
+  costShares: z.record(z.string(), Unit01),
 });
 
 export const ScenarioSchema = z.object({
@@ -109,6 +124,21 @@ export const ScenarioSchema = z.object({
     attributes: z.record(z.string(), Unit01),
     priceMultiplier: z.number().positive(),
     customerShippingFee: z.number().min(0),
+    profile: z.object({
+      age: z.number().int().min(15),
+      farmingYears: z.number().min(0).default(0),
+      educationHours: z.number().min(0).default(0),
+      /** 농업경영체 등록 개월 (없으면 미등록) */
+      farmerRegisteredMonth: z.number().int().min(1).optional(),
+      startingCash: z.number(),
+    }),
+    /** 신청할 지원사업 */
+    programs: z.array(z.object({
+      id: z.string(),
+      applyMonth: z.number().int().min(1),
+      /** 대출 신청액 */
+      amount: z.number().min(0).optional(),
+    })).default([]),
     /** 진행 개월(1부터)에 도달하는 사업 단계 */
     stages: z.array(z.object({ month: z.number().int().min(1), stage: z.string() })).min(1),
     campaigns: z.array(z.object({
@@ -156,6 +186,33 @@ export const FunnelSchema = z.object({
   }),
 });
 
+const Effect = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("stipend"), monthlyByYear: z.array(z.number().min(0)).min(1) }),
+  z.object({ type: z.literal("loan"), maxPrincipal: z.number().positive(), annualRate: z.number().min(0), graceYears: z.number().min(0), repayYears: z.number().positive() }),
+  z.object({ type: z.literal("costReduction"), component: z.string(), rate: Unit01 }),
+  z.object({ type: z.literal("reimburse"), target: z.enum(["packaging", "marketing", "shipping"]), rate: Unit01, annualCap: z.number().min(0) }),
+  z.object({ type: z.literal("perUnit"), target: z.enum(["packaging", "shipping"]), amount: z.number().min(0), annualCap: z.number().min(0) }),
+]);
+
+export const SupportProgramsSchema = z.object({
+  programs: z.array(z.object({
+    id: z.string(), name: z.string(), provider: z.string(),
+    verified: z.boolean(), source: z.string(),
+    eligibility: z.object({
+      minAge: z.number(), maxAge: z.number(), maxFarmingYears: z.number(),
+      requiresFarmerRegistration: z.boolean(), minStage: z.string(),
+      requiresEducationHours: z.number().min(0).default(0),
+    }),
+    applyMonths: z.array(Month).min(1),
+    selectionRate: Unit01,
+    effects: z.array(Effect).min(1),
+    obligations: z.array(z.string()).default([]),
+  })),
+});
+
+export type SupportProgram = z.infer<typeof SupportProgramsSchema>["programs"][number];
+export type SupportEffect = z.infer<typeof Effect>;
+export type GameEvent = z.infer<typeof EventSchema>;
 export type Calendar = z.infer<typeof CalendarSchema>;
 export type Category = z.infer<typeof CategorySchema>;
 export type Factor = z.infer<typeof FactorSchema>;
@@ -235,4 +292,5 @@ export interface Marketing {
   ads: AdChannels;
   auctions: Auctions;
   funnel: Funnel;
+  support: SupportProgram[];
 }

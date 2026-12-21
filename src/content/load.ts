@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   CalendarSchema, CategorySchema, CropSchema, EconomySchema, FactorSchema,
-  PersonaSchema, ScenarioSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema,
+  PersonaSchema, ScenarioSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema, SupportProgramsSchema,
   type Content, type Scenario, type Marketing,
 } from "./schema.ts";
 
@@ -66,5 +66,6 @@ export function loadMarketing(dir: string): Marketing {
     ads: AdChannelsSchema.parse(readJson(join(dir, "adChannels.json"))),
     auctions: AuctionsSchema.parse(readJson(join(dir, "auctions.json"))),
     funnel: FunnelSchema.parse(readJson(join(dir, "funnel.json"))),
+    support: SupportProgramsSchema.parse(readJson(join(dir, "supportPrograms.json"))).programs,
   };
 }

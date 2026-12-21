@@ -26,10 +26,10 @@ function withExtras(extras: Record<string, unknown>): string {
 }
 
 describe("기본 콘텐츠", () => {
-  it("작물 15종 이상, 페르소나 10개, 참조 오류 없음", () => {
+  it("작물 15종 이상, 페르소나 10개 이상, 참조 오류 없음", () => {
     const c = loadContent(CONTENT);
     expect(c.crops.length).toBeGreaterThanOrEqual(15);
-    expect(c.personas.length).toBe(10);
+    expect(c.personas.length).toBeGreaterThanOrEqual(10);
     expect(errorsOf(CONTENT)).toEqual([]);
   });
 

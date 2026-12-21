@@ -1,23 +1,112 @@
 {
   "_note": "청도 농산물 공판장(산지 경매). 3곳은 '청도 농산물공판장 순차 개장' 보도(구미일보, 연도 미확인)에서 확인, 서청도농협은 전화번호부 정보만 있어 비활성(active=false). 취급 품목·운영 월·수수료는 추정치입니다. 위탁수수료는 청과 법정 상한 7%, 농협 공판장은 이보다 낮다는 자료를 참고했습니다.",
   "priceModel": {
-    "baseRate": 0.5,
+    "baseRate": 0.55,
     "sd": 0.12,
     "peakDiscount": 0.15,
     "edgePremium": 0.15
   },
   "markets": [
-    { "id": "saecheongdo", "name": "새청도농협 농산물공판장", "address": "청도군 각남면 각남로 103", "active": true, "verified": false,
-      "crops": ["peach", "plum", "apricot", "maesil", "bansi", "jujube"], "openMonths": [5, 6, 7, 8, 9, 10, 11],
-      "feeRate": 0.05, "handlingPerUnit": 500, "settlementDays": 2, "distanceKm": 8 },
-    { "id": "cheongdo_nh", "name": "청도농협 농산물공판장", "address": "청도군 청도읍 (위치 확인 필요)", "active": true, "verified": false,
-      "crops": ["peach", "plum", "apricot", "bansi", "jujube", "grape"], "openMonths": [6, 7, 8, 9, 10, 11],
-      "feeRate": 0.05, "handlingPerUnit": 500, "settlementDays": 2, "distanceKm": 5 },
-    { "id": "chilseong", "name": "칠성농산 공판장", "address": "청도군 (위치 확인 필요)", "active": true, "verified": false,
-      "crops": ["peach", "plum", "apricot"], "openMonths": [6, 7, 8, 9],
-      "feeRate": 0.06, "handlingPerUnit": 600, "settlementDays": 3, "distanceKm": 10 },
-    { "id": "seocheongdo", "name": "서청도농협 농산물공판장", "address": "청도군 이서면 양원길 73 (운영 여부 미확인)", "active": false, "verified": false,
-      "crops": ["peach", "plum", "bansi"], "openMonths": [6, 7, 8, 9, 10, 11],
-      "feeRate": 0.05, "handlingPerUnit": 500, "settlementDays": 2, "distanceKm": 15 }
+    {
+      "id": "saecheongdo",
+      "name": "새청도농협 농산물공판장",
+      "address": "청도군 각남면 각남로 103",
+      "active": true,
+      "verified": false,
+      "crops": [
+        "peach",
+        "plum",
+        "apricot",
+        "maesil",
+        "bansi",
+        "jujube"
+      ],
+      "openMonths": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "feeRate": 0.05,
+      "handlingPerUnit": 500,
+      "settlementDays": 2,
+      "distanceKm": 8
+    },
+    {
+      "id": "cheongdo_nh",
+      "name": "청도농협 농산물공판장",
+      "address": "청도군 청도읍 (위치 확인 필요)",
+      "active": true,
+      "verified": false,
+      "crops": [
+        "peach",
+        "plum",
+        "apricot",
+        "bansi",
+        "jujube",
+        "grape"
+      ],
+      "openMonths": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "feeRate": 0.05,
+      "handlingPerUnit": 500,
+      "settlementDays": 2,
+      "distanceKm": 5
+    },
+    {
+      "id": "chilseong",
+      "name": "칠성농산 공판장",
+      "address": "청도군 (위치 확인 필요)",
+      "active": true,
+      "verified": false,
+      "crops": [
+        "peach",
+        "plum",
+        "apricot"
+      ],
+      "openMonths": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "feeRate": 0.06,
+      "handlingPerUnit": 600,
+      "settlementDays": 3,
+      "distanceKm": 10
+    },
+    {
+      "id": "seocheongdo",
+      "name": "서청도농협 농산물공판장",
+      "address": "청도군 이서면 양원길 73 (운영 여부 미확인)",
+      "active": false,
+      "verified": false,
+      "crops": [
+        "peach",
+        "plum",
+        "bansi"
+      ],
+      "openMonths": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "feeRate": 0.05,
+      "handlingPerUnit": 500,
+      "settlementDays": 2,
+      "distanceKm": 15
+    }
   ]
 }

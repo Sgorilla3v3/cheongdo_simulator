@@ -53,6 +53,13 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
     if (s.categories.length === 0 && s.crops.length === 0) err(`판매자 ${s.id}: 취급 품목이 없음`);
   }
 
+  for (const e of c.calendar.events) {
+    for (const cat of e.categories) if (!cats.has(cat)) err(`이벤트 ${e.id}: 없는 품목군 '${cat}'`);
+    for (const cr of e.crops) if (!crops.has(cr)) err(`이벤트 ${e.id}: 없는 작물 '${cr}'`);
+    if (e.tags.length && !c.personas.some((p) => e.tags.some((t) => p.tags.includes(t)))) warn(`이벤트 ${e.id}: 해당 태그(${e.tags.join(", ")})를 가진 페르소나가 없음`);
+    if (e.days.some((d) => d > c.calendar.daysPerMonth)) err(`이벤트 ${e.id}: 날짜가 한 달 일수(${c.calendar.daysPerMonth})를 넘음`);
+  }
+
   // 아무도 사지 않거나 아무도 팔지 않는 품목군
   for (const cat of cats) {
     if (!c.personas.some((p) => (p.needRate[cat] ?? 0) > 0)) warn(`품목군 ${cat}: 수요가 있는 페르소나가 없음`);
@@ -66,6 +73,7 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
       const stages = new Set(m.stages.map((x) => x.id));
       const chans = new Map(m.ads.channels.map((x) => [x.id, x]));
       for (const st of scenario.player.stages) if (!stages.has(st.stage)) err(`시나리오: 없는 사업 단계 '${st.stage}'`);
+      for (const pr of scenario.player.programs) if (!m.support.some((x) => x.id === pr.id)) err(`시나리오: 없는 지원사업 '${pr.id}'`);
       for (const cp of scenario.player.campaigns) {
         const ch = chans.get(cp.channel);
         if (!ch) { err(`시나리오: 없는 광고 채널 '${cp.channel}'`); continue; }
@@ -93,6 +101,14 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     for (const ch of m.ads.channels) if (!(ch.id in p.channelAffinity)) warn(`페르소나 ${p.id}: 채널 '${ch.id}' 반응도 없음 (0으로 처리)`);
   }
   for (const r of m.regions.regions) if (!r.verified) warn(`지역 ${r.id}: 인구 미검증 추정치`);
+  const components = new Set(Object.keys(c.economy.costShares));
+  for (const pg of m.support) {
+    if (!stages.has(pg.eligibility.minStage)) err(`지원사업 ${pg.id}: 없는 사업 단계 '${pg.eligibility.minStage}'`);
+    for (const e of pg.effects) if (e.type === "costReduction" && !components.has(e.component)) err(`지원사업 ${pg.id}: 없는 비용 항목 '${e.component}'`);
+    if (!pg.verified) warn(`지원사업 ${pg.id}: 조건 미검증 추정치`);
+  }
+  const shareSum = Object.values(c.economy.costShares).reduce((a, b) => a + b, 0);
+  if (Math.abs(shareSum - 1) > 0.01) err(`economy.costShares 합계가 1이 아님 (${shareSum})`);
   const cropIds = new Set(c.crops.map((x) => x.id));
   for (const mk of m.auctions.markets) {
     for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);

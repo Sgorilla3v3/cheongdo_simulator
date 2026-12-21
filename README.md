@@ -23,6 +23,8 @@ npm test                  # 확장성·재현성·성능 테스트
 | 판매자 유형 | `content/sellerTypes/*.json` | `categories`나 `crops`로 취급 품목 지정 |
 | 결정 요인 | `content/factors/*.json` | 페르소나 `weights`, 판매자 `attributes`에 같은 id로 값 추가 (없으면 0/기준값) |
 | 품목군 | `content/categories/*.json` | 작물·페르소나·판매자가 id로 참조 |
+| 시즌 이벤트 | `content/calendar.json`의 `events` | 월·일, 대상 태그·품목군·작물·판매처, 필요도·예산·가격 민감도 배수 |
+| 지원사업 | `content/supportPrograms.json` | 자격(나이·영농 경력·교육·사업 단계), 선정률, 효과(정착 지원금·대출·비용 절감·실비·단위 지원) |
 
 잘못된 참조(없는 작물, 요인 등)는 `npm run validate`와 시뮬레이션 시작 시 오류로 막힙니다.
 
@@ -47,6 +49,13 @@ npm test                  # 확장성·재현성·성능 테스트
 첫 구매 기대값 = 도달 × 클릭률 × 전환율 × 사업 단계 신뢰 × 거리 효율 × 남은 잠재 고객 비율
 실제 인원     = 기대값 × 랜덤 가중치(평균 1) → 확률적 반올림으로 정수
 ```
+
+## 지원사업 비교
+
+```bash
+npm run sim -- --scenario content/scenarios/no-support.json
+```
+default 시나리오에서 지원사업만 뺀 것입니다. 설계와 결과는 [docs/DESIGN.md](docs/DESIGN.md) 7-1절을 보세요.
 
 ## 주의
 - 작물 재배 시기·기간은 일반 재배력 기준 대략값이며 `verified: false`입니다. 청도군 농업기술센터 자료로 확인 후 `true`로 바꾸세요.
