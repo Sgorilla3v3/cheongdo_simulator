@@ -57,6 +57,8 @@ export const CropSchema = z.object({
     yieldKgPer10a: z.number().positive(),
     /** 10a당 연 경영비 중 자재·기계·기타 (노동비·판매비 제외) */
     operatingCostPer10a: z.number().min(0),
+    /** 10a당 연 감가상각 (대농구·영농시설·과수원 조성비). 없으면 economy.fixedCosts 기본값 */
+    depreciationPer10a: z.number().min(0).optional(),
     /** 10a당 연 노동 시간 */
     laborHoursPer10a: z.number().min(0),
     /** 노동·경영비 중 수확 작업 비중 (나머지는 1년 동안 고르게) */
@@ -75,6 +77,8 @@ export const CropSchema = z.object({
   /** 밭 1칸(1a)의 연 경영비·노동 시간 (자동 계산) */
   operatingCostPerPlot: z.number().min(0).default(0),
   laborHoursPerPlot: z.number().min(0).default(0),
+  /** 밭 1칸(1a)의 연 감가상각 (자동 계산, 없으면 기본값 사용) */
+  depreciationPerPlot: z.number().min(0).optional(),
   harvestShare: Unit01.default(0.4),
   /** 관리 작업의 달별 몫 (index 0 = 1월, 합계 1). 자동 계산, 기본은 12개월 고르게 */
   careShare: z.array(z.number().min(0)).length(12).default(Array.from({ length: 12 }, () => 1 / 12)),

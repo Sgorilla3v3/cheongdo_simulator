@@ -27,6 +27,7 @@ export function deriveCrop(crop: Crop, cal: Calendar): Crop {
     productionCost: Math.round(operatingCostPerPlot / annualUnits),
     operatingCostPerPlot,
     laborHoursPerPlot: f.laborHoursPer10a / 10,
+    ...(f.depreciationPer10a !== undefined ? { depreciationPerPlot: f.depreciationPer10a / 10 } : {}),
     harvestShare: f.harvestShare,
     careShare: f.careWeights ? careShare(f.careWeights) : crop.careShare,
   };

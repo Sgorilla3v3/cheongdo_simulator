@@ -32,7 +32,7 @@ for (const cr of c.crops) {
   const regrow = cr.regrowDays ? `${cr.regrowDays}일 → ${toGameDays(cal, cr.regrowDays)}일` : "-";
   L.push(`| ${cr.name} | ${cr.kind === "perennial" ? "여러해살이" : "한해살이"} | ${first} | ${regrow} | ${harvestsPerSeason(cal, cr)} | ${cr.unit} | ${toGameDays(cal, cr.shelfLifeDays)} |`);
 }
-L.push("", "## 10a(300평) 기준 경제 수치 (밭 1칸 = 1a, 근거는 아래 표)", "");
+L.push("", "## 10a(300평) 기준 경제 수치 (밭 1칸 = 1a, 근거는 아래 수치 근거 참고)", "");
 L.push("경영비는 자재·기계·기타이며 노동비와 판매비는 따로 계산합니다. 경락 기대가 = 기준가 × 산지 경락 비율.", "");
 L.push("| 작물 | 연 수량 | 연 판매 단위 | 소비자 기준가 | 경락 기대가 | 경락 기준 조수입 | 경영비 | 노동 시간 | 단위당 경영비 |");
 L.push("|---|---|---|---|---|---|---|---|---|");
@@ -44,8 +44,8 @@ for (const cr of c.crops) {
   L.push(`| ${cr.name} | ${f ? `${won(f.yieldKgPer10a)}kg` : "-"} | ${won(units)} | ${won(cr.basePrice)} | ${won(cr.basePrice * rate)} | ${won(units * cr.basePrice * rate)} | ${won(cr.operatingCostPerPlot * 10)} | ${won(cr.laborHoursPerPlot * 10)}시간 | ${won(cr.productionCost)} |`);
 }
 L.push("", "## 수치 근거", "");
-L.push("경영비는 소득조사 경영비의 약 80%로 환산합니다 (소득조사 경영비에는 고용노동비·임차료·감가상각이 포함되지만 게임은 따로 계산).", "");
-for (const cr of c.crops) L.push(`- **${cr.name}**: ${cr.farming?.source ?? "직접 입력"}`);
+L.push("경영비는 소득조사 경영비에서 고용노동비·토지임차료·감가상각을 뺀 값입니다 (게임은 셋을 따로 계산). 원장이 없는 작목은 소득조사 경영비 × 0.8로 환산했습니다. ✔ = 2025 농산물소득자료집 원장으로 맞춘 작목.", "");
+for (const cr of c.crops) L.push(`- **${cr.name}**${cr.farming?.verified ? " ✔" : ""}: ${cr.farming?.source ?? "직접 입력"}`);
 L.push("", "## 메모", "");
 for (const cr of c.crops) L.push(`- **${cr.name}**: ${cr.note}${cr.verified ? "" : " _(재배력 미검증)_"}`);
 const out = join(ROOT, "docs/crop-calendar.md");

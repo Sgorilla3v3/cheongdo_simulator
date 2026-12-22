@@ -294,7 +294,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
     // 고정비: 임차료(내 땅 비율만큼 제외), 감가상각, 차량·통신·보험 등
     rec.cost.landRent = (totalPlots / 10) * eco.fixedCosts.landRentPer10aYear * (1 - s.player.profile.ownedLandShare) / daysPerYear;
-    rec.cost.depreciation = (totalPlots / 10) * eco.fixedCosts.depreciationPer10aYear / daysPerYear;
+    rec.cost.depreciation = Object.entries(s.player.plots).reduce((a, [id, n]) => {
+      const cr = crops.get(id)!;
+      return a + (n ?? 0) * (cr.depreciationPerPlot ?? eco.fixedCosts.depreciationPer10aYear / 10);
+    }, 0) / daysPerYear;
     rec.cost.overhead = eco.fixedCosts.overheadPerMonth / cal.daysPerMonth;
 
     // 2) 오늘의 상품 목록

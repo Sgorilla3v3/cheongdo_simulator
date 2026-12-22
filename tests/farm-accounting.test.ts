@@ -102,10 +102,14 @@ describe("손익 구조 (조수입 − 경영비 = 농업소득, − 자가노�
     expect(sum(ds, (d) => d.labor.seasonalIdle)).toBeGreaterThan(sum(ds, (d) => d.labor.seasonal));
   });
 
-  it("고정비: 임차료·감가상각은 면적 비례, 내 땅이면 임차료 없음", () => {
+  it("고정비: 임차료는 면적 비례, 감가상각은 작목별(없으면 기본값), 내 땅이면 임차료 없음", () => {
     const area10a = Object.values(s.player.plots).reduce((a, b) => a + (b ?? 0), 0) / 10;
     expect(sum(days, (d) => d.cost.landRent)).toBeCloseTo(area10a * c.economy.fixedCosts.landRentPer10aYear, 0);
-    expect(sum(days, (d) => d.cost.depreciation)).toBeCloseTo(area10a * c.economy.fixedCosts.depreciationPer10aYear, 0);
+    const dep = Object.entries(s.player.plots).reduce((acc, [id, n]) => {
+      const cr = c.crops.find((x) => x.id === id)!;
+      return acc + (n ?? 0) * (cr.depreciationPerPlot ?? c.economy.fixedCosts.depreciationPer10aYear / 10);
+    }, 0);
+    expect(sum(days, (d) => d.cost.depreciation)).toBeCloseTo(dep, 0);
     const own = scenario("orchard");
     own.player.profile.ownedLandShare = 1;
     expect(sum(simulate(c, m, own).days, (d) => d.cost.landRent)).toBe(0);
