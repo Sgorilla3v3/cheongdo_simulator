@@ -369,6 +369,14 @@ export const ScenarioSchema = z.object({
       /** 브랜드 전략 id (pricing.json brandStrategies) */
       brand: z.string().default("market"),
     }).prefault({}),
+    /** 브랜드·포장 개발 사업 (pricing.json developmentProjects). startMonth는 시나리오 시작부터 1, 2, … */
+    projects: z.array(z.object({ id: z.string(), startMonth: z.number().int().min(1).default(1) })).default([]),
+    /** 선물 세트로 팔 작물 (선물 포장 개발이 끝나야 팔 수 있음) */
+    giftSets: z.array(z.object({
+      crop: z.string(), priceMultiplier: z.number().positive().optional(),
+      /** 저장고 물량 중 이만큼은 다음 선물 시즌까지 공판장에 풀지 않고 붙잡아 둠 (저장 기간 안에 시즌이 오면) */
+      reserveUnits: z.number().int().min(0).default(0),
+    })).default([]),
     customerShippingFee: z.number().min(0),
     /** 여러해살이(과수) 나무 나이(년). 첫 수확 햇수보다 어리면 수확 없음 */
     orchardAgeYears: z.number().min(0).default(10),
@@ -660,8 +668,40 @@ export const PricingSchema = z.object({
     monthlyCost: z.number().min(0),
     /** 이 품질보다 낮으면 브랜드 약속을 못 지켜 실망 주문이 늘어남 (검증 경고) */
     minQuality: Unit01,
+    /** 이 전략을 쓰려면 끝내야 하는 개발 사업 (developmentProjects id). 끝나기 전에는 시장가로 팜 */
+    requires: z.array(z.string()).default([]),
     note: z.string().default(""),
   })).min(1),
+  /**
+   * 브랜드·포장 개발 사업. 시작하는 달에 비용을 내고 months개월 뒤 끝남.
+   * 비용은 무형자산으로 보고 amortizeYears년에 나눠 감가상각(경영비)으로 잡음
+   */
+  developmentProjects: z.array(z.object({
+    id: z.string(), name: z.string(),
+    cost: z.number().min(0),
+    months: z.number().int().min(0),
+    amortizeYears: z.number().positive(),
+    /** 먼저 끝나 있어야 하는 사업 */
+    requires: z.array(z.string()).default([]),
+    /** 끝나면 브랜드 신뢰에 더함 (디자인이 생겨 상품 페이지·상자가 달라 보임) */
+    brandEquityBoost: z.number().min(0).default(0),
+    note: z.string().default(""),
+  })).default([]),
+  /** 선물 세트 상품 (명절·선물 시즌에만, 선물 고객에게 팜) */
+  giftSet: z.object({
+    /** 선물 세트를 팔려면 끝내야 하는 개발 사업 */
+    requires: z.array(z.string()),
+    /** 기본 가격 배수 (일반 상품 가격 × ). 시나리오에서 작물별로 바꿀 수 있음 */
+    priceMultiplier: z.number().positive(),
+    /** 선물 고객이 선물 세트에 두는 기준가 배수 (일반 상품 기준가 × ) */
+    refMultiplier: z.number().positive(),
+    /** 선물 세트의 결정 요인 보너스 (포장·디자인으로 품질·산지가 돋보임) */
+    attributeBonus: z.record(z.string(), z.number()).default({}),
+    /** 선물 상자는 한 번에 lotSize개씩 인쇄 주문 (최소 주문 수량). 상자가 떨어지면 다시 주문 */
+    lotSize: z.number().int().min(1),
+    boxCost: z.number().min(0),
+    _note: z.string().optional(),
+  }).optional(),
   brandEquity: z.object({
     initial: Unit01, perSatisfiedOrder: z.number(), perDisappointedOrder: z.number(),
     satisfiedAbove: Unit01, disappointedBelow: Unit01, decayPerDay: z.number().min(0), max: Unit01,

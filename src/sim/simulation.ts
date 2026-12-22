@@ -29,6 +29,10 @@ export interface DayRecord {
   /** 온라인 주문 도착 신선도: 주문 수, 도착 가치 합(평균 = 합 ÷ 수), 상한 채 도착 */
   arrival: { orders: number; valueSum: number; spoiled: number; /** 택배 사고: 지연·파손 건수 */ delayed: number; damaged: number };
   /** 플레이어 택배: 상자 수, 보냉 포장 수, 크기 등급별 수, 그날 적용된 계약 기본 단가 */
+  /** 브랜드·포장 개발 사업: 오늘 낸 비용, 시작·끝난 사업 */
+  development: { investment: number; started: string[]; finished: string[] };
+  /** 선물 세트: 판 세트 수, 매출, 인쇄 주문한 상자 수, 남은 상자 */
+  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number };
   parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number; /** 나눠 담고 남아 버린 양 (kg) */ trimKg: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
@@ -156,13 +160,51 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   // 가격 전략
   const P = m.pricing;
   const fail = (msg: string): never => { throw new Error(msg); };
-  const brand = P.brandStrategies.find((x) => x.id === s.player.pricing.brand) ?? fail(`없는 브랜드 전략 '${s.player.pricing.brand}'`);
+  const wantedBrand = P.brandStrategies.find((x) => x.id === s.player.pricing.brand) ?? fail(`없는 브랜드 전략 '${s.player.pricing.brand}'`);
+  const marketBrand = P.brandStrategies.find((x) => x.id === "market") ?? P.brandStrategies[0]!;
+  // 브랜드·포장 개발 사업: 고른 브랜드 전략과 선물 세트에 필요한데 시나리오에 없는 사업은 첫 달에 시작
+  const projById = new Map(P.developmentProjects.map((x) => [x.id, x]));
+  const projPlan = s.player.projects.map((x) => ({ ...x, pj: projById.get(x.id) ?? fail(`없는 개발 사업 '${x.id}'`), started: -1, done: false }));
+  const need = (id: string): void => {
+    const pj = projById.get(id) ?? fail(`없는 개발 사업 '${id}'`);
+    pj.requires.forEach(need);
+    if (!projPlan.some((x) => x.id === id)) projPlan.push({ id, startMonth: 1, pj, started: -1, done: false });
+  };
+  wantedBrand.requires.forEach(need);
+  const GS = P.giftSet;
+  if (s.player.giftSets.length) (GS ?? fail("pricing.json에 giftSet이 없음")).requires.forEach(need);
+  const doneProjects = new Set<string>();
+  const ready = (req: string[]) => req.every((r) => doneProjects.has(r));
+  let devAmortPerYear = 0;
+  let giftBoxStock = 0;
   const wantedIntel = P.intelLevels.find((x) => x.id === s.player.pricing.intel) ?? fail(`없는 가격 정보 수준 '${s.player.pricing.intel}'`);
   /** 사업 단계가 안 되면 고른 수준 아래에서 쓸 수 있는 가장 높은 수준 */
   const intelAt = (order: number) => [...P.intelLevels].reverse()
     .find((x) => x.level <= wantedIntel.level && order >= (stageOrder.get(x.minStage) ?? 0)) ?? P.intelLevels[0]!;
   const brandBonus = new Float64Array(c.factors.length);
-  for (const [k, v] of Object.entries(brand.attributeBonus)) { const i = c.factors.findIndex((f) => f.id === k); if (i >= 0) brandBonus[i] = v; }
+  /** 지금 쓰는 브랜드 전략: 필요한 개발 사업이 끝나기 전에는 시장가 */
+  let brand = marketBrand;
+  const setBrand = () => {
+    brand = ready(wantedBrand.requires) ? wantedBrand : marketBrand;
+    brandBonus.fill(0);
+    for (const [k, v] of Object.entries(brand.attributeBonus)) { const i = c.factors.findIndex((f) => f.id === k); if (i >= 0) brandBonus[i] = v; }
+  };
+  setBrand();
+  const giftBonus = new Float64Array(c.factors.length);
+  for (const [k, v] of Object.entries(GS?.attributeBonus ?? {})) { const i = c.factors.findIndex((f) => f.id === k); if (i >= 0) giftBonus[i] = v; }
+  const giftCrops = new Map(s.player.giftSets.map((g) => [g.crop, g.priceMultiplier ?? GS!.priceMultiplier]));
+  const giftReserve = new Map(s.player.giftSets.map((g) => [g.crop, g.reserveUnits]));
+  /** 선물 세트용으로 붙잡아 둔 저장 물량: 다음 선물 시즌이 저장 기간 안에 오면 공판장·일반 상품으로 풀지 않음 */
+  let giftHoldOf = (_cropId: string) => 0;
+  /** 이 작물이 나가는 다음 선물 시즌까지 남은 게임 일수 (시즌 중이면 0, 1년 안에 없으면 Infinity) */
+  const daysToGiftSeason = (crop: Crop, day: number) => {
+    const evs = c.calendar.events.filter((e) => e.kind === "gift" && (e.crops.includes(crop.id) || e.categories.includes(crop.category)));
+    for (let k = 0; k < daysPerYear; k++) {
+      const d = dateOf(cal, day + k);
+      if (evs.some((e) => e.month === d.month && e.days.includes(d.day))) return k;
+    }
+    return Infinity;
+  };
   let brandEquity = P.brandEquity.initial;
   // 보관 장비
   const storagePlan = s.player.storage.equipment.map((x) => ({
@@ -244,6 +286,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       collectorByCrop: {},
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
+      development: { investment: 0, started: [], finished: [] },
+      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0 },
       parcel: { boxes: 0, cold: 0, tiers: {}, trimKg: 0, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
@@ -342,6 +386,22 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         rec.storage.investment += own;
         storageDepreciationPerYear += own / p.eq.usefulLifeYears;
       }
+    }
+    // 개발 사업: 시작하는 달에 비용을 내고(무형자산, 나눠 감가상각) months개월 뒤 끝남. 선행 사업이 안 끝났으면 기다림
+    if (date.day === 1) {
+      for (const x of projPlan) {
+        if (x.started < 0 && x.startMonth <= monthNo && ready(x.pj.requires)) {
+          x.started = monthNo;
+          rec.development.investment += x.pj.cost;
+          devAmortPerYear += x.pj.cost / x.pj.amortizeYears;
+          rec.development.started.push(x.id);
+        }
+        if (x.started > 0 && !x.done && monthNo >= x.started + x.pj.months) {
+          x.done = true; doneProjects.add(x.id); rec.development.finished.push(x.id);
+          brandEquity = Math.min(P.brandEquity.max, brandEquity + x.pj.brandEquityBoost);
+        }
+      }
+      setBrand();
     }
     if (date.day === 1) {
       const before = support.loans.reduce((a, l) => a + l.principal, 0);
@@ -448,7 +508,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     rec.cost.depreciation = Object.entries(s.player.plots).reduce((a, [id, n]) => {
       const cr = crops.get(id)!;
       return a + (n ?? 0) * (cr.depreciationPerPlot ?? eco.fixedCosts.depreciationPer10aYear / 10);
-    }, 0) / daysPerYear + storageDepreciationPerYear / daysPerYear;
+    }, 0) / daysPerYear + (storageDepreciationPerYear + devAmortPerYear) / daysPerYear;
     rec.cost.overhead = eco.fixedCosts.overheadPerMonth / cal.daysPerMonth;
     for (const [id, kg] of inv.storedKgByStore()) {
       if (kg <= 0) continue;
@@ -488,6 +548,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
     const playerListings = new Map<number, Listing[]>(); // category → 플레이어 온라인 상품
     /** 플레이어 온라인 상품을 지금 재고·신선도로 다시 만듦 (회차마다) */
+    const giftSeasonToday = todays.some((e) => e.kind === "gift");
+    giftHoldOf = (cropId: string) => {
+      const gr = giftReserve.get(cropId) ?? 0;
+      if (gr <= 0 || !GS || !ready(GS.requires)) return 0;
+      return daysToGiftSeason(crops.get(cropId)!, day) < inv.storedDaysLeft(cropId, day) ? Math.min(inv.stored(cropId), gr) : 0;
+    };
     const buildPlayerListings = () => {
     playerListings.clear();
     if (player.channels.includes("online")) {
@@ -500,10 +566,20 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         for (let f = 0; f < attrs.length; f++) attrs[f] = Math.min(1, attrs[f]! + brandBonus[f]! * brandEquity);
         const ci = catIdx.get(crop.category)!;
         if (!playerListings.has(ci)) playerListings.set(ci, []);
-        playerListings.get(ci)!.push({
+        const listing: Listing = {
           seller: player, crop, channel: "online", categoryIndex: ci, ref,
           price: Math.round(playerPrice(crop, ci) * ratio), stock: Math.floor((inv.stock(cropId) + (openUnit.get(cropId)?.kg ?? 0) / (crop.farming?.unitKg ?? 5)) / ratio), attributes: attrs,
-        });
+        };
+        const allStock = listing.stock;
+        listing.stock = Math.max(0, allStock - Math.ceil(giftHoldOf(cropId) / ratio));
+        playerListings.get(ci)!.push(listing);
+        // 선물 세트: 선물 포장 개발이 끝났고 오늘이 선물 시즌이면 같은 재고로 선물 세트도 올림 (선물 고객만 봄)
+        const gm = giftCrops.get(cropId);
+        if (gm && GS && ready(GS.requires) && giftSeasonToday) {
+          const ga = Float64Array.from(attrs);
+          for (let f = 0; f < ga.length; f++) ga[f] = Math.min(1, ga[f]! + giftBonus[f]!);
+          playerListings.get(ci)!.push({ ...listing, stock: allStock, ref: ref * GS.refMultiplier, price: Math.round(listing.price * gm), attributes: ga, gift: true });
+        }
       }
     }
     };
@@ -716,8 +792,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const reserve = player.channels.includes("online") ? Math.ceil(avg * s.player.sales.onlineReserveDays) : 0;
       // 저장 물량: 제철 뒤까지 버틸 수 있고 시세가 아주 높지 않으면 붙잡아 둠. 아니면 상하기 전에 나눠서 풂
       const crop = crops.get(cropId)!;
-      const stored = inv.stored(cropId);
       const storedLeft = inv.storedDaysLeft(cropId, day);
+      const stored = inv.stored(cropId) - giftHoldOf(cropId);
       const seasonLeft = daysToSeasonEnd(crop, date.month, date.day);
       const peakLeft = inv.storedPeakDaysLeft(cropId, day);
       // 제철 뒤 하루에 팔 수 있는 양 (제철 뒤에 여는 공판장 배정량 합). 이걸 넘게 붙잡아 두면 제철 뒤에 산지유통인에게 헐값으로 넘어감
@@ -781,9 +857,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 수수료·물류비는 정산액에서 빠지고, 감가상각과 자가노동비는 현금이 나가지 않음
     const k = rec.cost;
     cash += rec.cashIn + sp.stipend + sp.subsidies + sp.loanIn
-      - rec.storage.investment - (k.operating + k.seasonalLabor + k.dayLabor + k.subscriptions + k.storagePower + k.refunds + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
+      - rec.storage.investment - rec.development.investment - (k.operating + k.seasonalLabor + k.dayLabor + k.subscriptions + k.storagePower + k.refunds + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
     rec.cash = cash;
     rec.pricing.brandEquity = brandEquity;
+    rec.gift.boxStock = giftBoxStock;
     rec.storage.storedUnits = inv.cropIds().reduce((a, id) => a + inv.stored(id), 0);
     rec.storage.usedKg = Object.fromEntries(inv.storedKgByStore());
     rec.storage.notPrecooledKg = inv.notPrecooledKg;
@@ -825,7 +902,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const vis = funnel.get(cu.stage)!.playerVisibility;
         const knowsMe = crmOf(cu).some((x) => x.alwaysVisible);
         const loyal = cu.stage === "repeat" || cu.stage === "advocate";
+        const giftBuyer = fxOf(cu.personaIndex).kinds.has("gift");
         for (const l of playerListings.get(ci) ?? []) {
+          if (l.gift && !giftBuyer) continue;
           consider(l, knowsMe ? 1 : loyal ? vis : vis * priceExposure(l, cu.priceSensitivity));
         }
       }
@@ -939,7 +1018,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.cost.platformFee += paid * (eco.platformFeeRate + eco.paymentFeeRate);
       const packCost = quote?.packaging ?? eco.packagingCostPerUnit;
       const shipCost = quote?.shipping ?? eco.shippingCostPerUnit + region.extraShipping;
-      rec.cost.packaging += packCost + brand.packagingExtraPerUnit;
+      if (l.gift && GS) {
+        // 선물 세트: 선물 상자는 인쇄해 둔 재고에서 씀. 떨어지면 lotSize개를 다시 주문 (그때 비용이 나감)
+        if (giftBoxStock <= 0) { giftBoxStock += GS.lotSize; rec.gift.boxesOrdered += GS.lotSize; rec.cost.packaging += GS.lotSize * GS.boxCost; rec.support.subsidies += support.subsidy("packaging", GS.lotSize * GS.boxCost, 1, year); }
+        giftBoxStock--;
+        rec.gift.sets++; rec.gift.revenue += paid;
+        // 일반 브랜드 추가 포장비는 선물 상자로 대신함
+        rec.cost.packaging += packCost;
+      } else rec.cost.packaging += packCost + brand.packagingExtraPerUnit;
       if (quote) { parcelThisMonth++; rec.parcel.boxes++; if (quote.method.id !== "basic") rec.parcel.cold++; bump(rec.parcel.tiers, quote.tier.id); }
       // 브랜드 신뢰: 만족한 주문은 쌓이고 실망한 주문은 크게 깎임
       const be = P.brandEquity;

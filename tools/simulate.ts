@@ -7,7 +7,9 @@ import { CONTENT, arg } from "./paths.ts";
 const dir = arg("content") ?? CONTENT;
 const c = loadContent(dir);
 const m = loadMarketing(dir);
-const s = loadScenario(arg("scenario") ?? join(dir, "scenarios/default.json"));
+// 시나리오: --scenario 경로, 또는 이름만 (npm run sim -- orchard-gift)
+const named = process.argv.slice(2).find((x) => !x.startsWith("--") && process.argv[process.argv.indexOf(x) - 1]?.startsWith("--") !== true);
+const s = loadScenario(arg("scenario") ?? join(dir, `scenarios/${(named ?? "default").replace(/\.json$/, "")}.json`));
 if (arg("seed")) s.seed = Number(arg("seed"));
 if (arg("years")) s.years = Number(arg("years"));
 const errors = [...validateContent(c, s, m), ...validateMarketing(c, m)].filter((i) => i.level === "error");
@@ -121,6 +123,21 @@ const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
     };
   }
   if (Object.keys(rows).length) console.table(rows);
+}
+{
+  // 브랜드·포장 개발과 선물 세트
+  const devs = all.flatMap((d) => [...d.development.started.map((id) => `${id} 시작 ${d.year}년 ${d.month}월`), ...d.development.finished.map((id) => `${id} 끝 ${d.year}년 ${d.month}월`)]);
+  const dev = sum(all, (d) => d.development.investment);
+  if (devs.length) {
+    const names = new Map(m.pricing.developmentProjects.map((x) => [x.id, x.name]));
+    console.log(`\n[개발] ${devs.map((x) => x.replace(/^\S+/, (id) => names.get(id) ?? id)).join(" · ")} · 비용 ${won(dev)} (현금, 감가상각으로 나눠 비용 처리)`);
+  }
+  const sets = sum(all, (d) => d.gift.sets);
+  if (s.player.giftSets.length) {
+    const byMonth = new Map<number, number>();
+    for (const d of all) if (d.gift.sets) byMonth.set(d.month, (byMonth.get(d.month) ?? 0) + d.gift.sets);
+    console.log(`[선물 세트] ${sets.toLocaleString()}세트 · 매출 ${won(sum(all, (d) => d.gift.revenue))} · 달별 ${[...byMonth].map(([mo, q]) => `${mo}월 ${q}`).join(", ") || "없음"} · 선물 상자 인쇄 ${sum(all, (d) => d.gift.boxesOrdered).toLocaleString()}개, 남은 상자 ${all.at(-1)!.gift.boxStock.toLocaleString()}개`);
+  }
 }
 if (s.player.storage.equipment.length) {
   const invest = sum(all, (d) => d.storage.investment);

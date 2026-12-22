@@ -1,0 +1,169 @@
+{
+  "_note": "시뮬레이터용 플레이어 봇. 밭 1칸 = 1a(약 30평). month는 1부터 시작하는 진행 개월 수입니다.",
+  "seed": 42,
+  "years": 2,
+  "player": {
+    "name": "과수원 + 저장고 + 선물 세트",
+    "plots": {
+      "bansi": 80,
+      "peach": 60,
+      "plum": 15,
+      "jujube": 15,
+      "minari": 3,
+      "shiitake": 2,
+      "potato": 5,
+      "pepper": 5
+    },
+    "attributes": {
+      "quality": 0.65,
+      "rating": 0.6,
+      "origin": 0.9,
+      "freshness": 0.8
+    },
+    "priceMultiplier": 1.0,
+    "customerShippingFee": 3500,
+    "profile": {
+      "age": 32,
+      "farmingYears": 0,
+      "educationHours": 120,
+      "farmerRegisteredMonth": 1,
+      "startingCash": 20000000,
+      "ownedLandShare": 0,
+      "family": [
+        {
+          "name": "나",
+          "maxHoursPerMonth": 250
+        },
+        {
+          "name": "배우자",
+          "maxHoursPerMonth": 200
+        }
+      ],
+      "_familyNote": "가족 노동. 바쁜 달 기준 월 최대 시간 (배우자는 집안일 몫을 빼고 추정)"
+    },
+    "programs": [
+      {
+        "id": "youth_settlement",
+        "applyMonth": 1
+      },
+      {
+        "id": "youth_startup_loan",
+        "applyMonth": 1,
+        "amount": 50000000
+      },
+      {
+        "id": "machine_rental",
+        "applyMonth": 1
+      },
+      {
+        "id": "farm_materials",
+        "applyMonth": 2
+      },
+      {
+        "id": "packaging_support",
+        "applyMonth": 3
+      },
+      {
+        "id": "shipping_support",
+        "applyMonth": 2
+      },
+      {
+        "id": "online_marketing",
+        "applyMonth": 3
+      }
+    ],
+    "stages": [
+      {
+        "month": 1,
+        "stage": "registered"
+      },
+      {
+        "month": 2,
+        "stage": "online_seller"
+      },
+      {
+        "month": 5,
+        "stage": "marketplace"
+      }
+    ],
+    "campaigns": [
+      {
+        "channel": "word_of_mouth",
+        "budget": 0,
+        "everyDays": 7,
+        "fromMonth": 1
+      },
+      {
+        "channel": "instagram_post",
+        "budget": 0,
+        "everyDays": 1,
+        "fromMonth": 1
+      },
+      {
+        "channel": "tasting_event",
+        "budget": 200000,
+        "everyDays": 14,
+        "fromMonth": 2
+      },
+      {
+        "channel": "instagram_ads",
+        "budget": 150000,
+        "everyDays": 7,
+        "fromMonth": 3
+      },
+      {
+        "channel": "naver_shopping_ads",
+        "budget": 200000,
+        "everyDays": 7,
+        "fromMonth": 5
+      }
+    ],
+    "sales": {
+      "onlineReserveDays": 4,
+      "useAuction": true,
+      "localStoreWhenDaysLeft": 1,
+      "onlinePackKg": { "bansi": 4.5 },
+      "useRetail": true
+    },
+    "orchardAgeYears": 8,
+    "pricing": {
+      "mode": "followMarket",
+      "intel": "auction_watch",
+      "brand": "market"
+    },
+    "labor": {
+      "seasonalWorkers": [],
+      "_note": "1.85ha 규모에서는 계절근로자 직접 고용(1명 월 약 240만 원, 일이 없어도 지급)보다 공공형·일용이 유리합니다. 리포트의 비교 표 참고"
+    },
+    "projects": [
+      { "id": "brand_identity", "startMonth": 1 },
+      { "id": "gift_package", "startMonth": 3 }
+    ],
+    "giftSets": [
+      { "crop": "bansi", "reserveUnits": 100 },
+      { "crop": "peach" },
+      { "crop": "jujube" },
+      { "crop": "shiitake" }
+    ],
+    "storage": {
+      "_note": "예냉기 + 10평형 저온저장고 1동을 첫 달에 설치, 지자체 보조 50%. 저장고는 시세가 평년 이하(지수 1.0 이하)인 날만 채우므로 흉년인 해(시드 42의 1년 차)엔 거의 비어 있고 풍년인 해(2년 차)에 참. 그래서 2년으로 봄",
+      "equipment": [
+        {
+          "id": "precooler",
+          "count": 1,
+          "installMonth": 1,
+          "subsidized": true
+        },
+        {
+          "id": "ca_storage",
+          "count": 1,
+          "installMonth": 1,
+          "subsidized": true
+        }
+      ],
+      "fillBelowIndex": 1.0,
+      "releaseAboveIndex": 1.15
+    }
+  },
+  "name": "orchard-storage"
+}

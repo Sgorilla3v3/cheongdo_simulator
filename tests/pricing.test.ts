@@ -103,7 +103,11 @@ describe("브랜드 전략", () => {
     const gift = runFixed("gift");
     const extra = m.pricing.brandStrategies.find((x) => x.id === "gift")!.packagingExtraPerUnit;
     const perUnit = (ds: DayRecord[]) => sum(ds, (d) => d.cost.packaging) / sum(ds, (d) => d.units.online);
-    expect(perUnit(gift) - perUnit(market)).toBeCloseTo(extra, 6);
+    // 선물 브랜드는 브랜드·포장 개발이 끝난 날부터 쓰임 (그 전엔 시장가)
+    const active = gift.filter((d) => d.pricing.brand === "gift");
+    expect(active.length).toBeGreaterThan(0);
+    expect(gift[0]!.pricing.brand).toBe("market");
+    expect(perUnit(active) - perUnit(market)).toBeCloseTo(extra, 6);
   });
 
   it("브랜드 신뢰는 만족한 주문으로 오르고 실망한 주문으로 깎인다", () => {

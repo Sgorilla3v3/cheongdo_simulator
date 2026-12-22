@@ -33,6 +33,14 @@
 | 11 | 풍년 해 수확기 | 풍년에는 공판장 배정량이 넘쳐 산지유통인에게 헐값으로 넘어가요. 저장고·마트 납품·직거래로 받아 낼 곳을 미리 만들어 두세요. | 03장, 10-5 |
 | 12 | 가격을 처음 정할 때 | 감으로 정하면 시세와 어긋나요. 공판장 경락가·KAMIS 시세만 확인해도 (돈은 안 들고 시간이 들어요) 출하를 미루거나 납품 값을 협상할 수 있습니다. | 06장 |
 
+## 브랜드와 선물 세트
+
+| # | 언제 | 툴팁 | 근거 |
+|---|---|---|---|
+| 15 | 선물 브랜드·선물 세트를 처음 고를 때 | 선물 세트는 상자만 바꿔서는 못 만들어요. 브랜드 개발({{man(m.pricing.developmentProjects[0].cost)}}, {{m.pricing.developmentProjects[0].months}}개월)이 끝나야 포장 개발({{man(m.pricing.developmentProjects[1].cost)}}, {{m.pricing.developmentProjects[1].months}}개월)을 시작할 수 있어요. 추석에 팔려면 봄에는 시작하세요. | 07장, 10-10 |
+| 16 | 선물 상자를 처음 주문할 때 | 상자는 {{n(m.pricing.giftSet.lotSize)}}개 단위로 인쇄해요({{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}). 포장재 지원사업으로 절반을 돌려받을 수 있어요. | 07장 |
+| 17 | 반시 선물 세트가 있고 12월이 될 때 | 설 선물 반시는 저장해 둔 것뿐이에요. 저온저장고({{storageDays(eq("cold_storage"), crop("bansi"))}}일)로는 설까지 못 가고, CA 저장고({{storageDays(eq("ca_storage"), crop("bansi"))}}일)가 있어야 해요. 설에 팔 만큼은 미리 남겨 두세요. | 07장, 09장, 10-10 |
+
 ## 사람과 돈
 
 | # | 언제 | 툴팁 | 근거 |

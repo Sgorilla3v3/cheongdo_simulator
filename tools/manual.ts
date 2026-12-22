@@ -167,10 +167,14 @@ const T = {
     x.shipTiming ? `평균의 ${pct(x.shipTiming.holdBelow)} 아래` : "안 함",
     x.monthlyCost ? `월 ${man(x.monthlyCost)}` : x.hoursPerReviewPerCrop ? `작물당 ${x.hoursPerReviewPerCrop}시간` : "없음",
     m.stages.find((s) => s.id === x.minStage)!.name])),
-  brands: () => table(["전략", "가격", "요인 보너스", "이벤트 점수", "단골 가격 민감도", "광고 전환", "추가 포장비", "월 비용", "권장 품질"], m.pricing.brandStrategies.map((b) => [
+  projects: () => table(["개발 사업", "비용", "기간", "먼저 끝낼 것", "감가상각", "브랜드 신뢰", "근거"], m.pricing.developmentProjects.map((x) => [
+    x.name, man(x.cost), `${x.months}개월`, x.requires.map((r) => m.pricing.developmentProjects.find((y) => y.id === r)?.name ?? r).join(", ") || "없음",
+    `${x.amortizeYears}년 (연 ${man(x.cost / x.amortizeYears)})`, `+${x.brandEquityBoost}`, x.note])),
+  brands: () => table(["전략", "가격", "요인 보너스", "이벤트 점수", "단골 가격 민감도", "광고 전환", "추가 포장비", "월 비용", "권장 품질", "필요한 개발"], m.pricing.brandStrategies.map((b) => [
     b.name, `× ${b.priceIndex}`, Object.entries(b.attributeBonus).map(([k, v]) => `${c.factors.find((x) => x.id === k)?.name ?? k} +${v}`).join(", ") || "없음",
     Object.entries(b.eventBonus).map(([k, v]) => `${({ gift: "선물", seasonal: "계절", festival: "축제" } as Record<string, string>)[k]} +${v}`).join(", ") || "없음",
-    b.loyalty ? `−${pct(b.loyalty)}` : "—", b.adLift ? `+${pct(b.adLift)}` : "—", won(b.packagingExtraPerUnit), b.monthlyCost ? man(b.monthlyCost) : "0", b.minQuality || "—"])),
+    b.loyalty ? `−${pct(b.loyalty)}` : "—", b.adLift ? `+${pct(b.adLift)}` : "—", won(b.packagingExtraPerUnit), b.monthlyCost ? man(b.monthlyCost) : "0", b.minQuality || "—",
+    b.requires.map((r) => m.pricing.developmentProjects.find((y) => y.id === r)?.name ?? r).join(" → ") || "—"])),
   storage: () => table(["장비", "보관 기간 (실제 일수)", "용량", "설치비", "보조", "내용연수", "전기·유지"], c.storage.map((e) => [
     e.name, e.kind === "precool" ? `상온 × ${e.defaultMultiplier}, 저장고 × ${e.storedBonus}` : Object.entries(e.days).map(([id, d]) => `${crop(id).name} ${d}`).join(", ") + (e.defaultMultiplier ? ` (그 밖 상온 × ${e.defaultMultiplier})` : " (그 밖 불가)"),
     e.capacityKg ? `${n(e.capacityKg / 1000)}톤` : "제한 없음", man(e.capex), pct(e.subsidyRate), `${e.usefulLifeYears}년`, `월 ${man(e.powerPerMonth)}`])),

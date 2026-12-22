@@ -146,7 +146,10 @@
         "festival": 0.2
       },
       "loyalty": 0.25,
-      "adLift": 0.4
+      "adLift": 0.4,
+      "requires": [
+        "brand_identity"
+      ]
     },
     {
       "id": "gift",
@@ -164,7 +167,11 @@
         "gift": 0.35
       },
       "loyalty": 0.3,
-      "adLift": 0.3
+      "adLift": 0.3,
+      "requires": [
+        "brand_identity",
+        "gift_package"
+      ]
     }
   ],
   "brandEquity": {
@@ -188,5 +195,43 @@
     "min": 0.25,
     "max": 1.5,
     "localElasticity": 2.0
+  },
+  "developmentProjects": [
+    {
+      "id": "brand_identity",
+      "name": "브랜드·디자인 개발",
+      "cost": 5000000,
+      "months": 2,
+      "amortizeYears": 5,
+      "requires": [],
+      "brandEquityBoost": 0.05,
+      "note": "네이밍·로고(BI)·라벨·상세 페이지 디자인. 프리랜서 BI 패키지 150만~250만 원, 전략·브랜드북까지 맡기면 1,000만 원(8주). 중간값으로 500만 원·2개월 (추정, verified: false)"
+    },
+    {
+      "id": "gift_package",
+      "name": "선물 포장 패키지 개발",
+      "cost": 2000000,
+      "months": 1,
+      "amortizeYears": 3,
+      "requires": [
+        "brand_identity"
+      ],
+      "brandEquityBoost": 0.03,
+      "note": "선물 상자 구조·디자인(6면 단상자 디자인 45만 원~), 목형(10만 원, 처음 한 번), 인쇄판·후가공·시제품. 브랜드 디자인이 있어야 상자에 얹을 수 있음 (추정, verified: false)"
+    }
+  ],
+  "giftSet": {
+    "requires": [
+      "gift_package"
+    ],
+    "priceMultiplier": 1.6,
+    "refMultiplier": 1.6,
+    "attributeBonus": {
+      "quality": 0.15,
+      "origin": 0.15
+    },
+    "lotSize": 500,
+    "boxCost": 3500,
+    "_note": "선물 상자(보자기·띠지 포함) 개당 3,500원, 500개 단위 인쇄 주문 (인쇄소 견적은 수량이 적을수록 단가가 높음, 해외 골판지 과일 상자 1,000개 0.75달러). 완제품 사과·배 선물세트 4.3kg 69,000원(컬리)을 보면 선물 세트는 일반 상품의 1.5~2배. 모두 추정 (verified: false)"
   }
 }

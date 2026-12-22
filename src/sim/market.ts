@@ -12,6 +12,8 @@ export interface Listing {
   stock: number;
   /** 이 상품의 요인 값 (플레이어는 재고 신선도를 반영) */
   attributes: Float64Array;
+  /** 선물 세트 (선물 시즌의 선물 고객만 봄) */
+  gift?: boolean;
 }
 
 export interface BuyContext {

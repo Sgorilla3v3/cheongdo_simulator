@@ -47,6 +47,23 @@
 ```
 실망 한 건은 신뢰 0.3일 때 만족 약 {{Math.round(-m.pricing.brandEquity.perDisappointedOrder / (m.pricing.brandEquity.perSatisfiedOrder * (1 - 0.3)))}}건, 0.8일 때 약 {{Math.round(-m.pricing.brandEquity.perDisappointedOrder / (m.pricing.brandEquity.perSatisfiedOrder * (1 - 0.8)))}}건을 지웁니다.
 
+### 브랜드·포장 개발과 선물 세트
+
+선물 세트는 상자만 바꾼다고 되는 상품이 아닙니다. **브랜드(이름·로고·라벨·상세 페이지)가 먼저 있어야** 상자에 얹을 디자인이 생기고, 그다음 **선물 포장 패키지(상자 구조·인쇄판·목형·시제품)**를 개발해야 합니다. 두 단계 모두 돈과 시간이 듭니다.
+
+{{T.projects()}}
+
+- **순서**: 선행 사업이 끝나야 다음 사업을 시작합니다. 시나리오에서 시작하는 달을 정하되(`player.projects`), 선행 사업이 안 끝났으면 끝날 때까지 기다립니다.
+- **비용**: 시작하는 달에 현금으로 다 냅니다. 손익표에서는 무형자산으로 보고 감가상각(경영비)으로 나눠 잡습니다. 그래서 첫해 현금은 크게 줄지만 농업소득은 조금만 줄어듭니다.
+- **브랜드 전략도 개발이 필요합니다**: {{m.pricing.brandStrategies.filter(b => b.requires.length).map(b => `${b.name}(${b.requires.map(r => m.pricing.developmentProjects.find(x => x.id === r).name).join(" → ")})`).join(", ")}} 전략은 괄호 안의 개발이 끝나야 쓸 수 있고, 그 전에는 시장가로 팝니다. 시나리오에 개발 사업을 안 넣었으면 첫 달에 자동으로 시작합니다.
+
+**선물 세트 규칙** (`pricing.json` `giftSet`, 시나리오 `player.giftSets`)
+- 선물 포장 개발이 끝난 뒤, **선물 시즌**(설·어버이날·추석·연말)에만 온라인에 올라가고, **선물 고객**(선물 태그 페르소나)만 봅니다.
+- 값은 일반 상품의 {{m.pricing.giftSet.priceMultiplier}}배, 선물 고객이 선물 세트에 두는 기준가도 {{m.pricing.giftSet.refMultiplier}}배입니다. 포장·디자인으로 {{Object.entries(m.pricing.giftSet.attributeBonus).map(([k, v]) => `${c.factors.find(x => x.id === k).name} +${v}`).join(", ")}}.
+- **선물 상자는 {{n(m.pricing.giftSet.lotSize)}}개 단위로 인쇄 주문**합니다 (개당 {{won(m.pricing.giftSet.boxCost)}}, 한 번에 {{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}). 상자가 떨어지는 순간 다음 묶음을 주문하므로, 다 못 쓰면 상자가 남습니다. 포장재 지원사업 대상입니다.
+- 첫 시즌을 준비하는 총비용은 개발 {{won(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0))}} + 상자 {{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}} = **{{won(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}**입니다.
+- **설 선물과 저장고**: 반시 제철은 10~11월이라 설(1월)에 팔려면 저장해야 합니다. 저온저장고({{storageDays(eq("cold_storage"), crop("bansi"))}}일)로는 설까지 못 버티고, CA 저장고({{storageDays(eq("ca_storage"), crop("bansi"))}}일)가 있어야 합니다. `giftSets[].reserveUnits`만큼은 다음 선물 시즌까지 공판장·일반 상품으로 풀지 않고 선물 세트용으로 남깁니다.
+
 ## 예시 계산
 
 ### 2년 뒤 예시 농장의 고객
@@ -79,12 +96,15 @@ table(["브랜드", "판매가", "점수", "지불의사", "이득"], rows),
 | `funnel.json` `rules` | 재구매 {{m.funnel.rules.repeatAfterOrders}}회, 추천 {{m.funnel.rules.advocateAfterOrders}}회, 이탈 {{m.funnel.rules.churnAfterDays}}일 | 퍼널 이동 |
 | `personas.json` `followPropensity` · `reviewPropensity` · `relationWeight` | 페르소나별 | 가입·리뷰 성향, 관계 중요도 |
 | `calendar.json` `events[]` | 위 표 | 시즌 이벤트 |
-| `pricing.json` `brandStrategies[]` · `brandEquity` | 위 표 | 브랜드 전략, 신뢰 |
+| `pricing.json` `brandStrategies[]` · `brandEquity` | 위 표 | 브랜드 전략, 신뢰, 필요한 개발 (`requires`) |
+| `pricing.json` `developmentProjects[]` | 위 표 | 브랜드·포장 개발 비용·기간·선행 사업 |
+| `pricing.json` `giftSet` | 값 × {{m.pricing.giftSet.priceMultiplier}}, 상자 {{n(m.pricing.giftSet.lotSize)}}개 × {{won(m.pricing.giftSet.boxCost)}} | 선물 세트 가격·기준가·상자 주문 단위 |
 
 ## 선택과 손익
 
 - **고객 관리 채널을 일찍 열면** (인스타그램은 개인 단계부터) 첫해 고객을 붙잡아 둘 수 있습니다. 비용은 없지만, 게임에서는 게시물 작성 시간(가족 노동)을 붙일 예정입니다.
 - **브랜드 전략은 품질과 맞아야** 합니다. 예시 농장(품질 {{exS.player.attributes.quality}})이 프리미엄·선물을 고르면 권장 품질({{brand("premium").minQuality}})에 못 미쳐, 비싸게 받고 실망시키는 쪽으로 기웁니다 (06장 표에서 브랜드 신뢰가 0.6~0.7로 떨어짐).
+- **선물 세트**는 첫해에 개발비·상자값 {{man(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}이 먼저 나갑니다. 예시(`orchard-gift`)에서는 추석에 선물 세트가 가장 많이 나가고, 2년 합계 농업소득이 선물 세트 없을 때보다 높습니다 (`DESIGN.md` 10-10).
 - **산지 스토리**는 원산지를 중시하는 페르소나(특산물 마니아, 건강식)와 축제 이벤트에 강하고 광고 효과가 커서, 품질이 평범한 농가에 맞는 전략입니다.
 
 ## 확인 상태

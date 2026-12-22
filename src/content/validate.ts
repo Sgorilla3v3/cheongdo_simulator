@@ -91,6 +91,13 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
       else if ((scenario.player.attributes.quality ?? 0.5) < br.minQuality) {
         warn(`시나리오: 품질 ${scenario.player.attributes.quality ?? 0.5}이 '${br.name}' 브랜드 기준 ${br.minQuality}보다 낮음 (실망 주문으로 브랜드 신뢰가 깎임)`);
       }
+      const pj = m.pricing.developmentProjects;
+      for (const x of scenario.player.projects) if (!pj.some((y) => y.id === x.id)) err(`시나리오: 없는 개발 사업 '${x.id}'`);
+      for (const g of scenario.player.giftSets) {
+        if (!c.crops.some((cr) => cr.id === g.crop)) err(`시나리오: 선물 세트에 없는 작물 '${g.crop}'`);
+        else if (!(g.crop in scenario.player.plots)) warn(`시나리오: 선물 세트 작물 '${g.crop}'을 재배하지 않음`);
+      }
+      if (scenario.player.giftSets.length && !m.pricing.giftSet) err("시나리오: 선물 세트를 골랐지만 pricing.json에 giftSet이 없음");
       if (pz.mode === "fixed" && pz.intel !== "gut") warn(`시나리오: 가격 고정 모드에서는 가격 정보 수준 '${pz.intel}'을 쓰지 않음`);
       for (const cp of scenario.player.campaigns) {
         const ch = chans.get(cp.channel);
@@ -142,8 +149,17 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   const firstStage = m.stages[0]?.id;
   if (!m.pricing.intelLevels.some((x) => x.minStage === firstStage)) err(`가격 정보 수준: 첫 사업 단계 '${firstStage}'에서 쓸 수 있는 수준이 없음`);
   const factorIdSet = new Set(c.factors.map((f) => f.id));
+  const projIds = new Set(m.pricing.developmentProjects.map((x) => x.id));
+  dupes("개발 사업", m.pricing.developmentProjects.map((x) => x.id));
   for (const b of m.pricing.brandStrategies) {
     for (const k of Object.keys(b.attributeBonus)) if (!factorIdSet.has(k)) err(`브랜드 전략 ${b.id}: 없는 결정 요인 '${k}'`);
+    for (const r of b.requires) if (!projIds.has(r)) err(`브랜드 전략 ${b.id}: 없는 개발 사업 '${r}'`);
+  }
+  for (const pj of m.pricing.developmentProjects) for (const r of pj.requires) if (!projIds.has(r)) err(`개발 사업 ${pj.id}: 없는 선행 사업 '${r}'`);
+  const gs = m.pricing.giftSet;
+  if (gs) {
+    for (const r of gs.requires) if (!projIds.has(r)) err(`선물 세트: 없는 개발 사업 '${r}'`);
+    for (const k of Object.keys(gs.attributeBonus)) if (!factorIdSet.has(k)) err(`선물 세트: 없는 결정 요인 '${k}'`);
   }
   const shareSum = Object.values(c.economy.costShares).reduce((a, b) => a + b, 0);
   if (Math.abs(shareSum - 1) > 0.01) err(`economy.costShares 합계가 1이 아님 (${shareSum})`);

@@ -34,7 +34,7 @@ npm run typecheck && npm test && npm run validate
 | `npm run typecheck` | 타입 검사 |
 | `npm test` | 테스트 (vitest) |
 | `npm run validate` | `content/` 데이터 오류·경고 (`-- --all`이면 미검증 추정치 경고까지) |
-| `npm run sim -- orchard-storage` | 예시 농장 시뮬레이션과 손익표 |
+| `npm run sim -- orchard-storage` | 예시 농장 시뮬레이션과 손익표 (시나리오 이름: default, orchard, orchard-storage, orchard-gift …) |
 | `npm run manual` | 기획자 노트 숫자 다시 채우기. `-- --check`는 낡았으면 실패 |
 | `npm run crops` | `docs/crop-calendar.md` 다시 만들기 |
 
