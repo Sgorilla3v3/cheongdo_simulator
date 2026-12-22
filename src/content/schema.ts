@@ -569,7 +569,22 @@ export const StorageEquipmentSchema = z.object({
 });
 export type StorageEquipment = z.infer<typeof StorageEquipmentSchema>;
 
+/**
+ * 요인 값의 변동 범위 (content/variation.json). 데이터 값은 평균이고, 해마다 범위 안에서 고르게 뽑음.
+ * range: [최소, 최대] 그대로 · scale: 기준값 × [최소 배수, 최대 배수]
+ */
+export const VariationSchema = z.object({
+  path: z.string(),
+  range: z.tuple([z.number(), z.number()]).optional(),
+  scale: z.tuple([z.number(), z.number()]).optional(),
+  integer: z.boolean().default(false),
+  note: z.string().default(""),
+}).refine((v) => !!v.range !== !!v.scale, "range와 scale 중 하나만");
+export type Variation = z.infer<typeof VariationSchema>;
+
 export interface Content {
+  /** 해마다 다시 뽑는 요인 값의 범위 */
+  variation: Variation[];
   storage: StorageEquipment[];
   calendar: Calendar;
   categories: Category[];

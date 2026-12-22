@@ -1,3 +1,4 @@
+import { resolvePath, bounds } from "../sim/variation.ts";
 import type { Content, Marketing, Scenario } from "./schema.ts";
 
 export interface Issue { level: "error" | "warn"; msg: string }
@@ -237,6 +238,16 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     if (mk.dailyCapKg !== undefined) for (const id of mk.crops) {
       const kg = c.crops.find((x) => x.id === id)?.farming?.unitKg ?? 1;
       if (mk.dailyCapKg < kg) err(`공판장 ${mk.id}: 하루 배정량 ${mk.dailyCapKg}kg이 ${id} 한 단위(${kg}kg)보다 작아 출하할 수 없음`);
+    }
+  }
+  // 요인 값 변동 범위 (content/variation.json)
+  for (const v of c.variation) {
+    const slots = resolvePath({ c, m }, v.path);
+    if (!slots.length) err(`변동 범위: 경로 '${v.path}'에 숫자 값이 없음`);
+    for (const s of slots) {
+      const [lo, hi] = bounds(v, s.obj[s.key] as number);
+      if (lo > hi) err(`변동 범위: '${s.label}' 최소 ${lo} > 최대 ${hi}`);
+      if (v.range && !(lo <= (s.obj[s.key] as number) && (s.obj[s.key] as number) <= hi)) warn(`변동 범위: '${s.label}' 기준값 ${s.obj[s.key]}이 범위 [${lo}, ${hi}] 밖`);
     }
   }
   return issues;

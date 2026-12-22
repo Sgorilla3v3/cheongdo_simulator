@@ -125,6 +125,20 @@ const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
   if (Object.keys(rows).length) console.table(rows);
 }
 {
+  // 해마다 뽑은 요인 값 (content/variation.json). 평균과 많이 다른 값 몇 개만
+  const ys = all.filter((d) => d.variation);
+  if (ys.length) {
+    console.log(`\n[요인 변동] ${Object.keys(ys[0]!.variation!).length}개 값을 해마다 범위 안에서 새로 뽑음 (부록 A "요인 값의 변동")`);
+    const show: [string, string, (x: number) => string][] = [
+      ["c.calendar.events[chuseok].priceLift", "추석 시세", (x) => `+${(x * 100).toFixed(0)}%`],
+      ["c.calendar.events[seollal].priceLift", "설 시세", (x) => `+${(x * 100).toFixed(0)}%`],
+      ["c.economy.parcelAccidents.rate", "택배 사고율", (x) => `${(x * 100).toFixed(1)}%/일`],
+      ["c.economy.outOfSeasonPriceMultiplier", "제철 뒤 값", (x) => `× ${x.toFixed(2)}`],
+    ];
+    for (const d of ys) console.log(`  ${d.year}년: ${show.filter(([k]) => k in d.variation!).map(([k, name, f]) => `${name} ${f(d.variation![k]!)}`).join(" · ")}`);
+  }
+}
+{
   // 브랜드·포장 개발과 선물 세트
   const devs = all.flatMap((d) => [...d.development.started.map((id) => `${id} 시작 ${d.year}년 ${d.month}월`), ...d.development.finished.map((id) => `${id} 끝 ${d.year}년 ${d.month}월`)]);
   const dev = sum(all, (d) => d.development.investment);

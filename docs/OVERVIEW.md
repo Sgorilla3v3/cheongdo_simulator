@@ -17,6 +17,7 @@ flowchart LR
     pricing[가격·브랜드·개발·선물 세트 pricing]
     personas[고객 페르소나 personas]
     sellers[경쟁 판매자·유통업체 sellerTypes]
+    vary[변동 범위 variation<br>값은 평균, 해마다 범위 안에서]
     scen[시나리오 scenarios/*.json<br>플레이어의 선택]
   end
   데이터 --> sim["시뮬레이터<br>src/sim/simulation.ts<br>(하루씩, 오전·오후)"]
@@ -34,6 +35,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
+  Y["해마다 1월 1일<br>요인 값을 범위 안에서 새로 뽑기<br>(variation.json)"] --> A
   A["0) 매달 1일<br>지원사업·대출 · 저장 장비 설치 · 개발 사업 시작/완료"] --> B
   B["시세 정하기<br>도매 지수 = 공급 ÷ 평년 물량<br>× 명절 성수기 웃돈"] --> C
   C["1) 수확<br>→ 예냉 → 저장고 / 냉장 단기 보관 / 상온"] --> D

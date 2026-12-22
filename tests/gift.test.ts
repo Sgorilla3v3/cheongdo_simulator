@@ -5,7 +5,8 @@ import { validateContent } from "../src/content/validate.ts";
 import { simulate } from "../src/sim/simulation.ts";
 
 const DIR = join(import.meta.dirname, "..", "content");
-const c = loadContent(DIR);
+// 규칙(순서·비용·기간)을 확인하는 테스트라 요인 변동을 끄고 평균값으로 돌림 (변동은 variation.test.ts)
+const c = { ...loadContent(DIR), variation: [] };
 const m = loadMarketing(DIR);
 const P = m.pricing;
 const proj = (id: string) => P.developmentProjects.find((x) => x.id === id)!;

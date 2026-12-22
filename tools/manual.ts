@@ -17,6 +17,7 @@ import { collectorPrice } from "../src/sim/auction.ts";
 import { parcelQuote } from "../src/sim/parcel.ts";
 import { dailyYieldPerPlot, generateFarms, seasonCurve } from "../src/sim/farms.ts";
 import { MarketIndex } from "../src/sim/marketIndex.ts";
+import { bounds, resolvePath } from "../src/sim/variation.ts";
 import { NEUTRAL, surplus, type BuyContext } from "../src/sim/market.ts";
 import { representative } from "../src/sim/customers.ts";
 import { simulate, type DayRecord, type SimResult } from "../src/sim/simulation.ts";
@@ -39,6 +40,13 @@ const man = (x: number) => {
   return `${sign}${n(a)}만 원`;
 };
 const pct = (x: number, d = 0) => `${n(x * 100, d)}%`;
+/** 변동 범위가 있으면 "10~30%", 없으면 "20%" (variation.json에서 경로로 찾음) */
+const varRange = (label: string, base: number) => {
+  for (const v of c.variation) for (const s of resolvePath({ c, m }, v.path)) if (s.label === label) {
+    const [lo, hi] = bounds(v, base); return `${n(lo * 100)}~${n(hi * 100)}%`;
+  }
+  return pct(base);
+};
 const f = (x: number, d = 2) => n(x, d);
 
 // ---- 시뮬레이션 (이름별로 한 번만) ----
@@ -161,7 +169,13 @@ const T = {
     p.name, pct(p.share), f(p.onlinePreference.mean), f(p.priceSensitivity.mean), f(p.weights["quality"]?.mean ?? 0), f(p.weights["origin"]?.mean ?? 0), (p.tags ?? []).join(", ")])),
   events: () => table(["이벤트", "달", "대상", "필요도", "예산", "가격 민감도", "성수기 시세"], c.calendar.events.map((e) => [
     e.name, `${e.month}월`, e.tags.length ? e.tags.join(", ") : "모두", `× ${e.needMultiplier}`, `× ${e.budgetMultiplier}`, `× ${e.priceSensitivityMultiplier}`,
-    e.priceLift ? `+${pct(e.priceLift)} (${e.priceLeadDays}일 전부터)` : "—"])),
+    e.priceLift ? `+${varRange(`c.calendar.events[${e.id}].priceLift`, e.priceLift)} (${e.priceLeadDays}일 전부터)` : "—"])),
+  /** 해마다 다시 뽑는 요인 값의 범위 (content/variation.json) */
+  variation: () => table(["값", "평균 (데이터)", "해마다 범위", "메모"], c.variation.flatMap((v) => resolvePath({ c, m }, v.path).map((s) => {
+    const base = s.obj[s.key] as number, [lo, hi] = bounds(v, base);
+    const f = (x: number) => v.integer ? n(Math.round(x)) : Math.abs(base) >= 1000 ? man(x) : n(x, 2);
+    return [`\`${s.label.replace(/^[cm]\./, "")}\``, f(base), `${f(lo)} ~ ${f(hi)}`, v.note];
+  }))),
   /** 개발 사업이 끝나면 열리는 판매처·전략 */
   unlocks: () => {
     const P = m.pricing, gs = P.giftSet;
@@ -268,7 +282,7 @@ const ctx = {
   day: (i: number) => exR.days[i]!,
   c, m, eco: c.economy, cal: c.calendar, crop, exS, exR, EX, run, year, month, summary, sum, scenario,
   Y1: year(exR, 1), Y2: year(exR, 2), storageDays,
-  n, won, man, pct, f, T, table, months, harvestsPerSeason,
+  n, won, man, pct, varRange, f, T, table, months, harvestsPerSeason,
   stage: (id: string) => m.stages.find((x) => x.id === id)!,
   intel: (id: string) => m.pricing.intelLevels.find((x) => x.id === id)!,
   brand: (id: string) => m.pricing.brandStrategies.find((x) => x.id === id)!,

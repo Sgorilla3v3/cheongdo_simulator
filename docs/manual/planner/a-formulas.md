@@ -23,6 +23,60 @@
 작황 = exp(N(−σ²/2, σ)),  σ = 0.15
 ```
 
+## 요인 값의 변동
+
+데이터 파일에 적힌 값은 **평균**입니다. `content/variation.json`에 범위가 적힌 값은 시뮬레이터가 **해마다 1월 1일에 범위 안에서 고르게 새로 뽑아** 그해 내내 씁니다. 같은 시드면 같은 값이 나오고, 원본 데이터는 바뀌지 않습니다. 그해 뽑은 값은 하루 기록 `variation`(해 첫날)에 남습니다.
+
+```
+range  = [최소, 최대]                 → 그 사이에서 뽑음   (예: 추석 성수기 시세 0.1 ~ 0.3)
+scale  = 기준값 × [최소 배수, 최대 배수] → 그 사이에서 뽑음   (예: 개발비 500만 × 0.8 ~ 1.3)
+integer: true 이면 반올림              (예: 개발 기간 개월 수)
+```
+
+| 값 | 평균 (데이터) | 해마다 범위 | 메모 |
+|---|---|---|---|
+| `calendar.events[chuseok].priceLift` | 0.20 | 0.10 ~ 0.30 | 추석 성수기 시세: 2025 +30~40%, 2026 하락 전망. 해마다 크게 다름 |
+| `calendar.events[seollal].priceLift` | 0.15 | 0.10 ~ 0.20 | 설 성수기 시세 |
+| `calendar.events[parents_day].priceLift` | 0.05 | 0.02 ~ 0.08 |  |
+| `calendar.events[year_end].priceLift` | 0.05 | 0.02 ~ 0.08 |  |
+| `calendar.events[seollal].needMultiplier` | 4.00 | 3.20 ~ 4.80 | 이벤트 수요 배수 ±20% |
+| `calendar.events[valentine].needMultiplier` | 2.00 | 1.60 ~ 2.40 | 이벤트 수요 배수 ±20% |
+| `calendar.events[parents_day].needMultiplier` | 3.00 | 2.40 ~ 3.60 | 이벤트 수요 배수 ±20% |
+| `calendar.events[boknal].needMultiplier` | 1.50 | 1.20 ~ 1.80 | 이벤트 수요 배수 ±20% |
+| `calendar.events[chuseok].needMultiplier` | 4.00 | 3.20 ~ 4.80 | 이벤트 수요 배수 ±20% |
+| `calendar.events[bansi_festival].needMultiplier` | 2.50 | 2.00 ~ 3.00 | 이벤트 수요 배수 ±20% |
+| `calendar.events[kimjang].needMultiplier` | 2.50 | 2.00 ~ 3.00 | 이벤트 수요 배수 ±20% |
+| `calendar.events[year_end].needMultiplier` | 2.00 | 1.60 ~ 2.40 | 이벤트 수요 배수 ±20% |
+| `calendar.events[seollal].budgetMultiplier` | 3.00 | 2.55 ~ 3.45 | 선물 예산 ±15% |
+| `calendar.events[parents_day].budgetMultiplier` | 2.50 | 2.13 ~ 2.88 | 선물 예산 ±15% |
+| `calendar.events[chuseok].budgetMultiplier` | 3.00 | 2.55 ~ 3.45 | 선물 예산 ±15% |
+| `calendar.events[year_end].budgetMultiplier` | 2.00 | 1.70 ~ 2.30 | 선물 예산 ±15% |
+| `economy.outOfSeasonPriceMultiplier` | 1.30 | 1.20 ~ 1.40 | 제철 뒤 값 |
+| `economy.parcelAccidents.rate` | 0.03 | 0.02 ~ 0.04 | 택배 사고율 (배송 하루당 2~4%) |
+| `economy.parcelAccidents.peakMultiplier` | 2.50 | 2.00 ~ 3.00 | 명절 물량 몰림 |
+| `economy.parcel.methods[cold].transitAging` | 0.50 | 0.40 ~ 0.60 | 보냉 포장의 배송 중 노화 |
+| `economy.parcel.methods[cold].damageMultiplier` | 0.70 | 0.60 ~ 0.80 | 보냉 포장의 파손 |
+| `pricing.giftSet.refMultiplier` | 1.60 | 1.40 ~ 1.80 | 선물 고객이 선물 세트에 두는 값 |
+| `pricing.giftSet.preorder.demandShare` | 0.40 | 0.30 ~ 0.50 | 명절 예약으로 앞당겨지는 수요 |
+| `pricing.giftSet.retail[department_store].returnRate` | 0.08 | 0.04 ~ 0.12 | 특약매입 반품률 |
+| `pricing.giftSet.retail[big_mart].returnRate` | 0.10 | 0.05 ~ 0.15 | 특약매입 반품률 |
+| `pricing.giftSet.retail[local_mart].returnRate` | 0.05 | 0.03 ~ 0.08 | 특약매입 반품률 |
+| `pricing.giftSet.corporate.repeatRate` | 0.60 | 0.40 ~ 0.80 | 기업 재주문 |
+| `pricing.developmentProjects[brand_identity].cost` | 500만 원 | 400만 원 ~ 650만 원 | 개발비 견적 편차 (넘치기 쉬움) |
+| `pricing.developmentProjects[gift_package].cost` | 200만 원 | 160만 원 ~ 260만 원 | 개발비 견적 편차 (넘치기 쉬움) |
+| `pricing.developmentProjects[brand_identity].months` | 2 | 2 ~ 3 | 개발 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[gift_package].months` | 1 | 1 ~ 2 | 개발 기간 (늦어지기 쉬움) |
+| `pricing.brandStrategies[value].adLift` | 0.00 | 0.00 ~ 0.00 | 브랜드의 광고 효과 |
+| `pricing.brandStrategies[market].adLift` | 0.00 | 0.00 ~ 0.00 | 브랜드의 광고 효과 |
+| `pricing.brandStrategies[premium].adLift` | 0.20 | 0.14 ~ 0.26 | 브랜드의 광고 효과 |
+| `pricing.brandStrategies[origin_story].adLift` | 0.40 | 0.28 ~ 0.52 | 브랜드의 광고 효과 |
+| `pricing.brandStrategies[gift].adLift` | 0.30 | 0.21 ~ 0.39 | 브랜드의 광고 효과 |
+| `pricing.brandStrategies[premium].eventBonus.gift` | 0.10 | 0.07 ~ 0.13 |  |
+| `pricing.brandStrategies[gift].eventBonus.gift` | 0.35 | 0.24 ~ 0.45 |  |
+| `pricing.brandStrategies[origin_story].eventBonus.festival` | 0.20 | 0.14 ~ 0.26 |  |
+
+플레이어가 정하는 값(내 가격 배수, 예약 할인율, 계약 조건)은 바꾸지 않습니다. 해마다 정해지는 작황(풍년·흉년)과 하루 시세 흔들림은 원래부터 따로 뽑습니다 (아래 "시세").
+
 ## 시세 (03)
 
 ```

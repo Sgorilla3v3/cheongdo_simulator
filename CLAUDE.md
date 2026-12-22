@@ -48,6 +48,7 @@ npm run typecheck && npm test && npm run validate
 ## 구조와 규칙
 
 - **데이터는 `content/*.json`**에 두고, 스키마(`src/content/schema.ts`, zod)와 검증(`src/content/validate.ts`)을 함께 고칩니다. 코드에 숫자를 박지 않습니다.
+- 요인 값(배수·비율·증가분)은 데이터에 **평균**으로 적고, 해마다 달라지는 값은 `content/variation.json`에 범위를 적습니다 (시뮬레이터가 해마다 범위 안에서 뽑음).
 - 추정치는 `verified: false`와 출처·근거 메모(`_note`, `shelfNote` 등)를 남깁니다. 확인된 값은 바꾸지 말고 다른 곳에서 맞춥니다.
 - **시간**: 한 달 = 게임 7일(`calendar.daysPerMonth`), 게임 하루 = 실제 약 4.3일, 하루는 오전·오후 2회차(`sessionsPerDay`). 보관 일수·배송 일수는 **실제 일수**로 적고, 노화는 실제 일수로 쌓습니다 (반올림 금지).
 - **손익**은 농촌진흥청 소득조사 방식입니다: 조수입 − 경영비 = 농업소득. 자가노동비와 지원금은 따로 둡니다. 새 비용·매출은 `DayRecord`에 기록하고 손익표 두 곳(`tools/simulate.ts`, `tools/manual.ts`의 `T.pnl`)에 줄을 넣습니다.

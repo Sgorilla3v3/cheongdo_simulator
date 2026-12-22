@@ -8,6 +8,7 @@ import { chooseMethod, parcelQuote, volumeBase } from "./parcel.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
 import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from "./market.ts";
+import { drawVariation } from "./variation.ts";
 import { Rng, hashSeed, median } from "./rng.ts";
 import { generateFarms, type Farm } from "./farms.ts";
 import { MarketIndex } from "./marketIndex.ts";
@@ -32,6 +33,8 @@ export interface DayRecord {
   /** 브랜드·포장 개발 사업: 오늘 낸 비용, 시작·끝난 사업 */
   /** 오늘 명절 성수기 시세 배수 (작물별, 오른 작물만) */
   priceLift: Record<string, number>;
+  /** 그해 뽑은 요인 값 (해 첫날에만, content/variation.json) */
+  variation?: Record<string, number>;
   development: { investment: number; started: string[]; finished: string[] };
   /** 선물 세트: 판 세트 수, 매출, 인쇄 주문한 상자 수, 남은 상자 */
   gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number; /** 선물 세트 납품: 발주, 납품, 반품, 못 채운 수량, 받은 돈 */ retailOrdered: number; retailDelivered: number; retailReturned: number; retailShort: number; retailRevenue: number; /** 기업 선물: 들어온 주문, 재고가 없어 못 받은 주문, 보낸 세트, 못 채운 세트, 받은 돈 */ corpOrders: number; corpDeclined: number; corpSets: number; corpShort: number; corpRevenue: number };
@@ -97,6 +100,9 @@ const ORDER: FunnelStageId[] = ["interested", "customer", "repeat", "advocate", 
 
 export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: number } = {}): SimResult {
   const t0 = performance.now();
+  // 요인 값의 변동: 원본은 그대로 두고 사본에 해마다 뽑은 값을 넣어 씀 (content/variation.json)
+  const baseData = { c, m };
+  if (c.variation.length) { c = structuredClone(c); m = structuredClone(m); }
   const cal = c.calendar;
   const totalDays = opts.days ?? Math.round(s.years * 12 * cal.daysPerMonth);
   // 하위 시스템마다 난수 흐름을 나눕니다. 한 시스템을 고쳐도 다른 시스템의 결과(예: 지원사업 선정)가 흔들리지 않습니다.
@@ -104,7 +110,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const rng = {
     market: stream("market"), support: stream("support"), campaign: stream("campaign"),
     demand: stream("demand"), auction: stream("auction"), crm: stream("crm"), pricing: stream("pricing"),
-    parcel: stream("parcel"), corporate: stream("corporate"),
+    parcel: stream("parcel"), corporate: stream("corporate"), variation: stream("variation"),
   };
   const eco = c.economy;
   /** 온라인 상품 무게: 수확 단위보다 작게 담을 수 있음 (작물별) */
@@ -332,6 +338,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     };
     const year = date.year;
     inv.startDay(date.month, day > 0);
+    if (day % daysPerYear === 0 && c.variation.length) rec.variation = drawVariation(c.variation, baseData, { c, m }, rng.variation);
     market.update(date.month, year, auctionYesterday, rng.market);
     // 명절 성수기 시세: 이벤트 기간과 그 전 priceLeadDays일 동안 해당 작물 값이 오름
     market.lift.clear();
