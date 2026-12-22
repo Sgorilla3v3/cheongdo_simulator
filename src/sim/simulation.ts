@@ -32,7 +32,7 @@ export interface DayRecord {
   /** 브랜드·포장 개발 사업: 오늘 낸 비용, 시작·끝난 사업 */
   development: { investment: number; started: string[]; finished: string[] };
   /** 선물 세트: 판 세트 수, 매출, 인쇄 주문한 상자 수, 남은 상자 */
-  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number };
+  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number; /** 선물 세트 납품: 발주, 납품, 반품, 못 채운 수량, 받은 돈 */ retailOrdered: number; retailDelivered: number; retailReturned: number; retailShort: number; retailRevenue: number };
   parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number; /** 나눠 담고 남아 버린 양 (kg) */ trimKg: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
@@ -202,6 +202,22 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const reservations: { cu: Customer; l: Listing; v: number; shipDay: number }[] = [];
   const reserved = new Map<string, number>();
   const reservedOf = (id: string) => reserved.get(id) ?? 0;
+  // 선물 세트 납품 계약 (백화점·마트): 발주(업체, 작물, 수량, 매장 판매가, 납품일)와 업체별 거래 중단 기한
+  const giftRetailPlan = s.player.giftRetail.map((id) => {
+    const r = GS?.retail.find((x) => x.buyer === id) ?? fail(`선물 세트 납품 조건이 없는 유통업체 '${id}'`);
+    const st = c.sellerTypes.find((x) => x.id === id && x.buyer) ?? fail(`없는 유통업체 '${id}'`);
+    return { r, b: st.buyer!, suspendedUntil: -1 };
+  });
+  const retailOrders: { plan: (typeof giftRetailPlan)[number]; crop: Crop; qty: number; price: number; shipDay: number }[] = [];
+  /** 선물 상자 n개를 씀. 떨어지면 lotSize개씩 인쇄 주문 (그때 비용) */
+  const useGiftBoxes = (rec: DayRecord, n: number, year: number) => {
+    while (giftBoxStock < n) {
+      giftBoxStock += GS!.lotSize; rec.gift.boxesOrdered += GS!.lotSize;
+      rec.cost.packaging += GS!.lotSize * GS!.boxCost;
+      rec.support.subsidies += support.subsidy("packaging", GS!.lotSize * GS!.boxCost, 1, year);
+    }
+    giftBoxStock -= n;
+  };
   /** 선물 세트용으로 붙잡아 둔 저장 물량: 다음 선물 시즌이 저장 기간 안에 오면 공판장·일반 상품으로 풀지 않음 */
   let giftHoldOf = (_cropId: string) => 0;
   /** 이 작물이 나가는 다음 선물 시즌까지 남은 게임 일수 (시즌 중이면 0, 1년 안에 없으면 Infinity) */
@@ -295,7 +311,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       collectorByCrop: {},
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
       development: { investment: 0, started: [], finished: [] },
-      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, preorders: 0, preorderShipped: 0, cancelled: 0 },
+      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, preorders: 0, preorderShipped: 0, cancelled: 0, retailOrdered: 0, retailDelivered: 0, retailReturned: 0, retailShort: 0, retailRevenue: 0 },
       parcel: { boxes: 0, cold: 0, tiers: {}, trimKg: 0, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
@@ -611,6 +627,47 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       }
     }
     };
+    // 선물 세트 납품: 납품일에 발주 수량을 보냄. 특약매입이라 안 팔린 만큼은 반품(폐기, 돈 없음). 못 채우면 1년 거래 중단
+    for (const o of retailOrders.filter((x) => x.shipDay === day)) {
+      reserved.set(o.crop.id, Math.max(0, reservedOf(o.crop.id) - o.qty));
+      const parts = takeInv(o.crop.id, o.qty);
+      const sent = parts.reduce((a, p) => a + p.qty, 0);
+      if (sent) useGiftBoxes(rec, sent, year);
+      const returned = Math.round(sent * o.plan.r.returnRate);
+      const valueAvg = sent ? parts.reduce((a, p) => a + p.qty * p.value, 0) / sent : 0;
+      const gross = Math.round((sent - returned) * o.price * (1 - o.plan.r.commission) * valueAvg);
+      rec.units.retail += sent - returned; rec.units.spoiled += returned;
+      countCrop(o.crop.id, sent - returned, true);
+      rec.revenue.retail += gross;
+      rec.cost.retailLogistics += sent * o.plan.b.logisticsPerUnit;
+      settle(day + o.plan.b.settlementDays, gross - sent * o.plan.b.logisticsPerUnit);
+      rec.gift.retailDelivered += sent; rec.gift.retailReturned += returned; rec.gift.retailRevenue += gross;
+      if (sent < o.qty) { rec.gift.retailShort += o.qty - sent; o.plan.suspendedUntil = day + daysPerYear; }
+      rec.retailSales.push({ buyer: o.plan.r.buyer, crop: o.crop.id, qty: sent - returned, price: Math.round(o.price * (1 - o.plan.r.commission)) });
+    }
+    for (let k = retailOrders.length - 1; k >= 0; k--) if (retailOrders[k]!.shipDay <= day) retailOrders.splice(k, 1);
+    // 선물 세트 발주: 선물 시즌 첫날 leadDays일 전. 그날까지 버틸 재고(예약 제외) 안에서 수량을 받고 그만큼 묶어 둠
+    if (GS && ready(GS.requires)) for (const plan of giftRetailPlan) {
+      if (plan.suspendedUntil > day || stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || (player.attributes[QI] ?? 0) < plan.b.minQuality || !ready(plan.r.requires)) continue;
+      for (const e of giftEvents) {
+        const d = dateOf(cal, day + plan.r.leadDays);
+        if (d.month !== e.month || d.day !== e.days[0]) continue;
+        let best: { crop: Crop; lasting: number } | undefined;
+        for (const [cropId] of giftCrops) {
+          const crop = crops.get(cropId)!;
+          if (!(e.crops.includes(cropId) || e.categories.includes(crop.category))) continue;
+          const lasting = inv.stock(cropId) - inv.expiring(cropId, day, plan.r.leadDays) - reservedOf(cropId);
+          if (!best || lasting > best.lasting) best = { crop, lasting };
+        }
+        const qty = best ? Math.min(plan.r.setsPerSeason, Math.floor(best.lasting)) : 0;
+        if (qty <= 0) continue;
+        const ci = catIdx.get(best!.crop.category)!;
+        const price = Math.round(playerPrice(best!.crop, ci) * giftCrops.get(best!.crop.id)! * plan.r.priceIndex);
+        retailOrders.push({ plan, crop: best!.crop, qty, price, shipDay: day + plan.r.leadDays });
+        reserved.set(best!.crop.id, reservedOf(best!.crop.id) + qty);
+        rec.gift.retailOrdered += qty;
+      }
+    }
     // 출하일: 예약을 한꺼번에 보냄. 재고가 모자라면 예약 취소 (고객은 실망해 떠나고 브랜드 신뢰가 깎임)
     for (const r of reservations.filter((x) => x.shipDay === day)) {
       reserved.set(r.l.crop.id, Math.max(0, reservedOf(r.l.crop.id) - packRatio(r.l.crop)));
@@ -1068,8 +1125,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const shipCost = quote?.shipping ?? eco.shippingCostPerUnit + region.extraShipping;
       if (l.gift && GS) {
         // 선물 세트: 선물 상자는 인쇄해 둔 재고에서 씀. 떨어지면 lotSize개를 다시 주문 (그때 비용이 나감)
-        if (giftBoxStock <= 0) { giftBoxStock += GS.lotSize; rec.gift.boxesOrdered += GS.lotSize; rec.cost.packaging += GS.lotSize * GS.boxCost; rec.support.subsidies += support.subsidy("packaging", GS.lotSize * GS.boxCost, 1, year); }
-        giftBoxStock--;
+        useGiftBoxes(rec, 1, year);
         rec.gift.sets++; rec.gift.revenue += paid;
         // 일반 브랜드 추가 포장비는 선물 상자로 대신함
         rec.cost.packaging += packCost;

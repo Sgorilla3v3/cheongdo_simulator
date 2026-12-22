@@ -379,6 +379,8 @@ export const ScenarioSchema = z.object({
       /** 명절 예약 판매를 받음 (pricing.json giftSet.preorder) */
       preorder: z.boolean().default(false),
     })).default([]),
+    /** 선물 세트 납품 계약을 맺는 유통업체 (sellerTypes의 buyer id, pricing.json giftSet.retail) */
+    giftRetail: z.array(z.string()).default([]),
     customerShippingFee: z.number().min(0),
     /** 여러해살이(과수) 나무 나이(년). 첫 수확 햇수보다 어리면 수확 없음 */
     orchardAgeYears: z.number().min(0).default(10),
@@ -707,6 +709,21 @@ export const PricingSchema = z.object({
      * 예약가 = 선물 세트 값 × (1 − discount). 선물 고객 수요의 demandShare만큼이 예약 기간에 앞당겨 생김
      */
     preorder: z.object({ leadDays: z.number().int().min(1), discount: Unit01, demandShare: Unit01, _note: z.string().optional() }).optional(),
+    /**
+     * 선물 세트 납품 계약 (백화점·마트). 선물 시즌 첫날 leadDays일 전에 발주가 오고, 첫날 납품.
+     * 매장 판매가 = 온라인 선물 세트 값 × priceIndex, 받는 돈 = 판매가 × (1 − commission).
+     * 특약매입: 안 팔린 returnRate만큼은 반품(농산물이라 폐기, 돈을 못 받음). 납품을 못 채우면 그 업체는 1년 거래 중단
+     */
+    retail: z.array(z.object({
+      buyer: z.string(),
+      priceIndex: z.number().positive(),
+      commission: Unit01,
+      setsPerSeason: z.number().int().min(1),
+      returnRate: Unit01,
+      leadDays: z.number().int().min(1),
+      requires: z.array(z.string()).default([]),
+      note: z.string().default(""),
+    })).default([]),
     _note: z.string().optional(),
   }).optional(),
   brandEquity: z.object({

@@ -238,6 +238,45 @@
       "demandShare": 0.4,
       "_note": "명절 3~4주 전(게임 7일 = 실제 약 한 달)부터 예약. 농협몰 추석 선물세트 사전예약 최대 20% 할인(2023)을 참고해 10%로 둠. 예약으로 앞당겨지는 수요 비율 0.4는 추정 (verified: false)"
     },
+    "retail": [
+      {
+        "buyer": "department_store",
+        "priceIndex": 1.1,
+        "commission": 0.3,
+        "setsPerSeason": 120,
+        "returnRate": 0.08,
+        "leadDays": 14,
+        "requires": [
+          "brand_identity",
+          "gift_package"
+        ],
+        "note": "특약매입. 중소기업 평균 판매수수료 23.7%, 최고 38%(신세계)·36%(롯데) (중기중앙회 2025). 식품 선물세트는 30%로 둠. 입점 심사에 브랜드가 필요"
+      },
+      {
+        "buyer": "big_mart",
+        "priceIndex": 0.9,
+        "commission": 0.21,
+        "setsPerSeason": 200,
+        "returnRate": 0.1,
+        "leadDays": 14,
+        "requires": [
+          "gift_package"
+        ],
+        "note": "대형마트 특약매입·임대 평균 수수료 20.5% (중기중앙회 2025). 매장 값은 온라인보다 싸게"
+      },
+      {
+        "buyer": "local_mart",
+        "priceIndex": 0.85,
+        "commission": 0.12,
+        "setsPerSeason": 80,
+        "returnRate": 0.05,
+        "leadDays": 7,
+        "requires": [
+          "gift_package"
+        ],
+        "note": "하나로마트·동네 마트 지역 농산물 선물세트. 수수료 12%는 추정"
+      }
+    ],
     "_note": "선물 상자(보자기·띠지 포함) 개당 3,500원, 500개 단위 인쇄 주문 (인쇄소 견적은 수량이 적을수록 단가가 높음, 해외 골판지 과일 상자 1,000개 0.75달러). 완제품 사과·배 선물세트 4.3kg 69,000원(컬리)을 보면 선물 세트는 일반 상품의 1.5~2배. 모두 추정 (verified: false)"
   }
 }

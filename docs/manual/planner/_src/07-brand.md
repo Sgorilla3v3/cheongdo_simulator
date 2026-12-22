@@ -71,6 +71,16 @@
 - 매출·포장·택배비는 **출하일**에 잡습니다. 출하일에 재고가 모자라면 예약을 취소하고, 그 고객은 떠나며 브랜드 신뢰가 깎입니다.
 - 출하일은 명절 택배 물량이 몰리는 날이라 사고 확률도 높습니다 (05장).
 
+**선물 세트 납품 (백화점·마트)** (`giftSet.retail`, 시나리오 `player.giftRetail`)
+
+{{table(["업체", "매장 값 (온라인 선물 세트 대비)", "수수료", "농가가 받는 값", "시즌당 발주", "반품", "발주 시점", "품질 기준", "필요한 개발"], m.pricing.giftSet.retail.map(r => { const b = c.sellerTypes.find(x => x.id === r.buyer).buyer; return [b.name, `× ${r.priceIndex}`, pct(r.commission), `× ${f(r.priceIndex * (1 - r.commission), 2)}`, `${r.setsPerSeason}세트`, pct(r.returnRate), `${r.leadDays}일 전`, b.minQuality, r.requires.map(q => m.pricing.developmentProjects.find(x => x.id === q).name).join(" → ")]; }))}}
+
+- 선물 시즌 첫날 며칠 전에 발주가 옵니다. 그날까지 버틸 재고(예약·다른 발주 제외) 안에서 수량을 정하고, 그만큼 묶어 둡니다. 납품은 시즌 첫날입니다.
+- **특약매입**: 안 팔린 세트는 반품됩니다. 농산물이라 되팔 수 없어 폐기하고, 그만큼 돈을 못 받습니다. 대금은 {{c.sellerTypes.find(x => x.id === "department_store").buyer.settlementDays}}일(백화점) 뒤에 들어옵니다.
+- 납품을 못 채우면 그 업체와 1년 동안 거래가 끊깁니다.
+- 선물 상자를 쓰고, 물류·검품비(세트당 {{won(c.sellerTypes.find(x => x.id === "department_store").buyer.logisticsPerUnit)}}, 백화점)가 듭니다. 택배비·온라인 수수료는 없습니다.
+- 품질 기준이 높습니다. 예시 농장(품질 {{exS.player.attributes.quality}})은 하나로마트·동네 마트만 거래할 수 있습니다.
+
 ## 예시 계산
 
 ### 2년 뒤 예시 농장의 고객
@@ -114,6 +124,7 @@ table(["브랜드", "판매가", "점수", "지불의사", "이득"], rows),
 - **브랜드 전략은 품질과 맞아야** 합니다. 예시 농장(품질 {{exS.player.attributes.quality}})이 프리미엄·선물을 고르면 권장 품질({{brand("premium").minQuality}})에 못 미쳐, 비싸게 받고 실망시키는 쪽으로 기웁니다 (06장 표에서 브랜드 신뢰가 0.6~0.7로 떨어짐).
 - **선물 세트**는 첫해에 개발비·상자값 {{man(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}이 먼저 나갑니다. 예시(`orchard-gift`)에서는 추석에 선물 세트가 가장 많이 나가고, 2년 합계 농업소득이 선물 세트 없을 때보다 높습니다 (`DESIGN.md` 10-10).
 - **명절 예약**은 선물 세트를 50~70% 더 팔고(특히 설), 고객 이탈이 조금 줄지만, {{pct(m.pricing.giftSet.preorder.discount)}} 할인과 상자 추가 주문 때문에 3년 농업소득은 비슷합니다 (`DESIGN.md` 10-11). 물량·고객을 늘리는 선택이지 마진을 늘리는 선택은 아닙니다.
+- **선물 세트 납품**은 매출(조수입)을 크게 늘리지만 농업소득은 거의 그대로입니다 (`DESIGN.md` 10-12). 선물 시즌에 쓸 수 있는 재고가 한정돼 있어서, 납품한 만큼 온라인 선물 세트(더 비싸게 받는 판로)가 줄어듭니다. 생산을 늘려도 남는 물량은 제철(10~11월)에 몰리고 선물 시즌과 시기가 어긋납니다. 납품이 이득이 되려면 **선물 시즌에 남는 재고**, 곧 저장 물량이 있어야 합니다.
 - **산지 스토리**는 원산지를 중시하는 페르소나(특산물 마니아, 건강식)와 축제 이벤트에 강하고 광고 효과가 커서, 품질이 평범한 농가에 맞는 전략입니다.
 
 ## 확인 상태

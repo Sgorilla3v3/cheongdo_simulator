@@ -61,7 +61,7 @@ describe("선물 세트", () => {
     const ordered = sum(days, (d) => d.gift.boxesOrdered);
     const sets = sum(days, (d) => d.gift.sets);
     expect(ordered % gs.lotSize).toBe(0);
-    expect(ordered - sets).toBe(days.at(-1)!.gift.boxStock);
+    expect(ordered - sets - sum(days, (d) => d.gift.retailDelivered)).toBe(days.at(-1)!.gift.boxStock);
   });
 
   it("2년 합계 농업소득은 선물 세트를 하는 쪽이 높다 (개발비 700만 원을 내고도)", () => {
@@ -112,4 +112,32 @@ describe("명절 예약 판매", () => {
     const jan = (ds: typeof days) => ds.filter((d) => d.month === 1).reduce((a, d) => a + d.gift.sets, 0);
     expect(jan(days)).toBeGreaterThan(jan(base));
   });
+});
+
+describe("선물 세트 납품 (백화점·마트)", () => {
+  const run = (quality: number, buyers: string[]) => {
+    const s = scenario();
+    s.player.attributes.quality = quality;
+    s.player.giftRetail = buyers;
+    return simulate(c, m, s).days;
+  };
+  const sum3 = (ds: ReturnType<typeof run>, f: (d: ReturnType<typeof run>[number]) => number) => ds.reduce((a, d) => a + f(d), 0);
+
+  it("품질이 업체 기준보다 낮으면 발주가 오지 않는다 (백화점 품질 기준)", () => {
+    const dept = c.sellerTypes.find((x) => x.id === "department_store")!.buyer!;
+    expect(sum3(run(dept.minQuality - 0.1, ["department_store"]), (d) => d.gift.retailOrdered)).toBe(0);
+    expect(sum3(run(dept.minQuality + 0.05, ["department_store"]), (d) => d.gift.retailOrdered)).toBeGreaterThan(0);
+  });
+
+  it("선물 시즌 첫날에 납품하고, 반품만큼은 돈을 못 받는다", () => {
+    const ds = run(0.85, ["department_store", "big_mart", "local_mart"]);
+    const shipDays = new Set(c.calendar.events.filter((e) => e.kind === "gift").map((e) => `${e.month}-${e.days[0]}`));
+    const delivered = ds.filter((d) => d.gift.retailDelivered > 0);
+    expect(delivered.length).toBeGreaterThan(0);
+    expect(delivered.every((d) => shipDays.has(`${d.month}-${d.dayOfMonth}`))).toBe(true);
+    const sent = sum3(ds, (d) => d.gift.retailDelivered), ret = sum3(ds, (d) => d.gift.retailReturned);
+    expect(ret).toBeGreaterThan(0);
+    expect(ret).toBeLessThan(sent * 0.15);
+  });
+
 });
