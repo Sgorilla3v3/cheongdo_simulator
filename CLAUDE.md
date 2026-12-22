@@ -56,6 +56,7 @@ npm run typecheck && npm test && npm run validate
 
 ## 문서
 
+- `docs/OVERVIEW.md`: 동작 로직 그림 (점검용). 흐름을 바꾸면 함께 고칩니다
 - `docs/DESIGN.md`: 설계 결정과 실험 결과
 - `docs/manual/planner/`: 기획자 노트 (창업 단계 순)
 - `docs/ROADMAP.md`: 추가 개발 목록
