@@ -1,0 +1,3 @@
+# 줄바꿈을 LF로 고정 (Windows·macOS 외장 디스크를 오가도 diff가 깨지지 않게)
+* text=auto eol=lf
+*.bundle binary

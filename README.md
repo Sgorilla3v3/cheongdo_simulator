@@ -76,3 +76,6 @@ default 시나리오에서 지원사업만 뺀 것입니다. 설계와 결과는
 npm run sim -- --scenario content/scenarios/orchard-solo.json
 ```
 orchard 시나리오를 혼자 하는 경우입니다. 시나리오의 `profile.family`에 가족과 각자 월 최대 노동 시간을 넣습니다. 설계와 결과는 [docs/DESIGN.md](docs/DESIGN.md) 8-2-1절을 보세요.
+
+- 개발 환경 구성: [docs/SETUP.md](docs/SETUP.md)
+- 추가 개발 목록: [docs/ROADMAP.md](docs/ROADMAP.md)
