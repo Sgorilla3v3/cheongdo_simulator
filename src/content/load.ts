@@ -6,7 +6,7 @@ import {
   CalendarSchema, CategorySchema, CropSchema, EconomySchema, FactorSchema,
   PersonaSchema, ScenarioSchema, FarmerPersonaSchema, FarmsSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema, SupportProgramsSchema,
   type Content, type Scenario, type Marketing,
-  PricingSchema, StorageEquipmentSchema, VariationSchema,
+  PricingSchema, StorageEquipmentSchema, VariationSchema, ChannelsSchema,
 } from "./schema.ts";
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
@@ -65,6 +65,7 @@ export function loadContent(dir: string): Content {
     farms: FarmsSchema.parse(readJson(join(dir, "farms.json"))),
     economy: EconomySchema.parse(readJson(join(dir, "economy.json"))),
     storage: parseAll(StorageEquipmentSchema, [...list(readJson(join(dir, "storage.json")), "equipment"), ...extra("storage", "equipment")], "보관 장비"),
+    channels: ChannelsSchema.parse(readJson(join(dir, "channels.json"))),
     variation: existsSync(join(dir, "variation.json")) ? parseItems(VariationSchema, list(readJson(join(dir, "variation.json")), "variation"), "변동 범위") : [],
   };
 }

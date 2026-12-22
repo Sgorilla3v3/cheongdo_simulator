@@ -582,7 +582,39 @@ export const VariationSchema = z.object({
 }).refine((v) => !!v.range !== !!v.scale, "range와 scale 중 하나만");
 export type Variation = z.infer<typeof VariationSchema>;
 
+/** 판매처별 구매 과정 (content/channels.json) */
+export const ChannelsSchema = z.object({
+  channels: z.array(z.object({
+    id: z.enum(["online", "localStore", "auction", "collector", "retail", "giftRetail", "corporate"]),
+    name: z.string(),
+    kind: z.enum(["b2c", "b2b", "market"]),
+    decider: z.enum(["consumer", "buyer", "auction", "collector", "corporate"]),
+    unit: z.string(),
+    /** 무엇을 보고 고르나 (가중치, 합 1) */
+    looksAt: z.partialRecord(z.enum(["price", "quality", "rating", "brand", "relationship", "volume"]), z.number().min(0)),
+    /** 내 브랜드 신뢰가 통하는 정도 (0~1) */
+    brandWeight: Unit01,
+    relationship: z.enum(["customer", "account", "none"]),
+    note: z.string().default(""),
+  })),
+  account: z.object({
+    initialTrust: Unit01, filled: z.number().min(0), short: z.number().max(0), fillOk: Unit01,
+    activeDays: z.number().int().min(1),
+    orderScale: z.tuple([z.number().min(0), z.number().min(0)]),
+    suspendBelow: Unit01, suspendMonths: z.number().int().min(0), reentryTrust: Unit01,
+    trustPrice: z.number().min(0),
+    volumeTiers: z.array(z.object({ share: z.number().min(0), name: z.string(), priceAdj: z.number(), rebate: Unit01 })).min(1),
+    giftSellThrough: z.object({
+      brandRef: Unit01, brandSlope: z.number().min(0), priceElasticity: z.number().min(0),
+      min: Unit01, max: Unit01, sellThroughTrust: z.number().min(0),
+    }),
+  }),
+});
+export type Channels = z.infer<typeof ChannelsSchema>;
+
 export interface Content {
+  /** 판매처별 구매 과정 */
+  channels: Channels;
   /** 해마다 다시 뽑는 요인 값의 범위 */
   variation: Variation[];
   storage: StorageEquipment[];

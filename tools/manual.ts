@@ -82,7 +82,7 @@ function summary(days: DayRecord[]) {
       spoiled: sum(days, (d) => d.units.spoiled), unharvested: sum(days, (d) => d.units.unharvested),
     },
     cost,
-    sellCost: cost("platformFee") + cost("packaging") + cost("shipping") + cost("auctionFee") + cost("handling") + cost("localFee") + cost("retailLogistics"),
+    sellCost: cost("platformFee") + cost("packaging") + cost("shipping") + cost("auctionFee") + cost("handling") + cost("localFee") + cost("retailLogistics") + cost("rebate"),
     labor: {
       required: sum(days, (d) => d.labor.required), family: sum(days, (d) => d.labor.family), seasonal: sum(days, (d) => d.labor.seasonal),
       day: sum(days, (d) => d.labor.day), shortage: sum(days, (d) => d.labor.shortage), research: sum(days, (d) => d.labor.research),
@@ -176,6 +176,18 @@ const T = {
     const f = (x: number) => v.integer ? n(Math.round(x)) : Math.abs(base) >= 1000 ? man(x) : n(x, 2);
     return [`\`${s.label.replace(/^[cm]\./, "")}\``, f(base), `${f(lo)} ~ ${f(hi)}`, v.note];
   }))),
+  /** 판매처별 구매 과정 (content/channels.json) */
+  channels: () => {
+    const look = { price: "값", quality: "품질", rating: "평점", brand: "브랜드", relationship: "관계", volume: "물량" } as Record<string, string>;
+    const dec = { consumer: "개인 소비자", buyer: "바이어", auction: "중도매인 (경매)", collector: "산지유통인", corporate: "회사 담당자" } as Record<string, string>;
+    const rel = { customer: "고객 한 명씩", account: "바이어 계정 (신뢰·물량)", none: "없음" } as Record<string, string>;
+    return table(["판매처", "구분", "사는 사람", "단위", "보는 것", "내 브랜드", "관계"], c.channels.channels.map((x) => [
+      x.name, x.kind.toUpperCase(), dec[x.decider]!, x.unit,
+      Object.entries(x.looksAt).sort((a, b) => b[1]! - a[1]!).map(([k, v]) => `${look[k]} ${pct(v!)}`).join(" · "),
+      x.brandWeight ? `× ${x.brandWeight}` : "안 통함", rel[x.relationship]!]));
+  },
+  volumeTiers: () => table(["물량 구간", "지난 1년 물량 (기준 대비)", "단가", "판매장려금 (일상 납품)"], c.channels.account.volumeTiers.map((x, i, a) => [
+    x.name, i < a.length - 1 ? `${pct(x.share)} ~ ${pct(a[i + 1]!.share)}` : `${pct(x.share)} 이상`, x.priceAdj ? `${x.priceAdj > 0 ? "+" : ""}${pct(x.priceAdj)}` : "그대로", x.rebate ? pct(x.rebate) : "없음"])),
   /** 개발 사업이 끝나면 열리는 판매처·전략 */
   unlocks: () => {
     const P = m.pricing, gs = P.giftSet;
@@ -223,7 +235,7 @@ const T = {
     ["**경영비**", `**${man(y.expenses)}**`, "현금이 나가지 않는 감가상각 포함, 가족 노동 제외"],
     ["　자재·기계·기타", man(y.cost("operating")), "작물 경영비 (관리분 + 수확분)"],
     ["　고용 노동비", man(y.cost("seasonalLabor") + y.cost("dayLabor")), "계절근로자 + 일용"],
-    ["　판매비", man(y.sellCost), "수수료·포장·택배·운송·물류"],
+    ["　판매비", man(y.sellCost), "수수료·포장·택배·운송·물류·판매장려금"],
     ["　광고·홍보", man(y.cost("marketing")), ""],
     ["　가격 정보·브랜드", man(y.cost("subscriptions")), ""],
     ["　저장 전기·유지", man(y.cost("storagePower")), ""],

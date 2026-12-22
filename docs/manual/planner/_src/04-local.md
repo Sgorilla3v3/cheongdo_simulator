@@ -12,14 +12,32 @@
 
 {{T.stages()}}
 
-### 유통업체 납품
+### 판매처마다 사는 과정이 다르다
+
+판매처마다 누가 사고, 무엇을 보고 고르며, 내 브랜드가 통하는지가 다릅니다 (`content/channels.json`). **B2C**는 소비자가 직접 고르고, **B2B**는 바이어가 물량·납기·품질을 보고 발주하며, **시장**(공판장·유통인)은 등급과 시세만 봅니다.
+
+{{T.channels()}}
+
+- 공판장·산지유통인·일상 납품에서는 **브랜드에 돈을 써도 값이 오르지 않습니다.** 이 판로 위주라면 선별·품질과 물량 안정성에 투자하는 것이 맞습니다.
+- 대형유통 구매담당자는 공급업체를 고를 때 **안정적 물량 공급**을 가장 중요하게 보고, 계약가는 주로 시장 시세에서 정합니다 (한국유통학회 2011, 부록 B).
+
+### 유통업체 납품 (바이어 계정)
 
 ```
-납품가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × 납품가 배수 × (1 + 협상 보정)
-순수취가 = 납품가 − 물류비
+발주량 = 하루 작물당 한도 × ({{c.channels.account.orderScale[0]}} + {{c.channels.account.orderScale[1] - c.channels.account.orderScale[0]}} × 신뢰)
+납품가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × 납품가 배수 × (1 + 협상 보정 + 물량 구간 가감 + {{c.channels.account.trustPrice}} × (신뢰 − 0.5) × 2)
+순수취가 = 납품가 × (1 − 판매장려금률) − 물류비
 ```
 - 내 사업 단계와 품질(`attributes.quality`)이 납품처 조건 이상이어야 합니다.
-- 납품처마다 **하루 작물당 한도**가 있습니다.
+- 업체마다 **바이어 계정**이 생깁니다. 신뢰는 {{c.channels.account.initialTrust}}에서 시작합니다.
+  - 거래 중인 작물(최근 {{c.channels.account.activeDays}}일 안에 보냄)은 **발주를 먼저 채웁니다** (값이 더 좋은 판로가 있어도).
+  - 내놓은 물량 기준으로 발주의 {{pct(c.channels.account.fillOk)}} 이상 채우면 신뢰가 오르고, 모자라면 모자란 비율만큼 내려갑니다. 제철 중에 {{c.channels.account.activeDays}}일 넘게 못 보내면 공급이 끊긴 것으로 보고 한 번 깎입니다.
+  - 신뢰가 {{c.channels.account.suspendBelow}} 아래로 떨어지면 {{c.channels.account.suspendMonths}}개월 거래가 끊기고, 그 뒤 신뢰 {{c.channels.account.reentryTrust}}로 다시 시작합니다.
+- **물량이 협상의 핵심입니다.** 지난 1년 납품량(내가 키우는 작물 기준 1년 발주 한도 대비)으로 구간이 정해집니다. 많이 대는 주력 공급처는 단가를 더 받지만 판매장려금(리베이트)도 냅니다.
+
+{{T.volumeTiers()}}
+
+- 판매장려금은 대형마트 거래금액의 평균 1.5%이고, 장려금을 낸 납품업체는 25.7%입니다 (공정위 2025 실태조사). 내는 업체 기준으로 보면 약 6%라서 주력 공급처 구간을 {{pct(c.channels.account.volumeTiers.at(-1).rebate)}}로 두었습니다 (추정).
 - **협상 보정**은 가격 정보 수준에서 옵니다: 시세를 모르면 깎이고(감 {{pct(intel("gut").negotiation)}}), 잘 알면 더 받습니다(데이터 연동 +{{pct(intel("data_api").negotiation)}}). 06장 참고.
 - 제철이 아니면 시세 지수 대신 제철 외 배수 {{eco.outOfSeasonPriceMultiplier}}를 씁니다.
 

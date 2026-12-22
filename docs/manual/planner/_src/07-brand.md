@@ -80,6 +80,7 @@
 
 **기업·단체 선물 주문** (`giftSet.corporate`, 시나리오 `player.giftCorporate`)
 - {{m.pricing.giftSet.corporate.events.map(id => c.calendar.events.find(e => e.id === id).name).join(", ")}} 첫날 {{m.pricing.giftSet.corporate.leadDays}}일 전에 주문이 들어옵니다. 시즌마다 주문 수는 평균 {{m.pricing.giftSet.corporate.ordersBase}}건 + 단골 고객 100명당 {{m.pricing.giftSet.corporate.ordersPerHundredLoyal}}건, 한 건에 {{m.pricing.giftSet.corporate.minSets}}~{{m.pricing.giftSet.corporate.maxSets}}세트입니다.
+- 주문 수에는 브랜드 신뢰가 조금 들어갑니다 (× (1 + {{c.channels.channels.find(x => x.id === "corporate").brandWeight}} × 브랜드 신뢰)).
 - 값은 선물 세트의 {{pct(1 - m.pricing.giftSet.corporate.discount)}}(대량 할인 {{pct(m.pricing.giftSet.corporate.discount)}})이고, **받는 사람마다 택배로 보내는 비용은 농가가 냅니다**. 대금은 {{m.pricing.giftSet.corporate.settlementDays}}일 뒤.
 - 그 명절까지 버틸 재고가 없으면 주문을 못 받습니다. 다 보내면 {{pct(m.pricing.giftSet.corporate.repeatRate)}} 확률로 다음 해 같은 명절에 다시 주문합니다. 못 채우면 브랜드 신뢰가 깎입니다.
 
@@ -89,7 +90,9 @@
 
 - 선물 시즌 첫날 며칠 전에 발주가 옵니다. 그날까지 버틸 재고(예약·다른 발주 제외) 안에서 수량을 정하고, 그만큼 묶어 둡니다. 납품은 시즌 첫날입니다.
 - **특약매입**: 안 팔린 세트는 반품됩니다. 농산물이라 되팔 수 없어 폐기하고, 그만큼 돈을 못 받습니다. 대금은 {{c.sellerTypes.find(x => x.id === "department_store").buyer.settlementDays}}일(백화점) 뒤에 들어옵니다.
-- 납품을 못 채우면 그 업체와 1년 동안 거래가 끊깁니다.
+- **발주량과 납품가는 바이어가 정합니다.** 발주량 = 시즌당 발주 × 신뢰 배수(04장 바이어 계정). 납품가 = 소매 기준가 × 선물 세트 가치({{m.pricing.giftSet.refMultiplier}}) × 업체 가격대 × (1 + 물량·신뢰 협상 + 정보 수준 협상). 내 온라인 가격이나 브랜드 배수와는 무관합니다.
+- **브랜드는 매장 판매율에 들어갑니다.** 매장 판매율 = (1 − 반품률) + {{c.channels.channels.find(x => x.id === "giftRetail").brandWeight}} × {{c.channels.account.giftSellThrough.brandSlope}} × (브랜드 신뢰 − {{c.channels.account.giftSellThrough.brandRef}}) − {{c.channels.account.giftSellThrough.priceElasticity}} × (납품가 ÷ 바이어 기준가 − 1), {{pct(c.channels.account.giftSellThrough.min)}}~{{pct(c.channels.account.giftSellThrough.max)}}. 안 팔린 만큼 반품되고, 판매율이 기대보다 높으면 신뢰가 올라 다음 발주가 늘어납니다.
+- 납품을 못 채우면 신뢰가 깎이고, 바닥이면 거래가 끊깁니다.
 - 선물 상자를 쓰고, 물류·검품비(세트당 {{won(c.sellerTypes.find(x => x.id === "department_store").buyer.logisticsPerUnit)}}, 백화점)가 듭니다. 택배비·온라인 수수료는 없습니다.
 - 품질 기준이 높습니다. 예시 농장(품질 {{exS.player.attributes.quality}})은 하나로마트·동네 마트만 거래할 수 있습니다.
 

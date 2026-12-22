@@ -174,3 +174,44 @@ describe("명절 성수기 시세", () => {
     expect(ds.filter((d) => d.month === 3).every((d) => Object.keys(d.priceLift).length === 0)).toBe(true);
   });
 });
+
+describe("바이어 계정 (content/channels.json)", () => {
+  const A = c.channels.account;
+  const base = () => ({ ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 2, seed: 7 });
+
+  it("일상 납품: 지난 1년 물량이 많을수록 높은 구간 (단가·판매장려금)", () => {
+    const ds = simulate(c, m, base()).days;
+    const last = Object.values(ds.at(-1)!.accounts);
+    expect(last.length).toBeGreaterThan(0);
+    for (const v of last) {
+      const tier = [...A.volumeTiers].sort((x, y) => y.share - x.share).find((x) => v.share >= x.share)!;
+      expect(v.tier).toBe(tier.name);
+    }
+    // 판매장려금은 장려금률이 있는 구간에서만, 납품 매출의 최고 장려금률 이하
+    const rebate = sum(ds, (d) => d.cost.rebate), retail = sum(ds, (d) => d.revenue.retail);
+    expect(rebate).toBeGreaterThan(0);
+    expect(rebate).toBeLessThanOrEqual(retail * Math.max(...A.volumeTiers.map((x) => x.rebate)) + 1);
+  });
+
+  it("발주를 못 채우면 신뢰가 내려가고, 바닥이면 거래가 중단된다", () => {
+    // 신뢰 하락을 크게 하면 거래 중단이 생김
+    const harsh = { ...c, channels: { ...c.channels, account: { ...A, short: -1, suspendBelow: 0.45 } } };
+    const ds = simulate(harsh, m, base()).days;
+    expect(sum(ds, (d) => d.accountSuspended)).toBeGreaterThan(0);
+    const susp = ds.find((d) => Object.values(d.accounts).some((v) => v.suspended))!;
+    const k = Object.entries(susp.accounts).find(([, v]) => v.suspended)![0];
+    const buyer = k.split(":")[1]!;
+    // 중단 기간에는 그 업체로 일상 납품이 없음
+    const until = susp.day + A.suspendMonths * c.calendar.daysPerMonth - 1;
+    expect(ds.filter((d) => d.day > susp.day && d.day < until).flatMap((d) => d.retailSales).some((x) => x.buyer === buyer)).toBe(false);
+  });
+
+  it("선물 세트 납품: 브랜드 신뢰가 높을수록 반품이 적다", () => {
+    const run = (slope: number) => {
+      const cc = { ...c, channels: { ...c.channels, account: { ...A, giftSellThrough: { ...A.giftSellThrough, brandSlope: slope } } } };
+      const ds = simulate(cc, m, { ...scenario(), years: 3 }).days;
+      return sum(ds, (d) => d.gift.retailReturned) / Math.max(1, sum(ds, (d) => d.gift.retailDelivered));
+    };
+    expect(run(A.giftSellThrough.brandSlope)).toBeLessThan(run(0));
+  }, 30000);
+});

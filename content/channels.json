@@ -1,0 +1,41 @@
+{
+  "_note": "판매처별 구매 과정. 누가 결정하고(decider), 무엇을 보고(looksAt, 합 1), 내 브랜드 신뢰가 얼마나 통하며(brandWeight 0~1), 관계가 어디 쌓이는지(relationship). B2B는 바이어 계정(account)의 신뢰·물량으로 발주량·단가·리베이트가 정해짐. 대형유통 구매담당자는 공급업체 선정에서 '안정적 물량 공급'을 가장 중요하게 보고, 계약가는 시장 시세(50.9%)·생산원가(31.2%)·동업계 판매가(18.0%)로 정함 (한국유통학회 2011, 대형유통업체 구매담당자의 농산물 구매 행태). verified: false",
+  "verified": false,
+  "channels": [
+    { "id": "online", "name": "온라인 직판", "kind": "b2c", "decider": "consumer", "unit": "한 상자", "looksAt": { "price": 0.35, "quality": 0.2, "rating": 0.15, "brand": 0.15, "relationship": 0.15 }, "brandWeight": 1, "relationship": "customer", "note": "브랜드 신뢰가 지불의사·단골 유지·광고 효율·명절 가산에 모두 들어감 (기준 1)" },
+    { "id": "localStore", "name": "로컬푸드 직매장", "kind": "b2c", "decider": "consumer", "unit": "한 봉지·상자", "looksAt": { "price": 0.6, "quality": 0.4 }, "brandWeight": 0, "relationship": "none", "note": "진열대에서 값·신선도로 비교. 생산자 이름표 효과(매장 단골)는 계획 4단계" },
+    { "id": "auction", "name": "공판장 경매", "kind": "market", "decider": "auction", "unit": "경매 한 무더기", "looksAt": { "price": 0.5, "quality": 0.5 }, "brandWeight": 0, "relationship": "none", "note": "중도매인은 등급·시세만 봄. 개인 브랜드 무관. 등급·출하 이력은 계획 5단계" },
+    { "id": "collector", "name": "산지유통인", "kind": "market", "decider": "collector", "unit": "밭·창고 전체", "looksAt": { "price": 1 }, "brandWeight": 0, "relationship": "none", "note": "물량·시기만 봄" },
+    { "id": "retail", "name": "마트·하나로 일상 납품", "kind": "b2b", "decider": "buyer", "unit": "하루 발주", "looksAt": { "price": 0.3, "quality": 0.2, "volume": 0.5 }, "brandWeight": 0, "relationship": "account", "note": "직매입. 단가는 시세 × 납품 비율에 물량·신뢰로 협상. 판매장려금(리베이트)을 냄" },
+    { "id": "giftRetail", "name": "선물 세트 납품", "kind": "b2b", "decider": "buyer", "unit": "시즌 발주", "looksAt": { "price": 0.2, "quality": 0.2, "volume": 0.3, "brand": 0.3 }, "brandWeight": 0.7, "relationship": "account", "note": "특약매입. 납품가는 바이어 기준가 × 물량·신뢰 협상. 브랜드는 매장 진열대 판매율(→ 반품)에 들어감" },
+    { "id": "corporate", "name": "기업·단체 주문", "kind": "b2b", "decider": "corporate", "unit": "한 건 수십 세트", "looksAt": { "price": 0.4, "volume": 0.3, "brand": 0.3 }, "brandWeight": 0.3, "relationship": "account", "note": "담당자가 결정. 브랜드는 주문이 들어올 확률에만" }
+  ],
+  "account": {
+    "_note": "바이어 계정 (유통업체 유형마다 하나). 신뢰 0~1. 발주량 = 기본 × (orderScale[0] + (orderScale[1] − orderScale[0]) × 신뢰). 다 채우면 신뢰 += filled × (1 − 신뢰), 모자라면 += short × 모자란 비율. 신뢰가 suspendBelow 아래면 suspendMonths 동안 거래 중단 뒤 reentryTrust로 재입점 심사. 단가 = 기준 × (1 + 물량 구간 priceAdj + trustPrice × (신뢰 − 0.5) × 2). 물량 = 지난 1년 납품량 ÷ 기준 물량(일상: 하루 발주 한도 × 1년 일수, 선물: 시즌 발주 × 시즌 수)",
+    "initialTrust": 0.5,
+    "filled": 0.03,
+    "short": -0.15,
+    "fillOk": 0.9,
+    "activeDays": 7,
+    "orderScale": [0.5, 1.5],
+    "suspendBelow": 0.2,
+    "suspendMonths": 12,
+    "reentryTrust": 0.4,
+    "trustPrice": 0.03,
+    "volumeTiers": [
+      { "share": 0, "name": "소량", "priceAdj": -0.05, "rebate": 0 },
+      { "share": 0.25, "name": "보통", "priceAdj": 0, "rebate": 0.02 },
+      { "share": 0.6, "name": "주력 공급처", "priceAdj": 0.03, "rebate": 0.05 }
+    ],
+    "_rebateNote": "판매장려금: 대형마트 거래금액 대비 평균 1.5%, 장려금을 낸 납품업체는 25.7% (공정위 2025 대규모유통업 실태조사, 2024 거래) → 내는 업체 기준 약 6%. 물량이 많을수록 장려금 조건이 붙는다고 보고 구간별로 둠. 일상 납품(직매입)에만 적용, 선물 세트(특약매입)는 판매수수료",
+    "giftSellThrough": {
+      "_note": "선물 세트 매장 판매율 = (1 − 반품률) + brandWeight × brandSlope × (브랜드 신뢰 − brandRef) − priceElasticity × (납품가 ÷ 바이어 기준가 − 1). 반품 = 1 − 판매율. 판매율이 기대보다 높으면 신뢰 += sellThroughTrust × 차이",
+      "brandRef": 0.3,
+      "brandSlope": 0.3,
+      "priceElasticity": 0.8,
+      "min": 0.5,
+      "max": 0.99,
+      "sellThroughTrust": 0.5
+    }
+  }
+}

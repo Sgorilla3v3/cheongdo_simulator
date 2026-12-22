@@ -82,14 +82,14 @@ const farmIncome = totalRev - totalCost;
 const familyLabor = sum(all, (d) => d.familyLaborCost);
 const transfers = sum(all, (d) => d.support.stipend + d.support.subsidies);
 const area10a = Object.values(s.player.plots).reduce((a, b) => a + (b ?? 0), 0) / 10;
-const sellCost = costTotals.platformFee + costTotals.packaging + costTotals.shipping + costTotals.auctionFee + costTotals.handling + costTotals.localFee + costTotals.retailLogistics;
+const sellCost = costTotals.platformFee + costTotals.packaging + costTotals.shipping + costTotals.auctionFee + costTotals.handling + costTotals.localFee + costTotals.retailLogistics + costTotals.rebate;
 console.log(`\n[연간 손익] 농가 소득 조사 방식 · 재배 면적 ${(area10a / 10).toFixed(2)}ha (${Math.round(area10a * 302.5).toLocaleString()}평)`);
 console.table({
   "조수입 (매출)": won(totalRev),
   "  온라인": won(rev.online), "  공판장": won(rev.auction), "  유통업체 납품": won(rev.retail), "  로컬푸드 직매장": won(rev.local), "  산지유통인": won(sum(all, (d) => d.revenue.collector)),
   "경영비": won(totalCost),
   "  자재·기계·기타": won(costTotals.operating), "  고용 노동비 (계절근로자)": won(costTotals.seasonalLabor), "  고용 노동비 (일용)": won(costTotals.dayLabor),
-  "  판매비 (수수료·포장·택배·운송·물류)": won(sellCost), "  광고·홍보": won(costTotals.marketing), "  가격 정보·브랜드 콘텐츠": won(costTotals.subscriptions), "  저장 장비 전기·유지": won(costTotals.storagePower), "  배송 사고 환불": won(costTotals.refunds),
+  "  판매비 (수수료·포장·택배·운송·물류·판매장려금)": won(sellCost), "  광고·홍보": won(costTotals.marketing), "  가격 정보·브랜드 콘텐츠": won(costTotals.subscriptions), "  저장 장비 전기·유지": won(costTotals.storagePower), "  배송 사고 환불": won(costTotals.refunds),
   "  토지 임차료": won(costTotals.landRent), "  감가상각": won(costTotals.depreciation), "  차량·통신·보험 등": won(costTotals.overhead), "  대출 이자": won(interest),
   "농업소득 (조수입 − 경영비)": won(farmIncome),
   "소득률": pct(farmIncome, totalRev),
@@ -136,6 +136,18 @@ const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
       ["c.economy.outOfSeasonPriceMultiplier", "제철 뒤 값", (x) => `× ${x.toFixed(2)}`],
     ];
     for (const d of ys) console.log(`  ${d.year}년: ${show.filter(([k]) => k in d.variation!).map(([k, name, f]) => `${name} ${f(d.variation![k]!)}`).join(" · ")}`);
+  }
+}
+{
+  // 바이어 계정 (content/channels.json): 마지막 날 상태와 판매장려금
+  const last = all.at(-1)!.accounts;
+  if (Object.keys(last).length) {
+    const names = new Map(c.sellerTypes.filter((x) => x.buyer).map((x) => [x.id, x.buyer!.name]));
+    console.log(`\n[바이어 계정] 판매장려금 ${won(sum(all, (d) => d.cost.rebate))} · 거래 중단 ${sum(all, (d) => d.accountSuspended)}회`);
+    for (const [k, v] of Object.entries(last)) {
+      const [kind, id] = k.split(":");
+      console.log(`  ${kind === "gift" ? "선물 세트" : "일상 납품"} ${names.get(id!) ?? id}: 신뢰 ${v.trust.toFixed(2)} · 지난 1년 물량 ${(v.share * 100).toFixed(0)}% (${v.tier})${v.suspended ? " · 거래 중단 중" : ""}`);
+    }
   }
 }
 {

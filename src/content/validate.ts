@@ -240,6 +240,22 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
       if (mk.dailyCapKg < kg) err(`공판장 ${mk.id}: 하루 배정량 ${mk.dailyCapKg}kg이 ${id} 한 단위(${kg}kg)보다 작아 출하할 수 없음`);
     }
   }
+  // 판매처 (content/channels.json)
+  {
+    const ids = new Set<string>(c.channels.channels.map((x) => x.id));
+    for (const id of ["online", "localStore", "auction", "collector", "retail", "giftRetail", "corporate"]) if (!ids.has(id)) err(`판매처: '${id}'가 없음`);
+    for (const x of c.channels.channels) {
+      const s = Object.values(x.looksAt).reduce((a, b) => a + (b ?? 0), 0);
+      if (Math.abs(s - 1) > 0.01) warn(`판매처 ${x.id}: looksAt 합 ${s.toFixed(2)} (1이어야 함)`);
+      if (x.kind === "market" && x.brandWeight > 0) warn(`판매처 ${x.id}: 시장 판로인데 브랜드 가중치 ${x.brandWeight}`);
+    }
+    const A = c.channels.account;
+    if (A.orderScale[0] > A.orderScale[1]) err("바이어 계정: orderScale 최소 > 최대");
+    if (A.volumeTiers[0]!.share !== 0) err("바이어 계정: 첫 물량 구간은 share 0이어야 함");
+    for (let i = 1; i < A.volumeTiers.length; i++) if (A.volumeTiers[i]!.share <= A.volumeTiers[i - 1]!.share) err("바이어 계정: 물량 구간 share가 오름차순이 아님");
+    if (A.reentryTrust <= A.suspendBelow) err("바이어 계정: 재입점 신뢰가 중단 기준 이하라 다시 바로 끊김");
+    if (A.giftSellThrough.min > A.giftSellThrough.max) err("선물 세트 판매율: min > max");
+  }
   // 요인 값 변동 범위 (content/variation.json)
   for (const v of c.variation) {
     const slots = resolvePath({ c, m }, v.path);

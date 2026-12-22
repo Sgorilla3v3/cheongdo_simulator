@@ -157,14 +157,19 @@ describe("유통업체: 경쟁 판매자이면서 납품처", () => {
     }
   });
 
-  it("납품처별 작물별 하루 납품량은 한도 이하, 직매장 전체 하루 판매량도 한도 이하", () => {
+  it("납품처별 작물별 하루 납품량은 발주 한도(하루 한도 × 신뢰 배수 최대) 이하, 직매장 전체 하루 판매량도 한도 이하", () => {
     const s = scenario("orchard");
     s.player.attributes.quality = 0.9;
     const r = simulate(c, m, s);
     for (const d of r.days) {
       const per = new Map<string, number>();
       for (const x of d.retailSales) per.set(`${x.buyer}|${x.crop}`, (per.get(`${x.buyer}|${x.crop}`) ?? 0) + x.qty);
-      for (const [k, q] of per) expect(q).toBeLessThanOrEqual(c.sellerTypes.find((t) => t.id === k.split("|")[0])!.buyer!.dailyCapPerCrop);
+      // 선물 세트 납품(시즌 발주)은 따로 셈
+      for (const [k, q] of per) {
+        const id = k.split("|")[0]!;
+        if (s.player.giftRetail.includes(id)) continue;
+        expect(q).toBeLessThanOrEqual(Math.round(c.sellerTypes.find((t) => t.id === id)!.buyer!.dailyCapPerCrop * c.channels.account.orderScale[1]));
+      }
       expect(d.units.local).toBeLessThanOrEqual(c.economy.localStore.dailyCapTotal);
     }
   });

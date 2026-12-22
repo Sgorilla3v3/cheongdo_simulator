@@ -33,6 +33,9 @@ export interface DayRecord {
   /** 브랜드·포장 개발 사업: 오늘 낸 비용, 시작·끝난 사업 */
   /** 오늘 명절 성수기 시세 배수 (작물별, 오른 작물만) */
   priceLift: Record<string, number>;
+  /** 바이어 계정 (거래를 시작한 곳만): 신뢰, 지난 1년 물량 비율, 물량 구간, 거래 중단 여부. 오늘 중단된 계정 수 */
+  accounts: Record<string, { trust: number; share: number; tier: string; suspended: boolean }>;
+  accountSuspended: number;
   /** 그해 뽑은 요인 값 (해 첫날에만, content/variation.json) */
   variation?: Record<string, number>;
   development: { investment: number; started: string[]; finished: string[] };
@@ -45,7 +48,7 @@ export interface DayRecord {
    */
   cost: {
     operating: number; seasonalLabor: number; dayLabor: number;
-    platformFee: number; packaging: number; shipping: number; auctionFee: number; handling: number; localFee: number; retailLogistics: number;
+    platformFee: number; packaging: number; shipping: number; auctionFee: number; handling: number; localFee: number; retailLogistics: number; /** 판매장려금(리베이트): 일상 납품 매출 × 물량 구간 장려금률 */ rebate: number;
     marketing: number; landRent: number; depreciation: number; overhead: number;
     /** 가격 정보 도구·브랜드 콘텐츠 월 비용 */
     subscriptions: number;
@@ -214,9 +217,41 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const giftRetailPlan = s.player.giftRetail.map((id) => {
     const r = GS?.retail.find((x) => x.buyer === id) ?? fail(`선물 세트 납품 조건이 없는 유통업체 '${id}'`);
     const st = c.sellerTypes.find((x) => x.id === id && x.buyer) ?? fail(`없는 유통업체 '${id}'`);
-    return { r, b: st.buyer!, suspendedUntil: -1 };
+    return { r, b: st.buyer! };
   });
-  const retailOrders: { plan: (typeof giftRetailPlan)[number]; crop: Crop; qty: number; price: number; shipDay: number }[] = [];
+  // 바이어 계정 (content/channels.json): 신뢰로 발주량·단가가, 지난 1년 물량으로 협상 구간(단가·판매장려금)이 정해짐
+  const CH = c.channels, ACC = CH.account;
+  const chan = (id: string) => CH.channels.find((x) => x.id === id) ?? fail(`channels.json에 '${id}'가 없음`);
+  interface Account { trust: number; suspendedUntil: number; history: { day: number; qty: number }[]; ref: number; active: Map<string, number> }
+  const accounts = new Map<string, Account>();
+  const acct = (key: string, ref: number): Account => {
+    let a = accounts.get(key);
+    if (!a) accounts.set(key, a = { trust: ACC.initialTrust, suspendedUntil: -1, history: [], ref, active: new Map() });
+    return a;
+  };
+  const orderScaleOf = (a: Account) => ACC.orderScale[0] + (ACC.orderScale[1] - ACC.orderScale[0]) * a.trust;
+  const shareOf = (a: Account, today: number) => {
+    while (a.history.length && a.history[0]!.day <= today - daysPerYear) a.history.shift();
+    return a.ref > 0 ? a.history.reduce((s2, h) => s2 + h.qty, 0) / a.ref : 0;
+  };
+  const tierOf = (share: number) => [...ACC.volumeTiers].sort((x, y) => y.share - x.share).find((x) => share >= x.share) ?? ACC.volumeTiers[0]!;
+  /** 협상 조건: 물량 구간의 단가 가감 + 신뢰 가감, 장려금률 */
+  const termsOf = (a: Account, today: number) => {
+    const tier = tierOf(shareOf(a, today));
+    return { tier, adj: tier.priceAdj + ACC.trustPrice * (a.trust - 0.5) * 2 };
+  };
+  /** 납품 결과로 신뢰 갱신. fill = 보낸 양 ÷ 발주량, extra = 추가 가감(매장 판매율 등). 신뢰가 바닥이면 거래 중단 */
+  const updateTrust = (a: Account, fill: number, today: number, rec: DayRecord, extra = 0) => {
+    a.trust = fill >= ACC.fillOk ? a.trust + ACC.filled * (1 - a.trust) : a.trust + ACC.short * (1 - Math.max(0, fill));
+    a.trust = Math.min(1, Math.max(0, a.trust + extra));
+    if (a.trust < ACC.suspendBelow) {
+      a.suspendedUntil = today + ACC.suspendMonths * cal.daysPerMonth;
+      a.trust = ACC.reentryTrust;
+      a.active.clear();
+      rec.accountSuspended++;
+    }
+  };
+  const retailOrders: { plan: (typeof giftRetailPlan)[number]; crop: Crop; qty: number; price: number; shipDay: number; priceRatio: number }[] = [];
   // 기업·단체 선물 주문: 주문(크기, 값, 납품일, 이벤트)과 다음 해에 다시 주문할 회사 (이벤트별 주문 크기)
   const CORP = s.player.giftCorporate ? GS?.corporate ?? fail("pricing.json giftSet.corporate가 없음") : undefined;
   const corpOrders: { crop: Crop; qty: number; price: number; shipDay: number; event: string }[] = [];
@@ -322,12 +357,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       collectorByCrop: {},
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
-      priceLift: {},
+      priceLift: {}, accounts: {}, accountSuspended: 0,
       development: { investment: 0, started: [], finished: [] },
       gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, preorders: 0, preorderShipped: 0, cancelled: 0, retailOrdered: 0, retailDelivered: 0, retailReturned: 0, retailShort: 0, retailRevenue: 0, corpOrders: 0, corpDeclined: 0, corpSets: 0, corpShort: 0, corpRevenue: 0 },
       parcel: { boxes: 0, cold: 0, tiers: {}, trimKg: 0, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
-        operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
+        operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0, rebate: 0,
         marketing: 0, landRent: 0, depreciation: 0, overhead: 0, subscriptions: 0, storagePower: 0, refunds: 0,
       },
       labor: { required: 0, family: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0, research: 0 },
@@ -656,7 +691,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const parts = takeInv(o.crop.id, o.qty);
       const sent = parts.reduce((a, p) => a + p.qty, 0);
       if (sent) useGiftBoxes(rec, sent, year);
-      const returned = Math.round(sent * o.plan.r.returnRate);
+      // 매장 판매율: 기본(1 − 반품률)에 브랜드(선물 세트 납품의 brandWeight)와 납품가 ÷ 바이어 기준가가 더해짐. 안 팔린 만큼 반품
+      const GST = ACC.giftSellThrough, base = 1 - o.plan.r.returnRate;
+      const sellThrough = Math.min(GST.max, Math.max(GST.min,
+        base + chan("giftRetail").brandWeight * GST.brandSlope * (brandEquity - GST.brandRef) - GST.priceElasticity * (o.priceRatio - 1)));
+      const returned = Math.round(sent * (1 - sellThrough));
       const valueAvg = sent ? parts.reduce((a, p) => a + p.qty * p.value, 0) / sent : 0;
       const gross = Math.round((sent - returned) * o.price * (1 - o.plan.r.commission) * valueAvg);
       rec.units.retail += sent - returned; rec.units.spoiled += returned;
@@ -665,7 +704,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.cost.retailLogistics += sent * o.plan.b.logisticsPerUnit;
       settle(day + o.plan.b.settlementDays, gross - sent * o.plan.b.logisticsPerUnit);
       rec.gift.retailDelivered += sent; rec.gift.retailReturned += returned; rec.gift.retailRevenue += gross;
-      if (sent < o.qty) { rec.gift.retailShort += o.qty - sent; o.plan.suspendedUntil = day + daysPerYear; }
+      if (sent < o.qty) rec.gift.retailShort += o.qty - sent;
+      const ga = acct(`gift:${o.plan.r.buyer}`, o.plan.r.setsPerSeason * giftEvents.length);
+      ga.history.push({ day, qty: sent });
+      updateTrust(ga, o.qty ? sent / o.qty : 1, day, rec, sent >= o.qty * ACC.fillOk ? GST.sellThroughTrust * (sellThrough - base) : 0);
       rec.retailSales.push({ buyer: o.plan.r.buyer, crop: o.crop.id, qty: sent - returned, price: Math.round(o.price * (1 - o.plan.r.commission)) });
     }
     for (let k = retailOrders.length - 1; k >= 0; k--) if (retailOrders[k]!.shipDay <= day) retailOrders.splice(k, 1);
@@ -696,7 +738,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const loyal = customers.filter((x) => x.stage === "repeat" || x.stage === "advocate").length;
       const sizes = [...(corpRepeat.get(e.id) ?? [])];
       corpRepeat.delete(e.id);
-      const n = rng.corporate.poisson(CORP.ordersBase + CORP.ordersPerHundredLoyal * loyal / 100);
+      const n = rng.corporate.poisson((CORP.ordersBase + CORP.ordersPerHundredLoyal * loyal / 100) * (1 + chan("corporate").brandWeight * brandEquity));
       for (let k = 0; k < n; k++) sizes.push(CORP.minSets + Math.floor(rng.corporate.next() * (CORP.maxSets - CORP.minSets + 1)));
       for (const size of sizes) {
         let best: { crop: Crop; lasting: number } | undefined;
@@ -715,7 +757,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
     // 선물 세트 발주: 선물 시즌 첫날 leadDays일 전. 그날까지 버틸 재고(예약 제외) 안에서 수량을 받고 그만큼 묶어 둠
     if (GS && ready(GS.requires)) for (const plan of giftRetailPlan) {
-      if (plan.suspendedUntil > day || stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || (player.attributes[QI] ?? 0) < plan.b.minQuality || !ready(plan.r.requires)) continue;
+      const ga = acct(`gift:${plan.r.buyer}`, plan.r.setsPerSeason * giftEvents.length);
+      if (ga.suspendedUntil > day || stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || (player.attributes[QI] ?? 0) < plan.b.minQuality || !ready(plan.r.requires)) continue;
       for (const e of giftEvents) {
         const d = dateOf(cal, day + plan.r.leadDays);
         if (d.month !== e.month || d.day !== e.days[0]) continue;
@@ -726,11 +769,13 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           const lasting = inv.stock(cropId) - inv.expiring(cropId, day, plan.r.leadDays) - reservedOf(cropId);
           if (!best || lasting > best.lasting) best = { crop, lasting };
         }
-        const qty = best ? Math.min(plan.r.setsPerSeason, Math.floor(best.lasting)) : 0;
+        // 발주량은 바이어 신뢰로, 납품가는 바이어 기준가(소매 기준가 × 선물 세트 가치 × 업체 가격대)에 물량·신뢰 협상을 더해 정함
+        const qty = best ? Math.min(Math.round(plan.r.setsPerSeason * orderScaleOf(ga)), Math.floor(best.lasting)) : 0;
         if (qty <= 0) continue;
-        const ci = catIdx.get(best!.crop.category)!;
-        const price = Math.round(playerPrice(best!.crop, ci) * giftCrops.get(best!.crop.id)! * plan.r.priceIndex);
-        retailOrders.push({ plan, crop: best!.crop, qty, price, shipDay: day + plan.r.leadDays });
+        const { adj } = termsOf(ga, day);
+        const buyerRef = market.retailRef(best!.crop, date.month) * GS.refMultiplier * plan.r.priceIndex;
+        const priceRatio = 1 + adj + intel.negotiation;
+        retailOrders.push({ plan, crop: best!.crop, qty, price: Math.round(buyerRef * priceRatio), shipDay: day + plan.r.leadDays, priceRatio });
         reserved.set(best!.crop.id, reservedOf(best!.crop.id) + qty);
         rec.gift.retailOrdered += qty;
       }
@@ -819,10 +864,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
 
     // 5) 판매 전략: 온라인 예비분을 남기고 나머지는 오늘 순수취가가 높은 판매처부터
     //    (공판장 · 유통업체 납품 · 로컬푸드 직매장). 임박 재고도 같은 순서로 처분
-    interface Outlet { name: string; net: number; cap: number; sell: (cropId: string, qty: number) => void }
+    interface Outlet { name: string; net: number; cap: number; sell: (cropId: string, qty: number) => void; /** 거래 중인 바이어 발주: 값과 관계없이 먼저 채움 */ priority?: boolean }
     const localCap = new Map<string, number>();
     let localUsed = 0; // 오늘 직매장 전체 판매량
-    const retailCap = new Map<string, number>(); // `${buyer}|${crop}` → 오늘 남은 납품 가능량
+    const retailCap = new Map<string, number>(); // `${buyer}|${crop}` → 오늘 남은 발주량
+    const retailDay = new Map<string, { a: Account; crop: string; order: number; sent: number }>(); // 오늘 발주와 보낸 양
+    const offered = new Map<string, number>(); // 오늘 팔려고 내놓은 양 (작물별)
     const auctionUsed = new Map<string, number>(); // `${공판장}|${crop}` → 오늘 낸 단위
     const outletsFor = (cropId: string): Outlet[] => {
       const crop = crops.get(cropId)!;
@@ -861,20 +908,33 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       if (s.player.sales.useRetail) {
         for (const { type, b, crops: handles } of buyers) {
           if (!handles.has(cropId) || stage.order < stageOrder.get(b.minStage)! || playerQuality < b.minQuality) continue;
+          const a = acct(`retail:${type.id}`, b.dailyCapPerCrop * daysPerYear * Math.max(1, [...handles].filter((id) => (s.player.plots[id] ?? 0) > 0).length));
+          if (a.suspendedUntil > day) continue;
           const key = `${type.id}|${cropId}`;
-          if (!retailCap.has(key)) retailCap.set(key, b.dailyCapPerCrop);
-          const price = Math.round(crop.basePrice * idx * m.auctions.priceModel.baseRate * b.priceRate * (1 + intel.negotiation));
+          // 발주량 = 하루 한도 × 신뢰 배수. 거래 중인 작물(최근 activeDays일 안에 보냄)은 발주를 다 채워야 신뢰가 유지됨
+          if (!retailCap.has(key)) {
+            const order = Math.max(1, Math.round(b.dailyCapPerCrop * orderScaleOf(a)));
+            retailCap.set(key, order);
+            if (day - (a.active.get(cropId) ?? -Infinity) <= ACC.activeDays) retailDay.set(key, { a, crop: cropId, order, sent: 0 });
+          }
+          const { tier, adj } = termsOf(a, day);
+          const price = Math.round(crop.basePrice * idx * m.auctions.priceModel.baseRate * b.priceRate * (1 + intel.negotiation + adj));
           out.push({
-            name: type.id, net: price - b.logisticsPerUnit, cap: retailCap.get(key)!,
+            name: type.id, net: price * (1 - tier.rebate) - b.logisticsPerUnit, cap: retailCap.get(key)!, priority: retailDay.has(key),
             sell: (id, qty) => {
               retailCap.set(key, retailCap.get(key)! - qty);
+              a.active.set(id, day);
+              a.history.push({ day, qty });
+              const rd = retailDay.get(key);
+              if (rd) rd.sent += qty;
               for (const part of takeInv(id, qty)) {
                 const gross = part.qty * Math.round(price * part.value);
                 rec.units.retail += part.qty;
                 countCrop(id, part.qty, true);
                 rec.revenue.retail += gross;
                 rec.cost.retailLogistics += part.qty * b.logisticsPerUnit;
-                settle(day + b.settlementDays, gross - part.qty * b.logisticsPerUnit);
+                rec.cost.rebate += gross * tier.rebate;
+                settle(day + b.settlementDays, gross * (1 - tier.rebate) - part.qty * b.logisticsPerUnit);
               }
               rec.retailSales.push({ buyer: type.id, crop: id, qty, price });
             },
@@ -919,10 +979,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           }
         },
       });
-      return out.filter((o) => o.net > 0).sort((a, b) => b.net - a.net);
+      return out.filter((o) => o.net > 0).sort((a, b) => Number(!!b.priority) - Number(!!a.priority) || b.net - a.net);
     };
     const ship = (cropId: string, qty: number) => {
       let left = Math.min(qty, inv.stock(cropId));
+      offered.set(cropId, (offered.get(cropId) ?? 0) + Math.max(0, left));
       for (const o of outletsFor(cropId)) {
         if (left <= 0) break;
         const q = Math.min(left, o.cap);
@@ -998,6 +1059,25 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       for (const [, q] of inv.discardExpired(day)) rec.units.spoiled += q;
     }
 
+    // 일상 납품: 거래 중인 작물은 오늘 발주를 얼마나 채웠는지로 신뢰가 오르내림 (팔 물량이 있던 날만)
+    // 내놓은 물량보다 발주가 많으면 내놓은 만큼이 기준. 거래 중인 작물을 제철에 하루도 못 보내면 공급이 끊긴 것으로 보고 한 번 깎고 거래를 멈춤
+    // 같은 작물을 여러 업체에 대면 내놓은 물량을 발주 비율로 나눠 기준을 잡음
+    const orderSum = new Map<string, number>();
+    for (const rd of retailDay.values()) orderSum.set(rd.crop, (orderSum.get(rd.crop) ?? 0) + rd.order);
+    for (const rd of retailDay.values()) {
+      const due = Math.min(rd.order, (offered.get(rd.crop) ?? 0) * rd.order / orderSum.get(rd.crop)!);
+      if (due >= 1) updateTrust(rd.a, rd.sent / due, day, rec);
+    }
+    // 거래 중인 작물을 제철에 activeDays일 넘게 못 보내면 공급이 끊긴 것: 한 번 깎고 거래를 멈춤 (수확 사이 며칠은 괜찮음)
+    for (const [k, a] of accounts) if (k.startsWith("retail:")) for (const [cropId, last] of [...a.active]) {
+      if (day - last <= ACC.activeDays) continue;
+      a.active.delete(cropId);
+      if (inSeason(crops.get(cropId)!, date.month)) updateTrust(a, 0, day, rec);
+    }
+    for (const [k, a] of accounts) if (a.history.length || a.suspendedUntil > day) {
+      const share = shareOf(a, day);
+      rec.accounts[k] = { trust: a.trust, share, tier: tierOf(share).name, suspended: a.suspendedUntil > day };
+    }
     // 6) 관계 감소, 이탈, 추천
     for (const cu of customers) {
       for (const [sid, v] of cu.relation) {
