@@ -50,7 +50,7 @@
 "읽는 법:",
 `- **부부는 지금 면적을 고용 없이** 감당합니다. 혼자면 같은 일 중 ${n(so1.labor.day)}시간을 일용으로 사야 하고, 농업소득이 ${man(cp1.income - so1.income)} 줄어듭니다. 이 면적에서는 일용을 다 구해 놓친 수확은 ${n(so1.labor.shortage)}시간입니다.`,
 `- 면적을 2배로 하면 부부도 수확기에 일손이 모자라 ${n(cp2.labor.shortage)}시간어치 작업을 못 합니다 (그만큼 수확을 놓침).`,
-`- 9~11월에 E-8 2명을 쓰면 못 한 작업이 ${n(cp2e.labor.shortage)}시간으로 줄고 농업소득이 ${man(cp2e.income - cp2.income)} 늘어납니다. 그런데 계약 ${n(contract)}시간 중 실제로 일한 것은 ${n(cp2e.labor.seasonal)}시간(${pct(cp2e.labor.seasonal / contract)})뿐입니다. 아래 달별 표를 보세요.`,
+`- 9~11월에 E-8 2명을 쓰면 못 한 작업이 ${n(cp2e.labor.shortage)}시간으로 줄지만, 농업소득은 ${cp2e.income >= cp2.income ? `${man(cp2e.income - cp2.income)} 늘어나는 데 그칩니다` : `오히려 ${man(cp2.income - cp2e.income)} 줄어듭니다`}. 계약 ${n(contract)}시간 중 실제로 일한 것은 ${n(cp2e.labor.seasonal)}시간(${pct(cp2e.labor.seasonal / contract)})뿐입니다. 아래 달별 표를 보세요.`,
 `- 혼자서 2배 면적을 하면 순수익은 부부와 비슷해 보이지만(자가노동비가 적어서), 농업소득은 ${man(cp2e.income - so2e.income)} 적고 못 한 작업은 ${n(so2e.labor.shortage)}시간으로 두 배입니다. 남에게 돈을 주고 일을 맡기는 구조라 일손을 못 구하는 해에는 크게 흔들립니다.`,
 ].join("\n"); })()}}
 
