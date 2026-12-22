@@ -52,3 +52,25 @@ describe("택배비·포장비 계산", () => {
     expect(bad(run("cold"))).toBeLessThan(bad(run("basic")));
   });
 });
+
+describe("온라인 상품 무게 선택", () => {
+  const run = (pk?: number) => {
+    const s = { ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 2, seed: 7 };
+    if (pk) s.player.sales.onlinePackKg = { bansi: pk };
+    return simulate(c, m, s).days.filter((d) => [10, 11].includes(d.month));
+  };
+  const base = run(), small = run(4.5);
+  const total = (ds: typeof base, f: (d: (typeof base)[number]) => number) => ds.reduce((a, d) => a + f(d), 0);
+
+  it("반시를 4.5kg으로 담으면 포장 후 5kg 이하라 소형 운임을 받는다", () => {
+    expect(parcelQuote(p, crop("bansi"), method("basic"), 0, 0).tier.id).toBe("medium");
+    expect(parcelQuote(p, crop("bansi"), method("basic"), 0, 0, 4.5).tier.id).toBe("small");
+    expect(total(small, (d) => d.parcel.tiers.medium ?? 0)).toBeLessThan(total(base, (d) => d.parcel.tiers.medium ?? 0));
+  });
+
+  it("나눠 담으면 수확 단위보다 상자가 많이 나가고, 남은 양은 거의 버리지 않는다", () => {
+    const boxes = total(small, (d) => d.parcel.boxes), units = total(small, (d) => d.units.online);
+    expect(boxes).toBeGreaterThan(units);
+    expect(total(small, (d) => d.parcel.trimKg)).toBeLessThan(10);
+  });
+});

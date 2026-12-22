@@ -441,6 +441,11 @@ export const ScenarioSchema = z.object({
       localStoreWhenDaysLeft: z.number().int().min(0),
       /** 택배 포장 방식: economy.parcel.methods의 id(basic·cold), 또는 auto(더운 달 무른 작물만 보냉) */
       parcelPacking: z.string().default("basic"),
+      /**
+       * 온라인 상품 무게(kg)를 작물별로 줄여 담기 (예: 반시 5kg → 4.5kg이면 포장 후 5kg 이하라 소형 운임).
+       * 수확 단위보다 작으면 단위를 열어 나눠 담고, 남은 양은 다음 주문에 씀. 값과 고객 기준가는 무게 비율만큼 줄어듦
+       */
+      onlinePackKg: z.record(z.string(), z.number().positive()).default({}),
     }),
   }),
 });

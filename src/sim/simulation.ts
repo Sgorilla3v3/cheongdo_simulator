@@ -3,7 +3,7 @@ import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisi
 import { auctionPrice, bulkFactor, openAuctionMarkets, collectorPrice } from "./auction.ts";
 import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
-import { Inventory, storageDays, arrivalValue } from "./inventory.ts";
+import { Inventory, storageDays, arrivalValue, type TakenPart } from "./inventory.ts";
 import { chooseMethod, parcelQuote, volumeBase } from "./parcel.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
@@ -29,7 +29,7 @@ export interface DayRecord {
   /** 온라인 주문 도착 신선도: 주문 수, 도착 가치 합(평균 = 합 ÷ 수), 상한 채 도착 */
   arrival: { orders: number; valueSum: number; spoiled: number; /** 택배 사고: 지연·파손 건수 */ delayed: number; damaged: number };
   /** 플레이어 택배: 상자 수, 보냉 포장 수, 크기 등급별 수, 그날 적용된 계약 기본 단가 */
-  parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number };
+  parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number; /** 나눠 담고 남아 버린 양 (kg) */ trimKg: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
    * operating: 자재·기계·기타, seasonalLabor: 계절근로자 임금·숙소·도입 비용, dayLabor: 일용 노임, retailLogistics: 납품 물류·검품비
@@ -101,6 +101,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     parcel: stream("parcel"),
   };
   const eco = c.economy;
+  /** 온라인 상품 무게: 수확 단위보다 작게 담을 수 있음 (작물별) */
+  const packKgOf = (crop: Crop) => Math.min(crop.farming?.unitKg ?? 5, s.player.sales.onlinePackKg[crop.id] ?? Infinity);
+  const packRatio = (crop: Crop) => packKgOf(crop) / (crop.farming?.unitKg ?? 5);
+  /** 나눠 담고 남은 양 (작물별, kg)과 그 묶음 정보. 이틀 넘게 지나면 버림 */
+  const openUnit = new Map<string, { kg: number; part: TakenPart; day: number }>();
   /** 택배 계약 단가는 전월 물량으로 정해짐 */
   let parcelPrevMonth = 0, parcelThisMonth = 0;
   const funnel = new Map(m.funnel.stages.map((x) => [x.id, x]));
@@ -239,7 +244,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       collectorByCrop: {},
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
-      parcel: { boxes: 0, cold: 0, tiers: {}, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
+      parcel: { boxes: 0, cold: 0, tiers: {}, trimKg: 0, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
         marketing: 0, landRent: 0, depreciation: 0, overhead: 0, subscriptions: 0, storagePower: 0, refunds: 0,
@@ -488,7 +493,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     if (player.channels.includes("online")) {
       for (const cropId of inv.cropIds()) {
         const crop = crops.get(cropId)!;
-        const ref = market.retailRef(crop, date.month);
+        const ratio = packRatio(crop);
+        const ref = market.retailRef(crop, date.month) * ratio;
         const attrs = Float64Array.from(player.attributes);
         if (FI >= 0) attrs[FI] = player.attributes[FI]! * inv.oldestValue(cropId, day);
         for (let f = 0; f < attrs.length; f++) attrs[f] = Math.min(1, attrs[f]! + brandBonus[f]! * brandEquity);
@@ -496,7 +502,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (!playerListings.has(ci)) playerListings.set(ci, []);
         playerListings.get(ci)!.push({
           seller: player, crop, channel: "online", categoryIndex: ci, ref,
-          price: playerPrice(crop, ci), stock: inv.stock(cropId), attributes: attrs,
+          price: Math.round(playerPrice(crop, ci) * ratio), stock: Math.floor((inv.stock(cropId) + (openUnit.get(cropId)?.kg ?? 0) / (crop.farming?.unitKg ?? 5)) / ratio), attributes: attrs,
         });
       }
     }
@@ -859,7 +865,22 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       // 받은 상품의 신선도: 택배로 오는 동안(지역 배송 일수, 그달 기온) 상한 만큼 떨어짐.
       // 플레이어는 실제로 꺼낸 묶음의 노화로, NPC는 갓 출하한 상품(상품 정보의 신선도)에서 시작한다고 봄
       const online = l.channel === "online";
-      const parts = sel.isPlayer ? takeInv(l.crop.id, 1, online) : [];
+      // 플레이어: 수확 단위를 꺼냄. 온라인 상품을 작게 담으면 단위를 열어 나눠 담고 남은 양을 다음 주문에 씀
+      let parts: TakenPart[] = [];
+      let unitsTaken = 0;
+      const packKg = online && sel.isPlayer ? packKgOf(l.crop) : l.crop.farming?.unitKg ?? 5;
+      if (sel.isPlayer) {
+        const unitKg = l.crop.farming?.unitKg ?? 5;
+        if (online && packKg < unitKg) {
+          let o = openUnit.get(l.crop.id);
+          if (o && day - o.day > 2) { rec.parcel.trimKg += o.kg; o = undefined; openUnit.delete(l.crop.id); }
+          if (o && o.kg >= packKg - 1e-9) { o.kg -= packKg; parts = [o.part]; }
+          else {
+            parts = takeInv(l.crop.id, 1, true); unitsTaken = parts.length ? 1 : 0;
+            if (parts[0]) openUnit.set(l.crop.id, { kg: (o?.kg ?? 0) + unitKg - packKg, part: parts[0], day });
+          }
+        } else { parts = takeInv(l.crop.id, 1, online); unitsTaken = parts.length ? 1 : 0; }
+      }
       let arrived: number | undefined;
       let rotten = false;
       // 택배 사고 (무작위): 지연이면 배송 일수가 늘고, 파손이면 가치가 깎이고 전액 환불
@@ -867,7 +888,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const pa = eco.parcelAccidents;
       // 플레이어 택배: 포장 방식·크기 등급·전월 물량으로 운임과 포장비를 계산
       const quote = online && sel.isPlayer && eco.parcel
-        ? parcelQuote(eco.parcel, l.crop, chooseMethod(eco.parcel, cal, l.crop, date.month, s.player.sales.parcelPacking), parcelPrevMonth, region.extraShipping)
+        ? parcelQuote(eco.parcel, l.crop, chooseMethod(eco.parcel, cal, l.crop, date.month, s.player.sales.parcelPacking), parcelPrevMonth, region.extraShipping, packKg)
         : undefined;
       const packAging = quote?.method.transitAging ?? 1, packDamage = quote?.method.damageMultiplier ?? 1;
       if (online && pa) {
@@ -913,7 +934,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         return;
       }
       // 플레이어 판매 (상품은 위에서 꺼냄)
-      rec.units.online++;
+      rec.units.online += unitsTaken; // 수확 단위 기준 (나눠 담으면 여러 주문이 한 단위)
       rec.revenue.online += paid;
       rec.cost.platformFee += paid * (eco.platformFeeRate + eco.paymentFeeRate);
       const packCost = quote?.packaging ?? eco.packagingCostPerUnit;

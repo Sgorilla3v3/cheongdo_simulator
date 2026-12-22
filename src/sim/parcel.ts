@@ -32,8 +32,8 @@ export function volumeBase(p: Parcel, monthlyBoxes: number): number {
 }
 
 /** 상자 하나의 택배비·포장비 */
-export function parcelQuote(p: Parcel, crop: Crop, method: PackMethod, monthlyBoxes: number, extraShipping: number): ParcelQuote {
-  const unitKg = crop.farming?.unitKg ?? 5;
+export function parcelQuote(p: Parcel, crop: Crop, method: PackMethod, monthlyBoxes: number, extraShipping: number, packKg?: number): ParcelQuote {
+  const unitKg = packKg ?? crop.farming?.unitKg ?? 5;
   const kg = unitKg + method.extraKg;
   const cm = (p.boxCmByKg.find(([k]) => unitKg <= k) ?? p.boxCmByKg[p.boxCmByKg.length - 1]!)[1] + method.extraCm;
   const tier = p.sizeTiers.find((t) => cm <= t.maxCm && kg <= t.maxKg) ?? p.sizeTiers[p.sizeTiers.length - 1]!;

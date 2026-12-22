@@ -60,6 +60,9 @@
 - **등급**: {{c.economy.parcel.sizeTiers.map(x => `${x.name}(${x.maxCm}cm·${x.maxKg}kg 이하, +${won(x.surcharge)})`).join(", ")}}. 세 변 합과 무게 중 하나라도 넘으면 위 등급입니다.
 - **포장 방식** (`sales.parcelPacking`): 일반(basic), 보냉(cold: 배송 중 노화 × {{c.economy.parcel.methods[1].transitAging}}, 파손 × {{c.economy.parcel.methods[1].damageMultiplier}}), auto(그달 기온 {{c.economy.parcel.autoColdAboveC}}℃ 이상이고 상온 보관 {{c.economy.parcel.autoColdMaxShelfDays}}일 이하인 작물만 보냉). 보냉 포장은 무거워져 등급이 올라가기도 합니다. 5kg 과일 상자는 포장재 무게를 더하면 5kg을 넘어 **중형**이 됩니다. 4.5kg으로 담으면 소형에 들어갑니다 (복숭아).
 
+- **상품 무게 선택** (`sales.onlinePackKg`, 작물별): 온라인 상자를 수확 단위보다 작게 담을 수 있습니다 (예: 반시 5kg → 4.5kg). 값과 고객의 기준가는 무게 비율만큼 줄고, 고객이 내는 배송비는 그대로라 kg당 부담은 늘어납니다. 수확 단위를 열어 나눠 담고, 남은 양은 다음 주문에 씁니다 (이틀이 지나면 버림).
+  - 반시 5kg 상자는 포장재까지 {{f(parcelQuoteOf("bansi", 5).kg, 1)}}kg이라 {{parcelQuoteOf("bansi", 5).tier.name}}({{won(parcelQuoteOf("bansi", 5).shipping)}})이고, 4.5kg으로 담으면 {{f(parcelQuoteOf("bansi", 4.5).kg, 1)}}kg이라 {{parcelQuoteOf("bansi", 4.5).tier.name}}({{won(parcelQuoteOf("bansi", 4.5).shipping)}})입니다 (전월 100상자 기준).
+
 전월 100상자 기준 한 상자 비용:
 
 {{T.parcel(100)}}
