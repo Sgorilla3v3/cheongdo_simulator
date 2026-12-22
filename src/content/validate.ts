@@ -82,6 +82,14 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
       const chans = new Map(m.ads.channels.map((x) => [x.id, x]));
       for (const st of scenario.player.stages) if (!stages.has(st.stage)) err(`시나리오: 없는 사업 단계 '${st.stage}'`);
       for (const pr of scenario.player.programs) if (!m.support.some((x) => x.id === pr.id)) err(`시나리오: 없는 지원사업 '${pr.id}'`);
+      const pz = scenario.player.pricing;
+      if (!m.pricing.intelLevels.some((x) => x.id === pz.intel)) err(`시나리오: 없는 가격 정보 수준 '${pz.intel}'`);
+      const br = m.pricing.brandStrategies.find((x) => x.id === pz.brand);
+      if (!br) err(`시나리오: 없는 브랜드 전략 '${pz.brand}'`);
+      else if ((scenario.player.attributes.quality ?? 0.5) < br.minQuality) {
+        warn(`시나리오: 품질 ${scenario.player.attributes.quality ?? 0.5}이 '${br.name}' 브랜드 기준 ${br.minQuality}보다 낮음 (실망 주문으로 브랜드 신뢰가 깎임)`);
+      }
+      if (pz.mode === "fixed" && pz.intel !== "gut") warn(`시나리오: 가격 고정 모드에서는 가격 정보 수준 '${pz.intel}'을 쓰지 않음`);
       for (const cp of scenario.player.campaigns) {
         const ch = chans.get(cp.channel);
         if (!ch) { err(`시나리오: 없는 광고 채널 '${cp.channel}'`); continue; }
@@ -106,6 +114,8 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   dupes("지원사업", m.support.map((x) => x.id));
   dupes("사업 단계", m.stages.map((x) => x.id));
   dupes("지역", m.regions.regions.map((x) => x.id));
+  dupes("가격 정보 수준", m.pricing.intelLevels.map((x) => x.id));
+  dupes("브랜드 전략", m.pricing.brandStrategies.map((x) => x.id));
   dupes("고객 관리 채널", c.economy.crm.channels.map((x) => x.id));
   const channels = new Set(m.ads.channels.map((x) => x.id));
   const stages = new Set(m.stages.map((x) => x.id));
@@ -126,6 +136,13 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     if (!pg.verified) warn(`지원사업 ${pg.id}: 조건 미검증 추정치`);
   }
   for (const ch of c.economy.crm.channels) if (!stages.has(ch.minStage)) err(`고객 관리 채널 ${ch.id}: 없는 사업 단계 '${ch.minStage}'`);
+  for (const lv of m.pricing.intelLevels) if (!stages.has(lv.minStage)) err(`가격 정보 수준 ${lv.id}: 없는 사업 단계 '${lv.minStage}'`);
+  const firstStage = m.stages[0]?.id;
+  if (!m.pricing.intelLevels.some((x) => x.minStage === firstStage)) err(`가격 정보 수준: 첫 사업 단계 '${firstStage}'에서 쓸 수 있는 수준이 없음`);
+  const factorIdSet = new Set(c.factors.map((f) => f.id));
+  for (const b of m.pricing.brandStrategies) {
+    for (const k of Object.keys(b.attributeBonus)) if (!factorIdSet.has(k)) err(`브랜드 전략 ${b.id}: 없는 결정 요인 '${k}'`);
+  }
   const shareSum = Object.values(c.economy.costShares).reduce((a, b) => a + b, 0);
   if (Math.abs(shareSum - 1) > 0.01) err(`economy.costShares 합계가 1이 아님 (${shareSum})`);
   const cropIds = new Set(c.crops.map((x) => x.id));

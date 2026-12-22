@@ -127,7 +127,8 @@
     "orchardAgeYears": 8,
     "pricing": {
       "mode": "followMarket",
-      "reviewEveryDays": 7
+      "intel": "auction_watch",
+      "brand": "market"
     },
     "labor": {
       "seasonalWorkers": []

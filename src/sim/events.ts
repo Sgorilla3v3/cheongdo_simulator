@@ -10,6 +10,8 @@ export interface EventEffect {
   priceSensitivity: number;
   cropBoost: Set<string>;
   active: string[];
+  /** 이 고객에게 해당하는 오늘 이벤트 종류 (gift · seasonal · festival) */
+  kinds: Set<string>;
 }
 
 export function activeEvents(c: Content, month: number, day: number): GameEvent[] {
@@ -22,11 +24,12 @@ export function eventEffect(c: Content, events: GameEvent[], p: Persona): EventE
   const n = c.categories.length;
   const fx: EventEffect = {
     need: new Float64Array(n).fill(1), needOnline: new Float64Array(n).fill(1), needLocal: new Float64Array(n).fill(1),
-    budget: 1, priceSensitivity: 1, cropBoost: new Set(), active: [],
+    budget: 1, priceSensitivity: 1, cropBoost: new Set(), active: [], kinds: new Set(),
   };
   for (const e of events) {
     if (!applies(e, p)) continue;
     fx.active.push(e.id);
+    fx.kinds.add(e.kind);
     fx.budget = Math.max(fx.budget, e.budgetMultiplier);
     fx.priceSensitivity = Math.min(fx.priceSensitivity, e.priceSensitivityMultiplier);
     for (const cr of e.crops) fx.cropBoost.add(cr);

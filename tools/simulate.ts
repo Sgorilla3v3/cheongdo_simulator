@@ -87,7 +87,7 @@ console.table({
   "  온라인": won(rev.online), "  공판장": won(rev.auction), "  유통업체 납품": won(rev.retail), "  로컬푸드 직매장": won(rev.local), "  산지유통인": won(sum(all, (d) => d.revenue.collector)),
   "경영비": won(totalCost),
   "  자재·기계·기타": won(costTotals.operating), "  고용 노동비 (계절근로자)": won(costTotals.seasonalLabor), "  고용 노동비 (일용)": won(costTotals.dayLabor),
-  "  판매비 (수수료·포장·택배·운송·물류)": won(sellCost), "  광고·홍보": won(costTotals.marketing),
+  "  판매비 (수수료·포장·택배·운송·물류)": won(sellCost), "  광고·홍보": won(costTotals.marketing), "  가격 정보·브랜드 콘텐츠": won(costTotals.subscriptions),
   "  토지 임차료": won(costTotals.landRent), "  감가상각": won(costTotals.depreciation), "  차량·통신·보험 등": won(costTotals.overhead), "  대출 이자": won(interest),
   "농업소득 (조수입 − 경영비)": won(farmIncome),
   "소득률": pct(farmIncome, totalRev),
@@ -97,8 +97,32 @@ console.table({
   "농업소득 + 지원금": won(farmIncome + transfers),
 });
 console.log(`10a(300평)당: 조수입 ${won(totalRev / area10a)} · 경영비 ${won(totalCost / area10a)} · 농업소득 ${won(farmIncome / area10a)}`);
-const L = c.economy.labor;
 const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
+{
+  // 가격 전략
+  const P = m.pricing;
+  const last = all.at(-1)!;
+  const intelUsed = new Map<string, number>();
+  for (const d of all) if (d.pricing.intel) intelUsed.set(d.pricing.intel, (intelUsed.get(d.pricing.intel) ?? 0) + 1);
+  const brand = P.brandStrategies.find((x) => x.id === s.player.pricing.brand)!;
+  const intelTxt = [...intelUsed].map(([id, n]) => `${P.intelLevels.find((x) => x.id === id)?.name ?? id} ${n}일`).join(" → ");
+  console.log(`\n[가격 전략] ${s.player.pricing.mode === "fixed" ? "가격 고정 (시세 무시)" : `정보 수준: ${intelTxt}`} · 브랜드: ${brand.name} (시세 × ${brand.priceIndex}) · 브랜드 신뢰 ${P.brandEquity.initial} → ${last.pricing.brandEquity.toFixed(2)} · 가격 조사 ${h((d) => d.labor.research).toLocaleString()}시간`);
+  const rows: Record<string, Record<string, string>> = {};
+  const acc = new Map<string, { p: number; e: number; mk: number; n: number }>();
+  for (const d of all) for (const [id, v] of Object.entries(d.pricing.prices)) {
+    const a = acc.get(id) ?? { p: 0, e: 0, mk: 0, n: 0 };
+    a.p += v.price; a.e += v.estimate; a.mk += v.market; a.n++;
+    acc.set(id, a);
+  }
+  for (const [id, a] of acc) {
+    rows[c.crops.find((x) => x.id === id)?.name ?? id] = {
+      "내 평균 가격": won(a.p / a.n), "내가 추정한 시세": won(a.e / a.n), "경쟁 상품 중앙값": won(a.mk / a.n),
+      "중앙값 대비": `${((a.p / a.mk - 1) * 100).toFixed(1)}%`,
+    };
+  }
+  if (Object.keys(rows).length) console.table(rows);
+}
+const L = c.economy.labor;
 console.log(`\n[노동] 필요 ${h((d) => d.labor.required).toLocaleString()}시간 = 가족 ${h((d) => d.labor.family).toLocaleString()} + 계절근로자 ${h((d) => d.labor.seasonal).toLocaleString()} + 일용 ${h((d) => d.labor.day).toLocaleString()} + 못 함 ${h((d) => d.labor.shortage).toLocaleString()} · 계절근로 유휴 ${h((d) => d.labor.seasonalIdle).toLocaleString()}시간 (가족 ${s.player.profile.family.map((x) => `${x.name} 월 ${x.maxHoursPerMonth}시간`).join(" + ")})`);
 for (const x of L.dayLabor) console.log(`  ${x.name}: 시간당 ${won(x.wagePerHour)} (농번기 ${won(x.peakWagePerHour)}) · 월 ${x.availableHoursPerMonth}시간 (농번기 ${x.peakAvailableHoursPerMonth}시간)${x.months ? ` · ${x.months.join("·")}월 운영` : ""}`);
 console.log(`  ${L.seasonalWorker.name}: 시간당 ${won(L.seasonalWorker.wagePerHour)} × 월 ${L.seasonalWorker.contractHoursPerMonth}시간 + 숙소 월 ${won(L.seasonalWorker.housingPerMonth)} (일이 없어도 지급) · 농번기 ${L.peakMonths.join("·")}월`);

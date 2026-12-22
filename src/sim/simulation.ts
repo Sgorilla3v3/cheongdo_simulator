@@ -7,7 +7,7 @@ import { Inventory } from "./inventory.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
 import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from "./market.ts";
-import { Rng, hashSeed } from "./rng.ts";
+import { Rng, hashSeed, median } from "./rng.ts";
 import { generateFarms, type Farm } from "./farms.ts";
 import { MarketIndex } from "./marketIndex.ts";
 import type { Crop } from "../content/schema.ts";
@@ -31,15 +31,19 @@ export interface DayRecord {
     operating: number; seasonalLabor: number; dayLabor: number;
     platformFee: number; packaging: number; shipping: number; auctionFee: number; handling: number; localFee: number; retailLogistics: number;
     marketing: number; landRent: number; depreciation: number; overhead: number;
+    /** 가격 정보 도구·브랜드 콘텐츠 월 비용 */
+    subscriptions: number;
   };
   /**
    * 노동 시간: 필요한 작업 = 가족 + 계절근로자 + 일용 + 못 한 작업(shortage).
    * seasonalIdle은 계약했지만 일이 없던 시간
    */
-  labor: { required: number; family: number; seasonal: number; day: number; shortage: number; seasonalIdle: number };
+  labor: { required: number; family: number; seasonal: number; day: number; shortage: number; seasonalIdle: number; research: number };
   /** 자가노동비 (가족 노동 시간 × 평가 노임). 현금이 나가지 않음 */
   familyLaborCost: number;
   retailSales: { buyer: string; crop: string; qty: number; price: number }[];
+  /** 가격 전략: 오늘 적용된 정보 수준·브랜드, 브랜드 신뢰, 작물별 내 게시 가격·추정 시세·실제 경쟁 중앙값 */
+  pricing: { intel: string; brand: string; brandEquity: number; prices: Record<string, { price: number; estimate: number; market: number }> };
   cashIn: number; // 오늘 입금된 정산액 (판매일 + 정산 기간)
   newCustomers: Record<string, number>; // 획득 경로별 (관심 이상)
   firstOrders: Record<string, number>; // 획득 경로별 첫 구매
@@ -80,7 +84,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const stream = (name: string) => new Rng(hashSeed(s.seed, "stream", name));
   const rng = {
     market: stream("market"), support: stream("support"), campaign: stream("campaign"),
-    demand: stream("demand"), auction: stream("auction"), crm: stream("crm"),
+    demand: stream("demand"), auction: stream("auction"), crm: stream("crm"), pricing: stream("pricing"),
   };
   const eco = c.economy;
   const funnel = new Map(m.funnel.stages.map((x) => [x.id, x]));
@@ -128,6 +132,18 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const onlineOrder = m.stages.find((x) => x.id === "online_seller")!.order;
   const stageOrder = new Map(m.stages.map((x) => [x.id, x.order]));
   const daysPerYear = 12 * cal.daysPerMonth;
+  // 가격 전략
+  const P = m.pricing;
+  const fail = (msg: string): never => { throw new Error(msg); };
+  const brand = P.brandStrategies.find((x) => x.id === s.player.pricing.brand) ?? fail(`없는 브랜드 전략 '${s.player.pricing.brand}'`);
+  const wantedIntel = P.intelLevels.find((x) => x.id === s.player.pricing.intel) ?? fail(`없는 가격 정보 수준 '${s.player.pricing.intel}'`);
+  /** 사업 단계가 안 되면 고른 수준 아래에서 쓸 수 있는 가장 높은 수준 */
+  const intelAt = (order: number) => [...P.intelLevels].reverse()
+    .find((x) => x.level <= wantedIntel.level && order >= (stageOrder.get(x.minStage) ?? 0)) ?? P.intelLevels[0]!;
+  const brandBonus = new Float64Array(c.factors.length);
+  for (const [k, v] of Object.entries(brand.attributeBonus)) { const i = c.factors.findIndex((f) => f.id === k); if (i >= 0) brandBonus[i] = v; }
+  let brandEquity = P.brandEquity.initial;
+  const playerBook = new Map<string, { price: number; estimate: number; season: boolean }>();
   const familyHoursPerMonth = s.player.profile.family.reduce((a, x) => a + x.maxHoursPerMonth, 0);
   /** 이번 달(달력 월)에 계약 중인 계절근로자 수 */
   const seasonalWorkersIn = (month: number) => s.player.labor.seasonalWorkers.reduce((a, w) => {
@@ -169,9 +185,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
-        marketing: 0, landRent: 0, depreciation: 0, overhead: 0,
+        marketing: 0, landRent: 0, depreciation: 0, overhead: 0, subscriptions: 0,
       },
-      labor: { required: 0, family: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0 }, familyLaborCost: 0, retailSales: [],
+      labor: { required: 0, family: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0, research: 0 },
+      pricing: { intel: "", brand: "", brandEquity: 0, prices: {} }, familyLaborCost: 0, retailSales: [],
       cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, crmJoins: {}, auctionSales: [],
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
@@ -193,6 +210,37 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const idx = season ? (market.smooth.get(crop.id) ?? 1) : 1;
       const price = Math.round(base * sel.priceMultiplier * (1 + sel.marketFollow * (idx - 1)));
       book.set(crop.id, { price, season });
+      return price;
+    };
+    /** 오늘 온라인 경쟁 상품의 가격 (이 작물) */
+    const competitorPrices = (crop: Crop, ci: number) =>
+      (npcGroups.get(`online:${ci}`) ?? []).filter((l) => l.crop.id === crop.id).map((l) => l.price);
+    /**
+     * 플레이어 게시 가격: 가격을 다시 정하는 날에만 정보 수준으로 시세를 추정하고,
+     * 추정 시세 × 브랜드 배수 × 시나리오 배수로 정함
+     */
+    const playerPrice = (crop: Crop, ci: number): number => {
+      const season = inSeason(crop, date.month);
+      const base = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier);
+      const all = competitorPrices(crop, ci);
+      const marketMedian = all.length ? median(all) : base;
+      const cur = playerBook.get(crop.id);
+      let estimate: number;
+      if (s.player.pricing.mode === "fixed") estimate = base;
+      else if (cur && cur.season === season && !reviewDay) estimate = cur.estimate;
+      else {
+        const sample = intel.sampleSize > 0 && all.length > intel.sampleSize ? rng.pricing.sample(all, intel.sampleSize) : all;
+        const fromCompetitors = sample.length ? median(sample) : base;
+        const fromWholesale = base * (season ? (market.index.get(crop.id) ?? 1) : 1);
+        const raw = intel.source === "none" ? base
+          : intel.source === "competitors" ? fromCompetitors
+          : intel.source === "wholesale" ? fromWholesale
+          : (fromCompetitors + fromWholesale) / 2;
+        estimate = raw * Math.max(0.5, rng.pricing.normal(1, intel.noiseSd));
+      }
+      const price = Math.round(estimate * brand.priceIndex * s.player.priceMultiplier);
+      playerBook.set(crop.id, { price, estimate, season });
+      rec.pricing.prices[crop.id] = { price, estimate: Math.round(estimate), market: Math.round(marketMedian) };
       return price;
     };
     /** 농가 판매자의 오늘 온라인 물량 = 생산량 × 온라인 비중 (소수는 다음 날로) */
@@ -257,6 +305,13 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         rec.labor.required += (units * crop.laborHoursPerPlot * hs) / perPlotYear;
       }
     }
+    // 가격 조사 시간 (가격을 다시 정하는 날, 온라인에 올린 작물마다)
+    const intel = intelAt(stage.order);
+    const reviewDay = day % intel.reviewEveryDays === 0;
+    if (reviewDay && player.channels.includes("online") && s.player.pricing.mode === "followMarket") {
+      rec.labor.research = intel.hoursPerReviewPerCrop * inv.cropIds().filter((id) => inv.stock(id) > 0).length;
+      rec.labor.required += rec.labor.research;
+    }
     // 노동 배분: 가족 → 계약한 계절근로자 → 구할 수 있는 만큼 일용 인력 → 나머지는 못 함
     {
       const L = eco.labor, sw = L.seasonalWorker;
@@ -299,6 +354,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       return a + (n ?? 0) * (cr.depreciationPerPlot ?? eco.fixedCosts.depreciationPer10aYear / 10);
     }, 0) / daysPerYear;
     rec.cost.overhead = eco.fixedCosts.overheadPerMonth / cal.daysPerMonth;
+    if (player.channels.includes("online")) {
+      rec.cost.subscriptions = ((s.player.pricing.mode === "followMarket" ? intel.monthlyCost : 0) + brand.monthlyCost) / cal.daysPerMonth;
+    }
+    brandEquity = Math.max(0, brandEquity - P.brandEquity.decayPerDay);
+    rec.pricing.intel = intel.id; rec.pricing.brand = brand.id;
 
     // 2) 오늘의 상품 목록
     const npcGroups = new Map<string, Listing[]>(); // `${channel}:${category}`
@@ -328,11 +388,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const ref = market.retailRef(crop, date.month);
         const attrs = Float64Array.from(player.attributes);
         if (FI >= 0) attrs[FI] = player.attributes[FI]! * inv.oldestValue(cropId, day);
+        for (let f = 0; f < attrs.length; f++) attrs[f] = Math.min(1, attrs[f]! + brandBonus[f]! * brandEquity);
         const ci = catIdx.get(crop.category)!;
         if (!playerListings.has(ci)) playerListings.set(ci, []);
         playerListings.get(ci)!.push({
           seller: player, crop, channel: "online", categoryIndex: ci, ref,
-          price: priceFor(player, crop), stock: inv.stock(cropId), attributes: attrs,
+          price: playerPrice(crop, ci), stock: inv.stock(cropId), attributes: attrs,
         });
       }
     }
@@ -532,13 +593,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 수수료·물류비는 정산액에서 빠지고, 감가상각과 자가노동비는 현금이 나가지 않음
     const k = rec.cost;
     cash += rec.cashIn + sp.stipend + sp.subsidies + sp.loanIn
-      - (k.operating + k.seasonalLabor + k.dayLabor + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
+      - (k.operating + k.seasonalLabor + k.dayLabor + k.subscriptions + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
     rec.cash = cash;
+    rec.pricing.brandEquity = brandEquity;
     if (cash < minCash.cash) minCash = { cash, day };
     days.push(rec);
 
     // ---- 하루 안에서 쓰는 함수들 ----
-    function ctxFor(cu: Customer, sel: Seller): BuyContext {
+    function ctxFor(cu: Customer, sel: Seller, cropId: string): BuyContext {
       const region = pool.regions[cu.regionIndex]!;
       const fs = sel.isPlayer ? funnel.get(cu.stage)! : undefined;
       return {
@@ -550,6 +612,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         deliveryDays: region.deliveryDays,
         budgetMultiplier: fxOf(cu.personaIndex).budget,
         cropBoost: fxOf(cu.personaIndex).cropBoost,
+        rememberedPrice: cu.lastPaid.get(cropId) ?? NaN,
+        memoryWeight: P.referenceMemory.weight,
+        lossAversion: P.referenceMemory.lossAversion,
+        brandBoost: sel.isPlayer
+          ? [...fxOf(cu.personaIndex).kinds].reduce((a, k) => a + (brand.eventBonus[k as "gift"] ?? 0), 0) * brandEquity
+          : 0,
       };
     }
 
@@ -557,7 +625,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       let best: { l: Listing; v: number } | undefined;
       const consider = (l: Listing, visible: number) => {
         if (l.stock <= 0 || rng.demand.next() >= visible) return;
-        const v = surplus(c, cu, l, ctxFor(cu, l.seller), FI) + rng.demand.normal(0, 0.03 * l.ref);
+        const v = surplus(c, cu, l, ctxFor(cu, l.seller, l.crop.id), FI) + rng.demand.normal(0, 0.03 * l.ref);
         if (v > 0 && (!best || v > best.v)) best = { l, v };
       };
       for (const l of npcGroups.get(`${ch}:${ci}`) ?? []) consider(l, l.seller.exposure);
@@ -575,7 +643,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (cu.needRate[ci] === 0) continue;
         for (const l of ls) {
           if (l.stock <= 0) continue;
-          const v = surplus(c, cu, l, ctxFor(cu, player), FI);
+          const v = surplus(c, cu, l, ctxFor(cu, player, l.crop.id), FI);
           if (v > -Infinity && (!best || v > best.v)) best = { l, v };
         }
       }
@@ -597,6 +665,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         sel.ratingCount++;
       }
       countCrop(l.crop.id, 1, sel.isPlayer);
+      cu.lastPaid.set(l.crop.id, l.price);
       const rel = cu.relation.get(sel.id) ?? 0;
       cu.relation.set(sel.id, Math.min(eco.crm.maxRelation, rel + (cu.relation.has(sel.id) ? eco.crm.repeatRelation : 0)));
       if (!sel.isPlayer) {
@@ -610,7 +679,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.units.online++;
       rec.revenue.online += paid;
       rec.cost.platformFee += paid * (eco.platformFeeRate + eco.paymentFeeRate);
-      rec.cost.packaging += eco.packagingCostPerUnit;
+      rec.cost.packaging += eco.packagingCostPerUnit + brand.packagingExtraPerUnit;
+      // 브랜드 신뢰: 만족한 주문은 쌓이고 실망한 주문은 크게 깎임
+      const be = P.brandEquity;
+      if (sat >= be.satisfiedAbove) brandEquity += be.perSatisfiedOrder * (be.max - brandEquity); // 높을수록 더디게
+      else if (sat < be.disappointedBelow) brandEquity = Math.max(0, brandEquity + be.perDisappointedOrder);
       rec.cost.shipping += eco.shippingCostPerUnit + region.extraShipping;
       rec.support.subsidies += support.subsidy("packaging", eco.packagingCostPerUnit, 1, year)
         + support.subsidy("shipping", eco.shippingCostPerUnit + region.extraShipping, 1, year);

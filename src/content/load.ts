@@ -6,7 +6,7 @@ import {
   CalendarSchema, CategorySchema, CropSchema, EconomySchema, FactorSchema,
   PersonaSchema, ScenarioSchema, FarmerPersonaSchema, FarmsSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema, SupportProgramsSchema,
   type Content, type Scenario, type Marketing,
-} from "./schema.ts";
+ PricingSchema } from "./schema.ts";
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
@@ -73,7 +73,8 @@ export function loadScenario(path: string): Scenario {
 /**
  * 지역·사업 단계·광고 채널·공판장·퍼널·지원사업 데이터.
  * 목록형 데이터는 Content처럼 확장 폴더로 늘릴 수 있습니다:
- * content/adChannels/*.json, content/auctions/*.json (공판장), content/supportPrograms/*.json
+ * content/adChannels/*.json, content/auctions/*.json (공판장), content/supportPrograms/*.json,
+ * content/intelLevels/*.json (가격 정보 수준), content/brandStrategies/*.json (브랜드 전략)
  */
 export function loadMarketing(dir: string): Marketing {
   const ads = AdChannelsSchema.parse(readJson(join(dir, "adChannels.json")));
@@ -82,7 +83,12 @@ export function loadMarketing(dir: string): Marketing {
   auctions.markets.push(...parseItems(AuctionsSchema.shape.markets.element, extras(dir, "auctions", "markets"), "공판장"));
   const support = SupportProgramsSchema.parse(readJson(join(dir, "supportPrograms.json"))).programs;
   support.push(...parseItems(SupportProgramsSchema.shape.programs.element, extras(dir, "supportPrograms", "programs"), "지원사업"));
+  const pricing = PricingSchema.parse(readJson(join(dir, "pricing.json")));
+  pricing.intelLevels.push(...parseItems(PricingSchema.shape.intelLevels.element, extras(dir, "intelLevels", "intelLevels"), "가격 정보 수준"));
+  pricing.intelLevels.sort((a, b) => a.level - b.level);
+  pricing.brandStrategies.push(...parseItems(PricingSchema.shape.brandStrategies.element, extras(dir, "brandStrategies", "brandStrategies"), "브랜드 전략"));
   return {
+    pricing,
     regions: RegionsSchema.parse(readJson(join(dir, "regions.json"))),
     stages: StagesSchema.parse(readJson(join(dir, "businessStages.json"))).stages.sort((a, b) => a.order - b.order),
     ads,

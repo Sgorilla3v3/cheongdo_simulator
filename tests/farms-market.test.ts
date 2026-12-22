@@ -135,7 +135,7 @@ describe("도매 시세", () => {
     const paidPrices = (mode: "fixed" | "followMarket") => {
       const s = scenario("orchard");
       s.player.plots = { peach: 60 };
-      s.player.pricing = { mode, reviewEveryDays: 7 };
+      s.player.pricing = { mode, intel: "auction_watch", brand: "market" };
       const r = simulate(c, m, s);
       const fee = s.player.customerShippingFee;
       // 고객별 주문 금액에서 택배비·추가 운임을 빼면 게시 가격

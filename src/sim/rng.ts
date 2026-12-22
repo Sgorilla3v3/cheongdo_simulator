@@ -13,6 +13,10 @@ export class Rng {
     const v = this.next();
     return mean + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   }
+  /** 겹치지 않게 k개 뽑기 (원본은 그대로) */
+  sample<T>(a: readonly T[], k: number): T[] {
+    return this.shuffle([...a]).slice(0, k);
+  }
   shuffle<T>(a: T[]): T[] {
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(this.next() * (i + 1));
@@ -30,3 +34,9 @@ export function hashSeed(...parts: (string | number)[]): number {
 }
 
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+export function median(xs: readonly number[]): number {
+  const a = [...xs].sort((x, y) => x - y);
+  const mid = a.length >> 1;
+  return a.length % 2 ? a[mid]! : (a[mid - 1]! + a[mid]!) / 2;
+}

@@ -1,0 +1,153 @@
+{
+  "_note": "가격 정보 수준과 브랜드 전략. 값은 게임 밸런스용 추정치입니다. 확장: content/intelLevels/*.json (intelLevels), content/brandStrategies/*.json (brandStrategies)",
+  "intelLevels": [
+    {
+      "id": "gut",
+      "name": "감 (조사 안 함)",
+      "level": 0,
+      "source": "none",
+      "noiseSd": 0.12,
+      "reviewEveryDays": 28,
+      "hoursPerReviewPerCrop": 0,
+      "monthlyCost": 0,
+      "minStage": "individual",
+      "note": "시세를 모르고 기준가에 내 감으로 값을 매김. 한 달에 한 번 바꿈"
+    },
+    {
+      "id": "manual",
+      "name": "직접 조사 (경쟁 상품 클릭)",
+      "level": 1,
+      "source": "competitors",
+      "sampleSize": 5,
+      "noiseSd": 0.05,
+      "reviewEveryDays": 14,
+      "hoursPerReviewPerCrop": 1,
+      "monthlyCost": 0,
+      "minStage": "individual",
+      "note": "오픈마켓에서 경쟁 상품 몇 개를 직접 찾아봄. 작물마다 1시간"
+    },
+    {
+      "id": "auction_watch",
+      "name": "공판장 시세 확인 (경락가·KAMIS)",
+      "level": 2,
+      "source": "wholesale",
+      "noiseSd": 0.03,
+      "reviewEveryDays": 7,
+      "hoursPerReviewPerCrop": 0.3,
+      "monthlyCost": 0,
+      "minStage": "individual",
+      "note": "공판장 경락가와 농산물유통정보(KAMIS)로 도매 시세를 봄. 경쟁 소매가는 모름"
+    },
+    {
+      "id": "scraper",
+      "name": "경쟁사 가격 자동 수집",
+      "level": 3,
+      "source": "both",
+      "sampleSize": 30,
+      "noiseSd": 0.015,
+      "reviewEveryDays": 3,
+      "hoursPerReviewPerCrop": 0,
+      "monthlyCost": 50000,
+      "minStage": "online_seller",
+      "note": "가격 수집 프로그램(구독)으로 경쟁 상품 가격과 도매 시세를 매일 모음"
+    },
+    {
+      "id": "data_api",
+      "name": "도매 데이터 연동·분석",
+      "level": 4,
+      "source": "both",
+      "sampleSize": 0,
+      "noiseSd": 0.005,
+      "reviewEveryDays": 1,
+      "hoursPerReviewPerCrop": 0,
+      "monthlyCost": 150000,
+      "minStage": "marketplace",
+      "note": "도매시장 API와 경쟁 상품 전체를 연동해 매일 가격을 다시 정함. sampleSize 0 = 전부"
+    }
+  ],
+  "brandStrategies": [
+    {
+      "id": "value",
+      "name": "가성비",
+      "priceIndex": 0.9,
+      "attributeBonus": {},
+      "packagingExtraPerUnit": 0,
+      "monthlyCost": 0,
+      "minQuality": 0,
+      "note": "시세보다 10% 싸게. 박리다매",
+      "eventBonus": {}
+    },
+    {
+      "id": "market",
+      "name": "시장가",
+      "priceIndex": 1.0,
+      "attributeBonus": {},
+      "packagingExtraPerUnit": 0,
+      "monthlyCost": 0,
+      "minQuality": 0,
+      "note": "조사한 시세 그대로",
+      "eventBonus": {}
+    },
+    {
+      "id": "premium",
+      "name": "프리미엄 (선별·등급)",
+      "priceIndex": 1.2,
+      "attributeBonus": {
+        "quality": 0.12
+      },
+      "packagingExtraPerUnit": 800,
+      "monthlyCost": 0,
+      "minQuality": 0.75,
+      "note": "큰 과일만 골라 등급을 붙여 팖. 품질이 받쳐 줘야 함",
+      "eventBonus": {
+        "gift": 0.1
+      }
+    },
+    {
+      "id": "origin_story",
+      "name": "청도 산지 스토리",
+      "priceIndex": 1.1,
+      "attributeBonus": {
+        "origin": 0.3
+      },
+      "packagingExtraPerUnit": 300,
+      "monthlyCost": 100000,
+      "minQuality": 0.5,
+      "note": "농장 이야기·산지 사진·지리적표시를 상세 페이지와 SNS에 꾸준히 올림 (콘텐츠 제작비)",
+      "eventBonus": {
+        "festival": 0.2
+      }
+    },
+    {
+      "id": "gift",
+      "name": "선물 브랜드",
+      "priceIndex": 1.3,
+      "attributeBonus": {
+        "quality": 0.06,
+        "origin": 0.15
+      },
+      "packagingExtraPerUnit": 2500,
+      "monthlyCost": 100000,
+      "minQuality": 0.75,
+      "note": "선물 상자·보자기 포장과 브랜드 디자인. 명절 선물 고객이 주 대상",
+      "eventBonus": {
+        "gift": 0.35
+      }
+    }
+  ],
+  "brandEquity": {
+    "_note": "브랜드 신뢰 0~1. 브랜드 보너스 = attributeBonus × 신뢰. 만족한 주문 1건마다 (max − 신뢰) × 0.0008만큼 올라 높을수록 더디고, 실망한 주문은 −0.006, 하루 −0.0006 (1년 약 −0.05)",
+    "initial": 0.3,
+    "perSatisfiedOrder": 0.0008,
+    "perDisappointedOrder": -0.006,
+    "satisfiedAbove": 0.65,
+    "disappointedBelow": 0.45,
+    "decayPerDay": 0.0006,
+    "max": 1
+  },
+  "referenceMemory": {
+    "_note": "고객은 지난번에 낸 가격을 기억합니다. 기준가 = (1 − weight) × 시세 기준가 + weight × 기억한 가격. 기억보다 비싸면 오른 만큼을 lossAversion배 더 아깝게 느낌",
+    "weight": 0.3,
+    "lossAversion": 0.5
+  }
+}

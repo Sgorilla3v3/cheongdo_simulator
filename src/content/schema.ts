@@ -290,8 +290,12 @@ export const ScenarioSchema = z.object({
     priceMultiplier: z.number().positive(),
     /** 가격 정하기: fixed = 기준가 × 배수 고정, followMarket = 며칠마다 시세를 보고 다시 정함 */
     pricing: z.object({
+      /** fixed: 기준가 × 배수 고정 (시세 무시) · followMarket: 정보 수준으로 시세를 추정해 따라감 */
       mode: z.enum(["fixed", "followMarket"]).default("followMarket"),
-      reviewEveryDays: z.number().int().min(1).default(7),
+      /** 가격 정보 수준 id (pricing.json intelLevels). 사업 단계가 안 되면 그 아래 수준으로 */
+      intel: z.string().default("auction_watch"),
+      /** 브랜드 전략 id (pricing.json brandStrategies) */
+      brand: z.string().default("market"),
     }).prefault({}),
     customerShippingFee: z.number().min(0),
     /** 여러해살이(과수) 나무 나이(년). 첫 수확 햇수보다 어리면 수확 없음 */
@@ -485,7 +489,49 @@ export type AuctionMarket = Auctions["markets"][number];
 export type Funnel = z.infer<typeof FunnelSchema>;
 export type FunnelStageId = Funnel["stages"][number]["id"];
 
+export const PricingSchema = z.object({
+  intelLevels: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    level: z.number().int().min(0),
+    /** 무엇을 보고 시세를 추정하나: none(모름) · competitors(경쟁 상품) · wholesale(도매 시세) · both */
+    source: z.enum(["none", "competitors", "wholesale", "both"]),
+    /** 경쟁 상품 표본 수 (0 = 전부) */
+    sampleSize: z.number().int().min(0).default(0),
+    /** 추정 오차 (비율 표준편차) */
+    noiseSd: z.number().min(0),
+    reviewEveryDays: z.number().int().min(1),
+    /** 가격을 다시 정할 때마다 작물당 드는 조사 시간 (가족 노동) */
+    hoursPerReviewPerCrop: z.number().min(0),
+    monthlyCost: z.number().min(0),
+    minStage: z.string(),
+    note: z.string().default(""),
+  })).min(1),
+  brandStrategies: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    /** 게시 가격 = 추정 시세 × priceIndex */
+    priceIndex: z.number().positive(),
+    /** 구매 결정 요인 보너스 (× 브랜드 신뢰) */
+    attributeBonus: z.record(z.string(), z.number()).default({}),
+    /** 이벤트 종류별 추가 점수 (× 브랜드 신뢰). 예: 선물 브랜드는 명절 선물 고객에게 { "gift": 0.3 } */
+    eventBonus: z.partialRecord(z.enum(["gift", "seasonal", "festival"]), z.number()).default({}),
+    packagingExtraPerUnit: z.number().min(0),
+    monthlyCost: z.number().min(0),
+    /** 이 품질보다 낮으면 브랜드 약속을 못 지켜 실망 주문이 늘어남 (검증 경고) */
+    minQuality: Unit01,
+    note: z.string().default(""),
+  })).min(1),
+  brandEquity: z.object({
+    initial: Unit01, perSatisfiedOrder: z.number(), perDisappointedOrder: z.number(),
+    satisfiedAbove: Unit01, disappointedBelow: Unit01, decayPerDay: z.number().min(0), max: Unit01,
+  }),
+  referenceMemory: z.object({ weight: Unit01, lossAversion: z.number().min(0) }),
+});
+export type Pricing = z.infer<typeof PricingSchema>;
+
 export interface Marketing {
+  pricing: Pricing;
   regions: Regions;
   stages: Stage[];
   ads: AdChannels;

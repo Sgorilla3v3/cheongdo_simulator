@@ -72,8 +72,9 @@ export function createPlayerSeller(c: Content, s: Scenario, id = "player#1"): Se
     customerShippingFee: s.player.customerShippingFee,
     stockPerDay: 0, sellsOutOfSeason: false,
     exposure: 0, // 플레이어 노출은 고객의 퍼널 단계로 결정
-    repriceEveryDays: s.player.pricing.reviewEveryDays,
-    marketFollow: s.player.pricing.mode === "fixed" ? 0 : 1,
+    // 플레이어 가격은 simulation.ts의 가격 정보 수준·브랜드 전략으로 정함
+    repriceEveryDays: 1,
+    marketFollow: 0,
   };
 }
 

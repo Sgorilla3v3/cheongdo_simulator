@@ -28,6 +28,8 @@ export interface Customer extends Buyer {
   spend: number;
   lastOrderDay: number;
   satisfaction: number; // 플레이어 구매 만족도 평균
+  /** 작물별로 지난번에 낸 가격 (판매자 무관). 다음 구매의 기준가에 섞임 */
+  lastPaid: Map<string, number>;
 }
 
 function traits(c: Content, persona: Persona, pi: number, r: Rng | null): Buyer {
@@ -70,6 +72,6 @@ export function createCustomer(
     ...traits(c, persona, pi, r),
     id, regionIndex, acquiredBy, acquiredDay: day, stage,
     need, relation: new Map(), crm: new Set(),
-    orders: 0, spend: 0, lastOrderDay: day, satisfaction: 0.6,
+    orders: 0, spend: 0, lastOrderDay: day, satisfaction: 0.6, lastPaid: new Map(),
   };
 }
