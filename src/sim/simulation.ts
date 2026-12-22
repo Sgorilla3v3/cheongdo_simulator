@@ -4,6 +4,7 @@ import { auctionPrice, bulkFactor, openAuctionMarkets, collectorPrice } from "./
 import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
 import { Inventory, storageDays, arrivalValue } from "./inventory.ts";
+import { chooseMethod, parcelQuote, volumeBase } from "./parcel.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
 import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from "./market.ts";
@@ -27,6 +28,8 @@ export interface DayRecord {
   collectorByCrop: Record<string, number>;
   /** 온라인 주문 도착 신선도: 주문 수, 도착 가치 합(평균 = 합 ÷ 수), 상한 채 도착 */
   arrival: { orders: number; valueSum: number; spoiled: number; /** 택배 사고: 지연·파손 건수 */ delayed: number; damaged: number };
+  /** 플레이어 택배: 상자 수, 보냉 포장 수, 크기 등급별 수, 그날 적용된 계약 기본 단가 */
+  parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
    * operating: 자재·기계·기타, seasonalLabor: 계절근로자 임금·숙소·도입 비용, dayLabor: 일용 노임, retailLogistics: 납품 물류·검품비
@@ -98,6 +101,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     parcel: stream("parcel"),
   };
   const eco = c.economy;
+  /** 택배 계약 단가는 전월 물량으로 정해짐 */
+  let parcelPrevMonth = 0, parcelThisMonth = 0;
   const funnel = new Map(m.funnel.stages.map((x) => [x.id, x]));
   const rules = m.funnel.rules;
   const crops = new Map(c.crops.map((x) => [x.id, x]));
@@ -234,6 +239,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       collectorByCrop: {},
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
+      parcel: { boxes: 0, cold: 0, tiers: {}, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
         marketing: 0, landRent: 0, depreciation: 0, overhead: 0, subscriptions: 0, storagePower: 0, refunds: 0,
@@ -321,6 +327,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
 
     // 0) 매월 첫날: 지원사업 신청·선정, 정착지원금, 대출 이자·상환
     // 보관 장비 설치 (그달 1일): 자부담만 현금으로 나가고 감가상각은 내용연수에 나눠 잡음
+    if (date.day === 1 && day > 0) { parcelPrevMonth = parcelThisMonth; parcelThisMonth = 0; }
+    if (eco.parcel) rec.parcel.base = volumeBase(eco.parcel, parcelPrevMonth);
     if (date.day === 1) {
       for (const p of storagePlan) {
         if (p.installMonth !== monthNo) continue;
@@ -857,17 +865,22 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       // 택배 사고 (무작위): 지연이면 배송 일수가 늘고, 파손이면 가치가 깎이고 전액 환불
       let extraDays = 0, damaged = false;
       const pa = eco.parcelAccidents;
+      // 플레이어 택배: 포장 방식·크기 등급·전월 물량으로 운임과 포장비를 계산
+      const quote = online && sel.isPlayer && eco.parcel
+        ? parcelQuote(eco.parcel, l.crop, chooseMethod(eco.parcel, cal, l.crop, date.month, s.player.sales.parcelPacking), parcelPrevMonth, region.extraShipping)
+        : undefined;
+      const packAging = quote?.method.transitAging ?? 1, packDamage = quote?.method.damageMultiplier ?? 1;
       if (online && pa) {
         const peak = todays.some((e) => pa.peakEvents.includes(e.id)) ? pa.peakMultiplier : 1;
         if (rng.parcel.next() < Math.min(1, pa.rate * peak * region.deliveryDays)) {
-          if (rng.parcel.next() < Math.min(1, pa.damageShare * l.crop.parcelFragility)) damaged = true;
+          if (rng.parcel.next() < Math.min(1, pa.damageShare * l.crop.parcelFragility * packDamage)) damaged = true;
           else extraDays = 1 + Math.floor(rng.parcel.next() * pa.maxExtraDays);
           if (sel.isPlayer) { if (damaged) rec.arrival.damaged++; else rec.arrival.delayed++; }
         }
       }
       if (online && FI >= 0) {
         const transit = (p: { wear: number; shelf: number; peakShare?: number }) =>
-          arrivalValue(cal, l.crop, p, date.month, region.deliveryDays + extraDays, eco.parcelTransitAging) * (damaged ? pa!.damagedValue : 1);
+          arrivalValue(cal, l.crop, p, date.month, region.deliveryDays + extraDays, eco.parcelTransitAging * (sel.isPlayer ? packAging : 1)) * (damaged ? pa!.damagedValue : 1);
         if (sel.isPlayer && parts[0]) {
           // 오늘 딴 상온 물량은 당일 포장·발송 (게임 회차가 실제 2일이 넘어 회차 노화를 그대로 쓰면 지나치게 상함)
           const p0 = parts[0];
@@ -903,14 +916,17 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.units.online++;
       rec.revenue.online += paid;
       rec.cost.platformFee += paid * (eco.platformFeeRate + eco.paymentFeeRate);
-      rec.cost.packaging += eco.packagingCostPerUnit + brand.packagingExtraPerUnit;
+      const packCost = quote?.packaging ?? eco.packagingCostPerUnit;
+      const shipCost = quote?.shipping ?? eco.shippingCostPerUnit + region.extraShipping;
+      rec.cost.packaging += packCost + brand.packagingExtraPerUnit;
+      if (quote) { parcelThisMonth++; rec.parcel.boxes++; if (quote.method.id !== "basic") rec.parcel.cold++; bump(rec.parcel.tiers, quote.tier.id); }
       // 브랜드 신뢰: 만족한 주문은 쌓이고 실망한 주문은 크게 깎임
       const be = P.brandEquity;
       if (sat >= be.satisfiedAbove) brandEquity += be.perSatisfiedOrder * (be.max - brandEquity); // 높을수록 더디게
       else if (sat < be.disappointedBelow) brandEquity = Math.max(0, brandEquity + be.perDisappointedOrder);
-      rec.cost.shipping += eco.shippingCostPerUnit + region.extraShipping;
-      rec.support.subsidies += support.subsidy("packaging", eco.packagingCostPerUnit, 1, year)
-        + support.subsidy("shipping", eco.shippingCostPerUnit + region.extraShipping, 1, year);
+      rec.cost.shipping += shipCost;
+      rec.support.subsidies += support.subsidy("packaging", packCost, 1, year)
+        + support.subsidy("shipping", shipCost, 1, year);
       settle(day + eco.settlementDays.online, paid * (1 - eco.platformFeeRate - eco.paymentFeeRate));
       if (rotten || damaged) rec.cost.refunds += paid; // 상해서·파손돼 도착: 전액 환불 (수수료·포장·배송비는 이미 나감)
       const hist = recentOnline.get(l.crop.id);

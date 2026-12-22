@@ -4,6 +4,29 @@
   "paymentFeeRate": 0.035,
   "packagingCostPerUnit": 1500,
   "shippingCostPerUnit": 3500,
+  "parcel": {
+    "_note": "택배비 = 전월 물량 계약 기본 단가 + 크기·무게 등급 할증 + 지역 추가 운임(regions.extraShipping, 제주 등). 기본 단가는 한진 원클릭 슬라이딩 운임(세 변 합 100cm·5kg 이하: 전월 30상자 이하 4,500원, 100상자 이하 3,300원, 101상자 이상 2,900원, 501상자 이상 2,650원) 기준. 등급(소형 100cm/5kg, 중형 120cm/15kg, 대형 160cm/25kg)은 한진 방문접수 등급, 할증액은 추정. 참고로 우체국 방문접수(계약 없이) 5kg 5,000원·10kg 8,000원·20kg 10,000원. 포장비: 5kg 과일 골판지 상자 1,000개 이상 제작 2,500~3,000원(농사펀드), 소량 3,150~3,270원 (5kg 넘는 상자는 kg당 증가 폭을 줄임, 10kg 감자·양파 상자 2,000~3,000원대로 추정), 난좌 100개 16,800~22,000원(개당 170~220원), 아이스팩 개당 130~200원. 스티로폼 보냉 상자 값·배송 노화·파손 배수는 추정",
+    "sizeTiers": [
+      { "id": "small", "name": "소형", "maxCm": 100, "maxKg": 5, "surcharge": 0 },
+      { "id": "medium", "name": "중형", "maxCm": 120, "maxKg": 15, "surcharge": 1500 },
+      { "id": "large", "name": "대형", "maxCm": 160, "maxKg": 25, "surcharge": 3500 }
+    ],
+    "volumeRates": [
+      { "minMonthlyBoxes": 0, "base": 4500 },
+      { "minMonthlyBoxes": 31, "base": 3300 },
+      { "minMonthlyBoxes": 101, "base": 2900 },
+      { "minMonthlyBoxes": 501, "base": 2650 }
+    ],
+    "boxCmByKg": [[1, 50], [2, 70], [3, 80], [5, 95], [10, 110], [20, 130]],
+    "icePackCost": 170,
+    "methods": [
+      { "id": "basic", "name": "일반 (골판지 + 완충재)", "boxBase": 400, "boxPerKg": 450, "boxPerKgAbove5": 120, "cushionFragile": 200, "cushionOther": 50, "icePacks": 0, "extraKg": 0.4, "extraCm": 0, "transitAging": 1, "damageMultiplier": 1 },
+      { "id": "cold", "name": "보냉 (스티로폼 + 아이스팩 2개)", "boxBase": 1000, "boxPerKg": 450, "boxPerKgAbove5": 250, "cushionFragile": 200, "cushionOther": 50, "icePacks": 2, "extraKg": 1.0, "extraCm": 15, "transitAging": 0.5, "damageMultiplier": 0.7 }
+    ],
+    "autoColdAboveC": 20,
+    "autoColdMaxShelfDays": 14,
+    "verified": false
+  },
   "parcelAccidents": {
     "_note": "신선 농산물 택배 사고. rate는 1일 배송 한 건당 사고 확률, 배송 일수에 비례하고 명절 물량 폭주 기간(peakEvents)에는 × peakMultiplier. 사고 중 damageShare × 작물 parcelFragility는 파손(눌림·터짐·즙 샘: 가치 × damagedValue, 전액 환불), 나머지는 지연(1~maxExtraDays일 더 걸려 그만큼 더 상함). 모두 추정치: 공식 택배 분실·파손 통계는 낮지만 신선 과일의 무름·눌림 클레임은 훨씬 잦다는 판매자 경험담 수준",
     "rate": 0.03,

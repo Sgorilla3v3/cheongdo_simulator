@@ -48,6 +48,22 @@
 |---|---|---|---|
 {{m.funnel.stages.map(x => `| ${x.name} | ${({ interested: "광고·추천으로 처음 알게 됨", customer: "처음 산 뒤", repeat: `${m.funnel.rules.repeatAfterOrders}번 이상 산 뒤`, advocate: `${m.funnel.rules.advocateAfterOrders}번 이상, 만족도 ${m.funnel.rules.advocateMinSatisfaction} 이상`, churned: `${m.funnel.rules.churnAfterDays}일 넘게 안 사거나, 만족도 ${m.funnel.rules.churnOnSatisfactionBelow} 미만` })[x.id]} | ${x.trustPenalty} | × ${x.priceSensitivityMultiplier} |`).join("\n")}}
 
+### 택배비와 포장비
+
+상자 하나를 보낼 때 드는 돈은 **택배비 + 포장비**입니다. 고객이 내는 배송비({{won(exS.player.customerShippingFee)}})와 별개로 농가가 택배사·자재상에 냅니다.
+
+```
+택배비 = 계약 기본 단가(전월 물량) + 크기·무게 등급 할증 + 지역 추가 운임(제주 {{won(m.regions.regions.find(r => r.id === "jeju").extraShipping)}})
+포장비 = 상자({{c.economy.parcel.methods[0].boxBase}} + {{c.economy.parcel.methods[0].boxPerKg}}원 × kg, 5kg 넘는 부분은 kg당 {{c.economy.parcel.methods[0].boxPerKgAbove5}}원) + 완충재(무른 작물 난좌 {{c.economy.parcel.methods[0].cushionFragile}}원) [+ 보냉: 스티로폼 상자, 아이스팩 {{c.economy.parcel.methods[1].icePacks}}개 × {{c.economy.parcel.icePackCost}}원]
+```
+- **계약 단가**는 전월에 보낸 상자 수로 정해집니다: {{c.economy.parcel.volumeRates.map(r => `${r.minMonthlyBoxes}상자 이상 ${won(r.base)}`).join(", ")}}. 갓 시작한 농가는 비싸고, 물량이 늘면 내려갑니다. 비수기에 물량이 줄면 다음 달 단가가 다시 오릅니다.
+- **등급**: {{c.economy.parcel.sizeTiers.map(x => `${x.name}(${x.maxCm}cm·${x.maxKg}kg 이하, +${won(x.surcharge)})`).join(", ")}}. 세 변 합과 무게 중 하나라도 넘으면 위 등급입니다.
+- **포장 방식** (`sales.parcelPacking`): 일반(basic), 보냉(cold: 배송 중 노화 × {{c.economy.parcel.methods[1].transitAging}}, 파손 × {{c.economy.parcel.methods[1].damageMultiplier}}), auto(그달 기온 {{c.economy.parcel.autoColdAboveC}}℃ 이상이고 상온 보관 {{c.economy.parcel.autoColdMaxShelfDays}}일 이하인 작물만 보냉). 보냉 포장은 무거워져 등급이 올라가기도 합니다. 5kg 과일 상자는 포장재 무게를 더하면 5kg을 넘어 **중형**이 됩니다. 4.5kg으로 담으면 소형에 들어갑니다 (복숭아).
+
+전월 100상자 기준 한 상자 비용:
+
+{{T.parcel(100)}}
+
 - **만족도**는 상자를 **받은 뒤** 매깁니다.
   - 기본 = 0.5 + (품질 − 0.5) + 0.5 × (상품 정보의 신선도 − 0.5) + 0.5 × 이득 ÷ 기준가 (0~1로 자름). 싸게 잘 산 고객이 만족합니다.
   - **배송 중 신선도**: 상자는 상온 택배로 지역 배송 일수(실제 일, 대부분 1일, 호남·강원 2일, 제주 3일)만큼 그달 기온 속도로 상합니다 (택배 노화 배수 {{eco.parcelTransitAging}}).

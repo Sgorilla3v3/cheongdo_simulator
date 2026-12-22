@@ -14,6 +14,7 @@ import type { Crop, Scenario } from "../src/content/schema.ts";
 import { harvestsPerSeason } from "../src/sim/calendar.ts";
 import { arrivalValue, roomAgingRate, roomShelfInMonth, storageDays } from "../src/sim/inventory.ts";
 import { collectorPrice } from "../src/sim/auction.ts";
+import { parcelQuote } from "../src/sim/parcel.ts";
 import { dailyYieldPerPlot, generateFarms, seasonCurve } from "../src/sim/farms.ts";
 import { MarketIndex } from "../src/sim/marketIndex.ts";
 import { NEUTRAL, surplus, type BuyContext } from "../src/sim/market.ts";
@@ -138,6 +139,11 @@ const T = {
     x.name, `${f(x.shelfLifeDays, 0)}일`,
     x.harvestMonths.map((mo) => { const d = roomShelfInMonth(c.calendar, x, mo); return `${mo}월 ${f(d, 1)}일 · ${f(d / perGameDay, 1)}`; }).join(", "),
     (x.shelfNote ?? "추정").replace(/^상온 20℃ 기준 [0-9.]+일, 최상 [0-9.]+일\. /, "")])),
+  /** 작물별 택배 한 상자 비용 (전월 boxes상자 기준, 제주 제외) */
+  parcel: (boxes = 100) => { const p = c.economy.parcel!; return table(["작물", "상품", "상자 (무게·세 변 합)", "등급", "택배비", "일반 포장", "보냉 포장"], c.crops.filter((x) => x.farming).map((x) => {
+    const b = parcelQuote(p, x, p.methods.find((mm) => mm.id === "basic")!, boxes, 0), k = parcelQuote(p, x, p.methods.find((mm) => mm.id === "cold")!, boxes, 0);
+    return [x.name, `${x.farming!.unitKg}kg`, `${f(b.kg, 1)}kg · ${b.cm}cm`, b.tier.name + (k.tier.id !== b.tier.id ? ` (보냉 ${k.tier.name})` : ""), won(b.shipping) + (k.shipping !== b.shipping ? ` / ${won(k.shipping)}` : ""), won(b.packaging), won(k.packaging)];
+  })); },
   auctions: () => table(["판매처", "운영 달", "수수료", "하차비/단위", "거리", "정산", "하루 배정량 (작물당)", "다 채우면 값"], m.auctions.markets.filter((x) => x.active).map((x) => [
     x.name, x.openMonths.length === 12 ? "연중" : months(x.openMonths), pct(x.feeRate), won(x.handlingPerUnit), `${x.distanceKm}km`, `${x.settlementDays}일`,
     x.dailyCapKg === undefined ? "없음" : `${n(x.dailyCapKg)}kg (반시 ${Math.floor(x.dailyCapKg / crop("bansi").farming!.unitKg)}상자)`, x.bulkDiscount ? `−${pct(x.bulkDiscount)}` : "—"])),

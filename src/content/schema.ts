@@ -225,11 +225,41 @@ export const FarmsSchema = z.object({
   }),
 });
 
+export const ParcelSchema = z.object({
+  _note: z.string().optional(),
+  /** 크기(세 변 합 cm)·무게(kg) 등급. 둘 다 들어가는 첫 등급의 할증을 붙임 (위에서부터) */
+  sizeTiers: z.array(z.object({ id: z.string(), name: z.string(), maxCm: z.number().positive(), maxKg: z.number().positive(), surcharge: z.number().min(0) })).min(1),
+  /** 전월 택배 물량(상자)에 따른 계약 기본 단가 (소형 기준). minMonthlyBoxes 오름차순 */
+  volumeRates: z.array(z.object({ minMonthlyBoxes: z.number().int().min(0), base: z.number().min(0) })).min(1),
+  /** 상품 무게(kg) → 상자 세 변 합(cm) [무게 이하, cm] 오름차순 */
+  boxCmByKg: z.array(z.tuple([z.number().positive(), z.number().positive()])).min(1),
+  icePackCost: z.number().min(0),
+  methods: z.array(z.object({
+    id: z.string(), name: z.string(),
+    /** 상자값 = boxBase + boxPerKg × min(kg, 5) + boxPerKgAbove5 × (kg − 5) */
+    boxBase: z.number().min(0), boxPerKg: z.number().min(0), boxPerKgAbove5: z.number().min(0).default(0),
+    /** 완충재: 무른 작물(parcelFragility ≥ 1)은 난좌, 나머지는 비닐 등 */
+    cushionFragile: z.number().min(0), cushionOther: z.number().min(0),
+    icePacks: z.number().int().min(0),
+    /** 포장재 무게·크기 추가 */
+    extraKg: z.number().min(0), extraCm: z.number().min(0),
+    /** 배송 중 노화 배수, 파손 위험 배수 */
+    transitAging: z.number().min(0), damageMultiplier: z.number().min(0),
+  })).min(1),
+  /** auto 포장: 그달 기온이 이 값 이상이고 상온 보관 기간이 autoColdMaxShelfDays 이하인 작물은 보냉 포장 */
+  autoColdAboveC: z.number().default(20),
+  autoColdMaxShelfDays: z.number().default(14),
+  verified: z.boolean().default(false),
+});
+
 export const EconomySchema = z.object({
   platformFeeRate: Unit01,
   paymentFeeRate: Unit01,
+  /** parcel이 없을 때만 쓰는 고정 포장비·택배비 (상자당) */
   packagingCostPerUnit: z.number().min(0),
   shippingCostPerUnit: z.number().min(0),
+  /** 택배비·포장비 계산 (크기·무게 등급, 월 물량 계약 단가, 포장 방식) */
+  parcel: ParcelSchema.optional(),
   /** 택배 배송 중 노화 배수 (상온 택배 1, 아이스팩·냉장 택배는 더 낮게). 배송 일수는 지역별 deliveryDays(실제 일) */
   parcelTransitAging: z.number().min(0).default(1),
   /** 받은 상품 신선도가 상품 정보보다 떨어진 만큼 만족도에서 뺌 (× 이 값). 상해서 도착하면 만족도 0, 환불 */
@@ -409,6 +439,8 @@ export const ScenarioSchema = z.object({
       /** 대형마트·백화점·동네 마트 납품 */
       useRetail: z.boolean().default(true),
       localStoreWhenDaysLeft: z.number().int().min(0),
+      /** 택배 포장 방식: economy.parcel.methods의 id(basic·cold), 또는 auto(더운 달 무른 작물만 보냉) */
+      parcelPacking: z.string().default("basic"),
     }),
   }),
 });

@@ -62,6 +62,7 @@
 기본 만족도 = clamp(0.5 + (품질 − 0.5) + 0.5 (신선도 − 0.5) + 0.5 × 이득 ÷ 기준가, 0, 1)
 도착 가치 = 보관 가치(노화 + 배송 일수 × 그달 상온 노화 속도 × {{eco.parcelTransitAging}} × 보관 기간 ÷ 상온 보관 기간)
 받은 신선도 = 내 신선도 × 도착 가치 (+ 브랜드 보너스)
+택배비 = 계약 기본 단가(전월 상자 수) + 등급 할증(세 변 합·무게) + 지역 추가 운임;  포장비 = boxBase + boxPerKg × kg + 완충재 + 아이스팩 수 × {{c.economy.parcel.icePackCost}}
 택배 사고 확률 = {{eco.parcelAccidents.rate}} × 배송 일수 × (명절 폭주 ? {{eco.parcelAccidents.peakMultiplier}} : 1);  그중 파손 = {{eco.parcelAccidents.damageShare}} × 작물 파손 위험 (가치 × {{eco.parcelAccidents.damagedValue}}, 환불), 나머지 지연 1~{{eco.parcelAccidents.maxExtraDays}}일
 만족도 = 상해서 도착 ? 0 (환불) : max(0, 기본 만족도 − {{eco.arrivalGapWeight}} × max(0, 상품 정보 신선도 − 받은 신선도))
 ```
