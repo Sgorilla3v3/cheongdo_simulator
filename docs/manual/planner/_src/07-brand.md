@@ -1,0 +1,93 @@
+# 07. 단골과 브랜드
+
+## 현실에서는
+
+직거래 농가의 매출은 결국 **다시 사는 고객**에게서 나옵니다. 한 번 산 고객이 인스타그램을 팔로우하고 카카오톡 채널 친구가 되면, 다음 수확 소식을 광고비 없이 전할 수 있습니다. 명절 선물 시즌에는 같은 고객도 예산이 커지고 값을 덜 따집니다. 브랜드는 "청도에서 온 믿을 만한 농가"라는 기억이고, 실망한 주문 한 건이 만족한 주문 여러 건보다 크게 깎습니다.
+
+## 게임 규칙
+
+### 관계 점수와 고객 관리 채널
+
+- 고객은 판매자마다 **관계 점수**(0~{{eco.crm.maxRelation}})를 가집니다. 처음 사면 생기고, 다시 살 때마다 +{{eco.crm.repeatRelation}}, 매일 −{{eco.crm.relationDecayPerDay}}씩 줄어듭니다.
+- 관계 점수는 지불의사 점수에 **관계 가중치(페르소나별) × 관계**로 더해집니다 (05장 공식).
+- 만족도 0.6을 넘는 구매를 하면, 운영 중인 채널마다 **팔로우 성향(페르소나) × 가입률** 확률로 가입합니다.
+
+{{T.crm()}}
+
+가입하면:
+- 관계 점수가 채널 값만큼 오르고, 관계가 아무리 줄어도 **가입 채널 관계 합 × 0.5** 아래로는 안 내려갑니다.
+- 이탈 기준({{m.funnel.rules.churnAfterDays}}일 안 삼)에 채널의 유예 일수가 더해집니다.
+- 가격 민감도에 채널 배수가 곱해집니다 (카카오톡 채널 = 쿠폰·소식).
+- **항상 노출**: 가격 비교에서 밀려도 내 상품이 보입니다 (06장 노출 보정 제외).
+
+### 시즌 이벤트
+
+이벤트 기간에는 대상 페르소나의 필요도·예산·가격 민감도와 대상 작물 선호가 바뀝니다. 대상이 정해진 이벤트(선물 등)는 태그가 맞는 페르소나에만 적용됩니다.
+
+{{T.events()}}
+
+### 브랜드 전략
+
+{{T.brands()}}
+
+- **가격 배수**는 06장의 내 가격에 곱해집니다.
+- **요인 보너스**는 내 상품의 결정 요인 값에 더해집니다 (최대 1). 예: 산지 스토리 → 원산지 +{{brand("origin_story").attributeBonus.origin}}.
+- **이벤트 점수**는 그 종류의 이벤트 기간에 지불의사 점수에 `이벤트 점수 × 브랜드 신뢰`로 더해집니다.
+- **단골 가격 민감도**: 재구매·추천 단계 고객의 가격 민감도를 (1 − 값)배로 낮춥니다.
+- **광고 전환**: 광고 전환율에 (1 + 값 × 브랜드 신뢰)를 곱합니다.
+- **권장 품질**보다 품질이 낮으면 검증 도구가 경고합니다. 비싸게 받으면서 실망시키면 신뢰가 깎입니다.
+
+### 브랜드 신뢰
+
+```
+만족 주문(만족도 > {{m.pricing.brandEquity.satisfiedAbove}}): 신뢰 += {{m.pricing.brandEquity.perSatisfiedOrder}} × ({{m.pricing.brandEquity.max}} − 신뢰)     ← 높을수록 덜 오름
+실망 주문(만족도 < {{m.pricing.brandEquity.disappointedBelow}}): 신뢰 − {{-m.pricing.brandEquity.perDisappointedOrder}}
+매일: 신뢰 − {{m.pricing.brandEquity.decayPerDay}}
+시작 {{m.pricing.brandEquity.initial}}
+```
+실망 한 건은 신뢰 0.3일 때 만족 약 {{Math.round(-m.pricing.brandEquity.perDisappointedOrder / (m.pricing.brandEquity.perSatisfiedOrder * (1 - 0.3)))}}건, 0.8일 때 약 {{Math.round(-m.pricing.brandEquity.perDisappointedOrder / (m.pricing.brandEquity.perSatisfiedOrder * (1 - 0.8)))}}건을 지웁니다.
+
+## 예시 계산
+
+### 2년 뒤 예시 농장의 고객
+
+{{(() => { const cs = exR.customers; const by = {}; for (const cu of cs) by[cu.stage] = (by[cu.stage] ?? 0) + 1; const spend = {}; for (const cu of cs) spend[cu.stage] = (spend[cu.stage] ?? 0) + cu.spend; return table(["퍼널 단계", "고객 수", "누적 구매액", "1인당"], m.funnel.stages.map(s => [s.name, n(by[s.id] ?? 0), man(spend[s.id] ?? 0), by[s.id] ? won((spend[s.id] ?? 0) / by[s.id]) : "—"])); })()}}
+
+{{(() => { const cs = exR.customers.filter(cu => cu.orders > 0); const rep = cs.filter(cu => cu.orders >= 2); const tot = cs.reduce((a, cu) => a + cu.spend, 0); const repSpend = rep.reduce((a, cu) => a + cu.spend, 0); const joins = {}; for (const cu of exR.customers) for (const k of cu.crm) joins[k] = (joins[k] ?? 0) + 1; return [
+`- 이탈 고객 대부분은 관심 단계에서 한 번도 사지 않고 ${m.funnel.rules.churnAfterDays}일이 지난 사람입니다.`,
+`- 한 번 이상 산 고객 ${n(cs.length)}명 중 두 번 이상 산 고객 ${n(rep.length)}명 (${pct(rep.length / cs.length)}). 이들이 온라인 매출의 **${pct(repSpend / tot)}** 를 냈습니다.`,
+`- 고객 관리 채널 가입: ${eco.crm.channels.map(ch => `${ch.name} ${n(joins[ch.id] ?? 0)}명`).join(", ")}`,
+`- 브랜드 신뢰: 시작 ${m.pricing.brandEquity.initial} → 1년 차 말 ${f(Y1.equityEnd)} → 2년 차 말 ${f(Y2.equityEnd)}`,
+].join("\n"); })()}}
+
+### 설날 시즌, 명절 선물 구매자가 내 반시를 볼 때 (선물 브랜드 vs 시장가)
+
+{{(() => { const ev = c.calendar.events.find(e => e.id === "seollal"); const price = crop("bansi").basePrice * eco.outOfSeasonPriceMultiplier; const eqv = 0.6; const rows = [["market", price], ["gift", price * brand("gift").priceIndex]].map(([bid, pr]) => { const b = brand(bid); const attrs = {}; for (const fa of c.factors) attrs[fa.id] = Math.min(1, (exS.player.attributes[fa.id] ?? fa.baseline) + (b.attributeBonus[fa.id] ?? 0)); const st = m.funnel.stages.find(s => s.id === "repeat"); const x = explainBuy("gift_buyer", "bansi", pr, { attrs, ref: price, ctx: { trustPenalty: st.trustPenalty, priceSensitivityMultiplier: st.priceSensitivityMultiplier * ev.priceSensitivityMultiplier * (1 - b.loyalty), relation: 0.3, budgetMultiplier: ev.budgetMultiplier, brandBoost: (b.eventBonus.gift ?? 0) * eqv } }); return [b.name, won(pr), f(x.score, 3), won(x.wtp), won(x.surplus)]; }); return [
+`조건: 재구매 단계, 관계 0.3, 브랜드 신뢰 ${eqv}, 제철 외 기준가 ${won(price)} (반시 ${won(crop("bansi").basePrice)} × ${eco.outOfSeasonPriceMultiplier}). 설날 이벤트: 예산 × ${ev.budgetMultiplier}, 가격 민감도 × ${ev.priceSensitivityMultiplier}.`,
+"",
+table(["브랜드", "판매가", "점수", "지불의사", "이득"], rows),
+"",
+`선물 브랜드는 ${pct(brand("gift").priceIndex - 1)} 비싸게 받지만 품질·원산지 보너스, 이벤트 점수(${brand("gift").eventBonus.gift} × ${eqv}), 단골 가격 민감도 감소(${pct(brand("gift").loyalty)}) 덕에, 이 상황에서는 고객의 이득이 오히려 큽니다. 대신 평소에는 비싼 값 때문에 신규 고객이 덜 들어옵니다 (06장 표에서 온라인 판매량이 가장 적음). 선물 브랜드가 값을 하려면 **명절에 팔 물건**(저장 반시, 선물 세트)이 있어야 합니다.`,
+].join("\n"); })()}}
+
+## 조정 값
+
+| 파일 · 필드 | 지금 값 | 뜻 |
+|---|---|---|
+| `economy.json` `crm.channels[]` | 위 표 | 가입률, 관계, 이탈 유예, 가격 민감도, 항상 노출 |
+| `economy.json` `crm.repeatRelation` · `relationDecayPerDay` | {{eco.crm.repeatRelation}} · {{eco.crm.relationDecayPerDay}} | 관계 증가·감소 |
+| `funnel.json` `rules` | 재구매 {{m.funnel.rules.repeatAfterOrders}}회, 추천 {{m.funnel.rules.advocateAfterOrders}}회, 이탈 {{m.funnel.rules.churnAfterDays}}일 | 퍼널 이동 |
+| `personas.json` `followPropensity` · `reviewPropensity` · `relationWeight` | 페르소나별 | 가입·리뷰 성향, 관계 중요도 |
+| `calendar.json` `events[]` | 위 표 | 시즌 이벤트 |
+| `pricing.json` `brandStrategies[]` · `brandEquity` | 위 표 | 브랜드 전략, 신뢰 |
+
+## 선택과 손익
+
+- **고객 관리 채널을 일찍 열면** (인스타그램은 개인 단계부터) 첫해 고객을 붙잡아 둘 수 있습니다. 비용은 없지만, 게임에서는 게시물 작성 시간(가족 노동)을 붙일 예정입니다.
+- **브랜드 전략은 품질과 맞아야** 합니다. 예시 농장(품질 {{exS.player.attributes.quality}})이 프리미엄·선물을 고르면 권장 품질({{brand("premium").minQuality}})에 못 미쳐, 비싸게 받고 실망시키는 쪽으로 기웁니다 (06장 표에서 브랜드 신뢰가 0.6~0.7로 떨어짐).
+- **산지 스토리**는 원산지를 중시하는 페르소나(특산물 마니아, 건강식)와 축제 이벤트에 강하고 광고 효과가 커서, 품질이 평범한 농가에 맞는 전략입니다.
+
+## 확인 상태
+
+- 관계·채널·이벤트·브랜드 수치는 모두 **게임 밸런스용 추정치**입니다.
+- 이벤트 시기(설·추석·청도반시축제 등)는 실제 일정 기준이며, 수요 배수는 추정치입니다.

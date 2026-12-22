@@ -1,0 +1,102 @@
+# 부록 A. 공식 모음
+
+각 장에 흩어진 공식을 한곳에 모았습니다. 기호 옆 괄호는 설명한 장입니다.
+
+## 시간
+
+```
+게임 일수 = max(1, round(실제 일수 × {{cal.daysPerMonth}} ÷ {{cal.realDaysPerMonth}}))          (01)
+연 비용의 하루 몫 = 연 비용 ÷ {{12 * cal.daysPerMonth}}                                         (01)
+```
+
+## 생산 (02, 03)
+
+```
+1칸 연 수량 = 10a 수량(kg) ÷ 10 ÷ 단위 무게
+1칸 경영비 = 10a 경영비 ÷ 10;  단위당 생산비 = 1칸 경영비 ÷ 1칸 연 수량
+관리분 경영비(달) = 1칸 경영비 × (1 − 수확 작업 비중) × 그 달 작업 비중 × 칸 수
+수확분 경영비 = 1칸 경영비 × 수확 작업 비중 ÷ 1칸 연 수량 × 수확 단위
+오늘 수확 = 칸 수 × 1칸 연 수량 ÷ (수확 달 수 × {{cal.daysPerMonth}}) × 수확기 곡선(달) × 작황(해) × (1 − 못 한 작업 비율)
+수확기 곡선(k번째 달, n달) = (1 + {{c.farms.market.seasonPeakiness}} × (1 − |2(k + 0.5)/n − 1|)) ÷ 평균      (n ≥ 3)
+작황 = exp(N(−σ²/2, σ)),  σ = {{c.farms.market.yearShockSd}}
+```
+
+## 시세 (03)
+
+```
+도매 시세 지수 = clamp((전국 출하 ÷ 평년 출하)^(−{{c.farms.market.flexibility}}) × exp(N(0, {{c.farms.market.dailyNoiseSd}})), {{c.farms.market.minIndex}}, {{c.farms.market.maxIndex}})
+소매 기준가 = 기준가 × 시세 지수의 {{c.farms.market.smoothingDays}}일 지수 이동 평균      (제철 외: 기준가 × {{eco.outOfSeasonPriceMultiplier}})
+경락가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × exp(N(0, {{m.auctions.priceModel.sd}}))
+공판장 순수취가 = 경락가 × (1 − 수수료) − 하차비 − {{m.auctions.transportPerUnitKm}} × 거리(km)
+산지유통인 = 경락 기대가 × {{eco.collector.priceRate}}
+```
+
+## 로컬 판로 (04)
+
+```
+납품가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × 납품가 배수 × (1 + 협상 보정);  순수취가 = 납품가 − 물류비
+직매장 가격 = 소매 기준가 × {{eco.localStore.priceRate}} × (내 가격 ÷ 경쟁 중앙값)
+직매장 한도 = {{eco.localStore.dailyCapPerCrop}} × clamp(1 − {{m.pricing.priceComparison.localElasticity}} × (내 가격 ÷ 중앙값 − 1), {{m.pricing.priceComparison.min}}, {{m.pricing.priceComparison.max}})
+```
+
+## 고객과 광고 (05)
+
+```
+잠재 고객(시도, 페르소나) = 인구 × {{m.regions.scale}} × 페르소나 비율
+거리 효율 = 1 ÷ (1 + 채널 거리 민감도 × km ÷ {{m.ads.distance.halfEfficiencyKm}}) × 배송일 감점 × 운임 감점
+기대 구매자 = 도달 × 몫 × 클릭률 × 전환율 × 단계 신뢰 × (1 + 브랜드 광고 효과 × 신뢰) × 거리 효율 × 남은 잠재 비율 × 가중치(평균 1, sd {{m.ads.randomWeight.sd}})
+관심 고객 = 기대 구매자 ÷ {{m.ads.interestToPurchase}}   (확률적 반올림)
+필요도(품목군) += 필요 속도 × 이벤트 배수 (최대 3);  1 이상이면 구매 시도
+```
+
+## 구매 판단 (05, 06, 07)
+
+```
+점수 = 1 + Σ wᵢ (aᵢ − 기준ᵢ) + 관계 가중치 × 관계 − 퍼널 신뢰 감점 + 브랜드 이벤트 점수 × 신뢰
+지불의사 = 기준가' × 작물 선호 × 이벤트 작물 배수 × 점수
+기준가' = (1 − {{m.pricing.referenceMemory.weight}}) × 소매 기준가 + {{m.pricing.referenceMemory.weight}} × 지난번 낸 값
+치르는 값 = 판매가 + 고객 택배비 + 지역 추가 운임 + {{m.pricing.referenceMemory.lossAversion}} × max(0, 판매가 − 지난번 낸 값)
+가격 민감도' = 개인 가격 민감도 × 퍼널 배수 × 이벤트 배수 × 고객 관리 채널 배수 × (1 − 브랜드 단골 효과, 재구매·추천만)
+이득 = 지불의사 − 가격 민감도' × 치르는 값      (판매가 + 택배비 > 예산 × 이벤트 예산 배수이면 −∞)
+만족도 = clamp(0.5 + (품질 − 0.5) + 0.5 (신선도 − 0.5) + 0.5 × 이득 ÷ 기준가, 0, 1)
+```
+
+## 가격 (06)
+
+```
+추정 시세 = 보는 값 × (1 + 치우침) × N(1, 오차)      (주기마다 갱신)
+내 가격 = 추정 시세 × 브랜드 가격 배수 × 시나리오 배수
+온라인 노출(신규 고객) = clamp(1 − {{m.pricing.priceComparison.sensitivity}} × 가격 민감도 × (내 가격 ÷ 경쟁 중앙값 − 1), {{m.pricing.priceComparison.min}}, {{m.pricing.priceComparison.max}})
+출하 미룸: 오늘 지수 < 최근 7일 평균 × holdBelow 이고 남은 보관 일수 ≥ minDaysLeft
+```
+
+## 브랜드 (07)
+
+```
+만족 주문: 신뢰 += {{m.pricing.brandEquity.perSatisfiedOrder}} × ({{m.pricing.brandEquity.max}} − 신뢰);  실망 주문: 신뢰 −= {{-m.pricing.brandEquity.perDisappointedOrder}};  매일 −{{m.pricing.brandEquity.decayPerDay}}
+관계: 재구매 +{{eco.crm.repeatRelation}}, 채널 가입 +채널 값, 매일 −{{eco.crm.relationDecayPerDay}} (하한 = 가입 채널 관계 합 × 0.5)
+```
+
+## 일손 (03, 08)
+
+```
+가족 하루 시간 = Σ 월 최대 시간 ÷ {{cal.daysPerMonth}}
+E-8 하루 시간 = 인원 × {{eco.labor.seasonalWorker.contractHoursPerMonth}} ÷ {{cal.daysPerMonth}}   (안 써도 임금)
+못 한 비율 = 못 한 시간 ÷ 필요 시간 → 그 비율만큼 오늘 수확 손실
+```
+
+## 저장 (09)
+
+```
+저장 보관 기간 = 게임 일수(장비의 작물 일수 또는 상온 × 기본 배수) × (예냉기 있으면 storedBonus)
+넣는 조건: 빈 용량 ∧ 저장 보관 기간 > 남은 제철 ∧ (지수 ≤ fillBelowIndex, 시세를 매일 보는 경우)
+제철 뒤 하루 방출 = ceil(저장 물량 ÷ 남은 최상품 일수)
+연 감가상각 = 설치비 × 대수 × (1 − 보조율) ÷ 내용연수
+```
+
+## 손익 (10)
+
+```
+농업소득 = 조수입 − 경영비 (감가상각 포함, 가족 노동 제외)
+순수익 = 농업소득 − 가족 노동 시간 × {{won(eco.labor.familyWagePerHour)}}
+```

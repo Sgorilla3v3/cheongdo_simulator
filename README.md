@@ -1,6 +1,7 @@
 # 청도 농장 경제 시뮬레이터 (프로토타입)
 
 설계 진행 보고: [docs/DESIGN.md](docs/DESIGN.md)
+규칙 설명서 (기획자 노트, 창업 단계 순, 숫자 자동 생성): [docs/manual/](docs/manual/README.md) — `npm run manual`로 다시 만듭니다.
 
 화면 없이 경제 규칙만 돌려 보는 도구입니다. 나중에 게임의 `shared/economy`로 옮겨 씁니다.
 

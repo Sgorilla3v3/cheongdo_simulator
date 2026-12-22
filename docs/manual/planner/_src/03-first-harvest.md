@@ -1,0 +1,119 @@
+# 03. 첫 수확
+
+## 현실에서는
+
+수확기에는 같은 작물이 전국에서 한꺼번에 나오므로 값이 내려갑니다. 풍년이면 내 수확도 많지만 값이 떨어지고, 흉년이면 반대입니다. 갓 시작한 농가는 판로가 없어 대부분 **산지 공판장**(농협 경매)에 내고, 일부는 밭째로 **산지유통인**(수집상)에게 넘깁니다. 수확 일손은 가족으로 버티다 모자라면 인력사무소나 공공형 계절근로로 채웁니다.
+
+## 게임 규칙
+
+### 수확량
+
+```
+오늘 수확량 = 밭 칸 수 × 1칸 하루 평균 수량 × 수확기 곡선(달) × 그해 작황
+```
+- **1칸 하루 평균 수량** = 1칸 연 수량 ÷ (수확 달 수 × {{cal.daysPerMonth}}일).
+- **수확기 곡선**: 수확 달이 3개 이상이면 가운데 달이 많고 처음·끝 달이 적습니다 (뾰족함 `seasonPeakiness` = {{c.farms.market.seasonPeakiness}}). 평균은 1입니다.
+- **그해 작황**: 작물·해마다 평균 1의 무작위 배수 (표준편차 {{c.farms.market.yearShockSd}}). **모든 농가에 같은 값**이 적용되므로, 내가 풍년이면 경쟁 농가도 풍년이고 시세가 내려갑니다.
+- 소수점 아래는 다음 날로 넘깁니다 (매일 정수 단위로 수확).
+
+### 도매 시세 (시세 지수)
+
+```
+오늘 시세 지수 = (오늘 전국 출하량 ÷ 평년 출하량) ^ (−{{c.farms.market.flexibility}}) × 하루 변동
+```
+- 전국 출하량 = 경쟁 농가 풀(약 {{n(exR.farms.length)}}곳, 실제 농가의 1/1000)의 공판장 출하분 × 수확기 곡선 × 작황 + **전날 내가 공판장에 낸 물량**. 내가 많이 내면 다음 날 값이 내려갑니다.
+- 하루 변동: 표준편차 {{c.farms.market.dailyNoiseSd}}. 지수는 {{c.farms.market.minIndex}}~{{c.farms.market.maxIndex}} 사이로 자릅니다.
+- 소매 기준가(고객이 생각하는 값)는 지수의 {{c.farms.market.smoothingDays}}일 이동 평균을 씁니다. 도매는 매일 출렁이고 소매는 천천히 따라갑니다.
+- 제철이 아니면 지수는 1이고, 대신 제철 외 배수 {{eco.outOfSeasonPriceMultiplier}}를 씁니다 (09장).
+
+### 공판장 경락가
+
+```
+경락 기대가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}}
+오늘 경락가 = 경락 기대가 × 하루 변동 (표준편차 {{m.auctions.priceModel.sd}}, 품위·경매 분위기)
+내 손에 남는 값 = 경락가 × (1 − 수수료) − 하차비 − 운송비(단위당 {{m.auctions.transportPerUnitKm}}원 × 거리)
+```
+{{m.auctions.priceModel.baseRate}}은 소비자가 대비 산지 경락가 비율입니다. 기준가는 이 비율로 소득자료집의 kg당 농가 단가와 맞췄습니다.
+
+{{T.auctions()}}
+
+### 일손 배분
+
+오늘 필요한 작업 시간(관리분 + 수확분 + 가격 조사)을 아래 순서로 채웁니다.
+
+1. **가족**: 가족 월 시간 합 ÷ {{cal.daysPerMonth}}일까지
+2. **계약한 계절근로자(E-8)**: 계약 시간까지. 일이 없어도 임금을 줍니다 (08장)
+3. **하루 단위 인력**: 싼 곳부터, 그 달에 구할 수 있는 시간까지
+4. 그래도 남으면 **못 한 작업**. 못 한 비율만큼 **오늘 수확을 놓칩니다** (밭에서 물러지거나 떨어짐)
+
+{{T.dayLabor()}}
+
+농번기({{eco.labor.peakMonths.join("·")}}월)에는 일용 시급이 오르고 구할 수 있는 시간이 줄어듭니다.
+
+### 출하 봇: 어디로 팔까
+
+매일 수확 뒤 창고를 봅니다.
+1. 온라인 판매를 하면 **최근 7일 하루 평균 온라인 판매량 × `onlineReserveDays`({{exS.player.sales.onlineReserveDays}}일)** 만큼 남겨 둡니다.
+2. 나머지를 **오늘 순수취가(단위당 내 손에 남는 값)가 높은 판매처부터** 한도까지 냅니다: 공판장 · 유통업체 납품 · 직매장 · 산지유통인.
+3. 남은 보관 기간이 `localStoreWhenDaysLeft`({{exS.player.sales.localStoreWhenDaysLeft}}일) 이하인 재고는 같은 순서로 처분합니다.
+4. 보관 기간이 지나면 폐기합니다.
+
+산지유통인은 어떤 작물이든, 언제든, 얼마든 사 가지만 경락 기대가의 **{{pct(eco.collector.priceRate)}}** 만 줍니다 (정산 즉시). 다른 판로가 다 찼을 때의 마지막 출구입니다.
+
+## 예시 계산
+
+### 복숭아 수확량 (1년 차)
+
+- 밭 {{exS.player.plots.peach}}칸 × 1칸 하루 평균 {{f(dailyYieldPerPlot("peach"), 3)}}박스 = 하루 평균 {{f(exS.player.plots.peach * dailyYieldPerPlot("peach"), 1)}}박스
+- 수확기 곡선: {{crop("peach").harvestMonths.map(mo => `${mo}월 × ${f(seasonCurve("peach", mo))}`).join(", ")}}
+- 1년 차 작황 × {{f(yearShock("peach", 1))}}, 2년 차 × {{f(yearShock("peach", 2))}} (반시는 1년 차 × {{f(yearShock("bansi", 1))}}, 2년 차 × {{f(yearShock("bansi", 2))}})
+- 그래서 1년 차 8월 하루 수확량 ≈ {{f(exS.player.plots.peach * dailyYieldPerPlot("peach") * seasonCurve("peach", 8) * yearShock("peach", 1), 1)}}박스
+
+### 어느 하루: 1년 차 7월 3일
+
+{{(() => { const d = day(44); const idx = d.marketIndex["peach"]; const p = crop("peach"); const exp = p.basePrice * idx * m.auctions.priceModel.baseRate; const mk = market(d.auctionSales.find(a => a.crop === "peach")?.market ?? "saecheongdo"); const net = exp * (1 - mk.feeRate) - mk.handlingPerUnit - m.auctions.transportPerUnitKm * mk.distanceKm; const lines = [
+`- 복숭아 시세 지수 **${f(idx)}** → 경락 기대가 ${won(p.basePrice)} × ${f(idx)} × ${m.auctions.priceModel.baseRate} = **${won(exp)}**`,
+`- 그날 순수취가가 가장 높은 공판장 ${mk.name}: 수수료 ${pct(mk.feeRate)}, 하차 ${won(mk.handlingPerUnit)}, 운송 ${won(m.auctions.transportPerUnitKm * mk.distanceKm)} → 순수취가 **${won(net)}**`,
+`- 산지유통인: ${won(exp)} × ${eco.collector.priceRate} = ${won(exp * eco.collector.priceRate)}`,
+`- 이날 실제 공판장 출하: ${d.auctionSales.map(a => `${crop(a.crop).name} ${a.qty}단위 @ ${won(a.price)} (${market(a.market).name})`).join(", ") || "없음"}`,
+`- 이날 납품: ${d.retailSales.map(a => `${crop(a.crop).name} ${a.qty}단위 @ ${won(a.price)} (${c.sellerTypes.find(x => x.id === a.buyer).name})`).join(", ") || "없음"}`,
+`- 일손: 필요 ${f(d.labor.required, 1)}시간 = 가족 ${f(d.labor.family, 1)} + 일용 ${f(d.labor.day, 1)} + 못 함 ${f(d.labor.shortage, 1)}`,
+]; return lines.join("\n"); })()}}
+
+경락가는 하루 변동 때문에 기대가와 다릅니다. 납품가는 시세 지수를 따라가지만 하루 변동이 없습니다 (04장).
+
+### 1년 차 판매처별 결과
+
+{{table(["판매처", "수량", "매출", "단위당"], [["온라인", Y1.units.online, Y1.rev.online], ["공판장·도매시장", Y1.units.auction, Y1.rev.auction], ["유통업체 납품", Y1.units.retail, Y1.rev.retail], ["직매장", Y1.units.local, Y1.rev.local], ["산지유통인", Y1.units.collector, Y1.rev.collector]].map(([k, u, r]) => [k, n(u), man(r), u ? won(r / u) : "—"]))}}
+
+공판장이 수량의 {{pct(Y1.units.auction / Y1.units.produced)}}를 받습니다. 온라인 단위당 값이 높은 것은 고객이 낸 택배비가 매출에 들어가고, 판매가 자체도 소매가이기 때문입니다 (대신 수수료·포장·택배비가 나감).
+
+### 일손
+
+1년 차 필요 노동 {{n(Y1.labor.required)}}시간 중 가족이 {{n(Y1.labor.family)}}시간을 했습니다. 부부 월 {{exS.player.profile.family.reduce((a, x) => a + x.maxHoursPerMonth, 0)}}시간이면 1.85ha 과수원은 고용 없이 됩니다. 가장 바쁜 5월(적과)과 10월(반시 수확)에도 가족 시간 안입니다. 혼자라면 이야기가 다릅니다 (08장).
+
+## 조정 값
+
+| 파일 · 필드 | 지금 값 | 뜻 |
+|---|---|---|
+| `farms.json` `market.flexibility` | {{c.farms.market.flexibility}} | 가격 신축성. 클수록 물량에 값이 크게 흔들림 |
+| `farms.json` `market.seasonPeakiness` | {{c.farms.market.seasonPeakiness}} | 수확기 곡선의 뾰족함 |
+| `farms.json` `market.yearShockSd` | {{c.farms.market.yearShockSd}} | 해마다 작황 변동 |
+| `farms.json` `market.dailyNoiseSd` · `smoothingDays` | {{c.farms.market.dailyNoiseSd}} · {{c.farms.market.smoothingDays}}일 | 하루 변동, 소매 기준가 이동 평균 |
+| `auctions.json` `priceModel` | 비율 {{m.auctions.priceModel.baseRate}}, 변동 {{m.auctions.priceModel.sd}} | 경락가 |
+| `auctions.json` `markets[]` | 위 표 | 운영 달, 수수료, 하차비, 거리, 정산 |
+| `economy.json` `collector.priceRate` | {{eco.collector.priceRate}} | 산지유통인 값 |
+| `economy.json` `labor.dayLabor[]` · `peakMonths` | 위 표 | 하루 단위 인력 |
+| 시나리오 `sales` | 예비 {{exS.player.sales.onlineReserveDays}}일, 공판장 {{exS.player.sales.useAuction ? "씀" : "안 씀"}}, 납품 {{exS.player.sales.useRetail ? "씀" : "안 씀"}} | 출하 봇 설정 |
+
+## 선택과 손익
+
+- **온라인 예비 일수**를 늘리면 품절로 놓치는 주문이 줄지만, 오래 둔 재고의 신선도가 떨어지고 일부는 직매장·산지유통인으로 헐값에 나갑니다.
+- **공판장을 끄면** 물량이 납품·직매장 한도에 막혀 산지유통인으로 몰립니다. 소규모 직거래 농가가 아니면 손해입니다.
+- **풍년**에는 수량이 늘어도 값이 떨어져 매출이 생각만큼 늘지 않습니다. 이때 저장고가 값을 합니다 (09장).
+
+## 확인 상태
+
+- 가격 신축성 {{c.farms.market.flexibility}}, 경락 비율 {{m.auctions.priceModel.baseRate}}: 추정치 (KAMIS·도매시장 경락 자료로 맞출 예정).
+- 청도 공판장 3곳은 보도로 확인, 취급 품목·운영 달·수수료는 추정치. 대구 북부 도매시장 수수료는 청과 법정 상한 7%.
+- 노임: 공공형 계절근로 시급, 일용 시급은 추정치 (`labor.verified: false`).
