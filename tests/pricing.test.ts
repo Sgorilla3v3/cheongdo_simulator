@@ -98,7 +98,7 @@ describe("브랜드 전략", () => {
   it("브랜드 포장비가 온라인 주문마다 붙는다", () => {
     // 상자값은 작물·포장 방식마다 다르므로, 고정 포장비(parcel 없음)로 브랜드 추가분만 비교
     const fixed = { ...c, economy: { ...c.economy, parcel: undefined } };
-    const runFixed = (brand: string) => { const s = scenario(); s.player.pricing = { mode: "followMarket", intel: "auction_watch", brand }; return simulate(fixed, m, s).days; };
+    const runFixed = (brand: string) => { const s = scenario(); s.player.pricing = { mode: "followMarket", intel: "auction_watch", brand }; s.player.sales.onlinePackKg = {}; return simulate(fixed, m, s).days; };
     const market = runFixed("market");
     const gift = runFixed("gift");
     const extra = m.pricing.brandStrategies.find((x) => x.id === "gift")!.packagingExtraPerUnit;

@@ -56,7 +56,7 @@ describe("택배비·포장비 계산", () => {
 describe("온라인 상품 무게 선택", () => {
   const run = (pk?: number) => {
     const s = { ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 2, seed: 7 };
-    if (pk) s.player.sales.onlinePackKg = { bansi: pk };
+    s.player.sales.onlinePackKg = pk ? { bansi: pk } : {};
     return simulate(c, m, s).days.filter((d) => [10, 11].includes(d.month));
   };
   const base = run(), small = run(4.5);

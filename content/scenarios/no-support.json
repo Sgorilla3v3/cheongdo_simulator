@@ -92,6 +92,7 @@
       "onlineReserveDays": 4,
       "useAuction": true,
       "localStoreWhenDaysLeft": 1,
+      "onlinePackKg": { "bansi": 4.5 },
       "useRetail": true
     },
     "orchardAgeYears": 8,
