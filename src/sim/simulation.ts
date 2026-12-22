@@ -465,6 +465,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       }
     }
     const playerListings = new Map<number, Listing[]>(); // category → 플레이어 온라인 상품
+    /** 플레이어 온라인 상품을 지금 재고·신선도로 다시 만듦 (회차마다) */
+    const buildPlayerListings = () => {
+    playerListings.clear();
     if (player.channels.includes("online")) {
       for (const cropId of inv.cropIds()) {
         const crop = crops.get(cropId)!;
@@ -480,6 +483,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         });
       }
     }
+    };
+    buildPlayerListings();
 
     // 3) 홍보·광고 캠페인 → 새 고객 (관심 이상은 개인 고객으로 생성)
     for (const camp of s.player.campaigns) {
@@ -527,8 +532,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
 
     // 4-b) 나를 아는 개인 고객의 구매 결정 (플레이어와 NPC가 경쟁)
+    // 하루 한 번 결정하되, 고객을 회차(오전·오후)로 나눠 그 회차의 재고·신선도로 삼
     const order = rng.demand.shuffle(customers.slice());
-    for (const cu of order) {
+    const S = inv.sessions;
+    const demandRound = (session: number) => {
+    for (let oi = session; oi < order.length; oi += S) {
+      const cu = order[oi]!;
       const fx = fxOf(cu.personaIndex);
       for (let ci = 0; ci < c.categories.length; ci++) {
         if (cu.needRate[ci] === 0) continue;
@@ -542,6 +551,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         cu.need[ci]! -= 1;
       }
     }
+    };
+    demandRound(0);
 
     // 5) 판매 전략: 온라인 예비분을 남기고 나머지는 오늘 순수취가가 높은 판매처부터
     //    (공판장 · 유통업체 납품 · 로컬푸드 직매장). 임박 재고도 같은 순서로 처분
@@ -673,6 +684,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const avg = h.slice(0, -1).reduce((a, b) => a + b, 0) / (h.length - 1);
       return today < avg * st.holdBelow;
     };
+    /** 회차 길이 기준 임박 물량: 다음 판매 회차 전에 상하는 것 */
+    const expireLimit = s.player.sales.localStoreWhenDaysLeft / S;
     for (const cropId of inv.cropIds()) {
       const hist = recentOnline.get(cropId) ?? [];
       const avg = hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : 0;
@@ -705,9 +718,21 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         excess -= Math.max(0, keep);
       }
       if (excess > 0) ship(cropId, excess);
-      ship(cropId, inv.expiring(cropId, day, s.player.sales.localStoreWhenDaysLeft));
+      // 내일 아침 전에 상할 물량은 오늘 남은 회차의 온라인 주문에 쓸 만큼만 남기고 지금 처분 (기다리면 신선도만 떨어짐)
+      const dying = inv.expiring(cropId, day, s.player.sales.localStoreWhenDaysLeft);
+      const laterNeed = player.channels.includes("online") ? Math.ceil(avg * Math.max(1, s.player.sales.onlineReserveDays) * (S - 1) / S) : 0;
+      ship(cropId, Math.max(inv.expiring(cropId, day, expireLimit), dying - laterNeed));
     }
     for (const [, q] of inv.discardExpired(day)) rec.units.spoiled += q;
+    // 다음 회차들 (오후): 노화 → 남은 고객 주문 → 다음 회차 전에 상할 물량 처분. 공판장·납품 하루 한도는 이어서 씀
+    for (let k = 1; k < S; k++) {
+      inv.nextSession();
+      for (const [, q] of inv.discardExpired(day)) rec.units.spoiled += q;
+      buildPlayerListings();
+      demandRound(k);
+      for (const cropId of inv.cropIds()) ship(cropId, inv.expiring(cropId, day, expireLimit));
+      for (const [, q] of inv.discardExpired(day)) rec.units.spoiled += q;
+    }
 
     // 6) 관계 감소, 이탈, 추천
     for (const cu of customers) {

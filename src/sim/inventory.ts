@@ -69,16 +69,23 @@ export class Inventory {
   private readonly perDay: number;
   constructor(private cal: Calendar, private crops: Map<string, Crop>) {
     this.perDay = cal.realDaysPerMonth / cal.daysPerMonth;
+    this.sessions = cal.sessionsPerDay ?? 1;
   }
 
-  /** 하루 시작: 달을 정하고, 어제 하루만큼 모든 묶음을 노화시킴 (상온은 그 달 기온 반영) */
+  /** 하루 시작: 달을 정하고, 어제 마지막 회차부터 지난 시간만큼 노화시킴 (상온은 그 달 기온 반영) */
   startDay(month: number, age = true) {
     this.month = month;
     this.precoolLeftKg = this.precoolCapKg;
     this.notPrecooledKg = 0;
-    if (!age) return;
-    for (const bs of this.batches.values()) for (const b of bs) b.wear += this.perDay * this.rate(b);
+    if (age) this.nextSession();
   }
+  /** 다음 판매 회차로: 회차 하나(게임 하루 ÷ sessionsPerDay)만큼 노화 */
+  nextSession() {
+    const step = this.perDay / this.sessions;
+    for (const bs of this.batches.values()) for (const b of bs) b.wear += step * this.rate(b);
+  }
+  /** 하루 판매 회차 수 */
+  readonly sessions: number;
   private rate(b: Batch): number { return b.store === "room" ? roomAgingRate(this.cal, this.month) : 1; }
   /** 이 묶음이 만료될 때까지 남은 게임 일수 (오늘 속도 기준) */
   private daysLeft(b: Batch): number { return (b.shelf - b.wear) / (this.perDay * this.rate(b)); }

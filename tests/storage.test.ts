@@ -192,9 +192,12 @@ describe("계절에 따른 상온 노화", () => {
     const rt = c.calendar.roomTemperature!;
     const cal = { ...c.calendar, roomTemperature: { ...rt, monthlyC: rt.monthlyC.map(() => rt.referenceC) } };
     expect(roomShelfInMonth(cal, strawberry, 4)).toBeCloseTo(strawberry.shelfLifeDays, 9);
-    // 4일짜리 복숭아는 게임 하루(약 4.3일)가 지나면 상함 — 예전처럼 2게임일(8.6일)로 늘지 않음
+    // 4일짜리 복숭아: 오전 수확분은 오후(실제 약 2.1일 뒤)까지 남고, 다음 날 아침(약 4.3일 뒤)에는 상함
     const inv = new Inventory(cal, crops);
+    expect(inv.sessions).toBe(2);
     inv.add("peach", 1, 0);
+    inv.nextSession();
+    expect(inv.discardExpired(0).get("peach")).toBeUndefined();
     inv.startDay(7);
     expect(inv.discardExpired(1).get("peach")).toBe(1);
   });

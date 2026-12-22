@@ -27,6 +27,8 @@ export const EventSchema = z.object({
 export const CalendarSchema = z.object({
   daysPerMonth: z.number().int().min(1),
   realDaysPerMonth: z.number().int().min(1),
+  /** 게임 하루를 몇 번에 나눠 파는지 (2 = 오전·오후). 신선도는 회차마다 쌓임 */
+  sessionsPerDay: z.number().int().min(1).max(4).default(1),
   /** 상온 창고 온도와 노화 속도. 작물 shelfLifeDays는 referenceC에서 잰 상온 보관 일수 */
   roomTemperature: z.object({
     monthlyC: z.array(z.number()).length(12),

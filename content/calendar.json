@@ -1,6 +1,7 @@
 {
   "daysPerMonth": 7,
   "realDaysPerMonth": 30,
+  "sessionsPerDay": 2,
   "roomTemperature": {
     "monthlyC": [
       0.9,
