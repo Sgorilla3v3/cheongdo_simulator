@@ -1,7 +1,7 @@
 import type { Content, FunnelStageId, Marketing, Scenario, Stage } from "../content/schema.ts";
 import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisition.ts";
 import { auctionPrice, bulkFactor, openAuctionMarkets } from "./auction.ts";
-import { dateOf, harvestsPerSeason, inSeason, toGameDays } from "./calendar.ts";
+import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
 import { Inventory, storageDays } from "./inventory.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
@@ -180,7 +180,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     return inv.installed().some((u) => {
       const eq = c.storage.find((x) => x.id === u.id)!;
       const d = storageDays(eq, crop);
-      return d > crop.shelfLifeDays && toGameDays(cal, Math.round(d * bonus)) > daysLeftInSeason;
+      return d > crop.shelfLifeDays && (d * bonus * cal.daysPerMonth) / cal.realDaysPerMonth > daysLeftInSeason;
     });
   };
   const playerBook = new Map<string, { price: number; estimate: number; season: boolean; day: number; market: number }>();
@@ -236,6 +236,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
     const year = date.year;
+    inv.startDay(date.month, day > 0);
     market.update(date.month, year, auctionYesterday, rng.market);
     auctionYesterday = new Map();
     for (const crop of c.crops) if (inSeason(crop, date.month)) rec.marketIndex[crop.id] = market.index.get(crop.id) ?? 1;

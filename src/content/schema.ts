@@ -27,6 +27,16 @@ export const EventSchema = z.object({
 export const CalendarSchema = z.object({
   daysPerMonth: z.number().int().min(1),
   realDaysPerMonth: z.number().int().min(1),
+  /** 상온 창고 온도와 노화 속도. 작물 shelfLifeDays는 referenceC에서 잰 상온 보관 일수 */
+  roomTemperature: z.object({
+    monthlyC: z.array(z.number()).length(12),
+    referenceC: z.number(),
+    q10: z.number().min(1),
+    minRate: z.number().positive().default(0.3),
+    maxRate: z.number().positive().default(3),
+    verified: z.boolean().default(false),
+    source: z.string().optional(),
+  }).optional(),
   events: z.array(EventSchema),
 });
 
@@ -82,9 +92,12 @@ export const CropSchema = z.object({
   harvestShare: Unit01.default(0.4),
   /** 관리 작업의 달별 몫 (index 0 = 1월, 합계 1). 자동 계산, 기본은 12개월 고르게 */
   careShare: z.array(z.number().min(0)).length(12).default(Array.from({ length: 12 }, () => 1 / 12)),
-  shelfLifeDays: z.number().int().positive(),
+  /** 상온 보관 일수 (calendar.roomTemperature.referenceC 기준, 실제 일수) */
+  shelfLifeDays: z.number().positive(),
+  /** 보관 일수 근거 */
+  shelfNote: z.string().optional(),
   /** 실제 일수: 수확 후 최상 가치 유지 기간. 이후 shelfLifeDays까지 minValue로 하락 */
-  peakDays: z.number().int().min(0).optional(),
+  peakDays: z.number().min(0).optional(),
   minValue: Unit01.default(0.5),
   /** 생산 단가 구성 비율 (없으면 economy.costShares) */
   costShares: z.record(z.string(), Unit01).optional(),

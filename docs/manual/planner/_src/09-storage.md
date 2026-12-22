@@ -10,7 +10,7 @@
 
 {{T.storage()}}
 
-- **보관 기간(게임 일)** = 실제 일수 × {{cal.daysPerMonth}} ÷ {{cal.realDaysPerMonth}}. 작물별로 따로 적은 값이 없으면 상온 보관 기간 × 기본 배수.
+- **보관 기간**은 실제 일수로 적고, 묶음마다 쌓인 노화도 실제 일수로 셉니다 (게임 하루 = 실제 {{f(perGameDay, 2)}}일). 저장고는 온도가 일정해 하루에 {{f(perGameDay, 2)}}일씩, 상온은 그 달 기온에 따라 빠르거나 느리게 쌓입니다 (03장). 작물별로 따로 적은 값이 없으면 상온 보관 기간 × 기본 배수.
 - **최상품 유지 비율**: 보관 기간 중 이 비율까지는 상품 가치가 최상, 그 뒤로 떨어집니다. 상온은 작물의 최상품 일수를 씁니다.
 - 예냉기는 용량이 없습니다. 있으면 저장고에 못 들어간 수확물도 상온 보관 기간이 × {{eq("precooler").defaultMultiplier}}, 저장고에 넣은 물량은 보관 기간 × {{eq("precooler").storedBonus}}.
 - CA 저장고는 작물별 기간을 적은 작물만 받습니다.
@@ -46,11 +46,11 @@
 
 ### 반시 한 상자의 길
 
-{{(() => { const b = crop("bansi"); const cold = eq("cold_storage"); const pre = eq("precooler"); const room = b.shelfLifeDays; const coldDays = storageDays(cold, b); return [
-`- 상온: 보관 ${room}게임일 (예냉기 있으면 × ${pre.defaultMultiplier} = ${Math.round(room * pre.defaultMultiplier)}게임일)`,
-`- 저온저장고: 실제 ${cold.days.bansi}일 → **${coldDays}게임일**, 예냉 후 넣으면 × ${pre.storedBonus} = ${Math.round(coldDays * pre.storedBonus)}게임일. 최상품은 그중 ${pct(cold.peakShare)}`,
-`- CA 저장고: 실제 ${eq("ca_storage").days.bansi}일 → ${storageDays(eq("ca_storage"), b)}게임일`,
-`- 반시 제철은 ${b.harvestMonths.join("·")}월. 10월 첫날 수확한 상자는 제철이 ${b.harvestMonths.length * cal.daysPerMonth}게임일 남았으므로 저온저장고(${coldDays}일)에 넣을 수 있습니다.`,
+{{(() => { const b = crop("bansi"); const cold = eq("cold_storage"); const pre = eq("precooler"); const coldDays = storageDays(cold, b); const g = (d) => f(d / perGameDay, 1); return [
+`- 상온 (20℃ 기준 ${b.shelfLifeDays}일): 10월 기온이면 실제 ${f(roomShelfInMonth("bansi", 10), 1)}일 = ${g(roomShelfInMonth("bansi", 10))}게임일, 11월이면 ${f(roomShelfInMonth("bansi", 11), 1)}일 = ${g(roomShelfInMonth("bansi", 11))}게임일. 예냉기가 있으면 × ${pre.defaultMultiplier}`,
+`- 저온저장고: 실제 ${coldDays}일 = **${g(coldDays)}게임일** (온도가 일정해 달과 무관), 예냉 후 넣으면 × ${pre.storedBonus}. 최상품은 그중 ${pct(cold.peakShare)}`,
+`- CA 저장고: 실제 ${storageDays(eq("ca_storage"), b)}일 = ${g(storageDays(eq("ca_storage"), b))}게임일`,
+`- 반시 제철은 ${b.harvestMonths.join("·")}월(${b.harvestMonths.length * cal.daysPerMonth}게임일). 저장고에는 **제철이 끝난 뒤까지 버틸 때만** 넣으므로, 저온저장고(${g(coldDays * pre.storedBonus)}게임일, 예냉 포함)에는 제철이 ${Math.floor(coldDays * pre.storedBonus / perGameDay)}게임일 이하로 남은 날, 곧 ${(() => { const left = b.harvestMonths.length * cal.daysPerMonth - Math.floor(coldDays * pre.storedBonus / perGameDay); const mo = b.harvestMonths[Math.floor(left / cal.daysPerMonth)]; return `${mo}월 ${left % cal.daysPerMonth + 1}일`; })()}부터 수확한 상자만 들어갑니다. 그 전 수확분은 상온(또는 예냉)으로 제철 안에 팝니다.`,
 `- 12월에 풀면 기준가 ${won(b.basePrice)} × ${eco.outOfSeasonPriceMultiplier} = ${won(b.basePrice * eco.outOfSeasonPriceMultiplier)} 기준으로 팝니다. 대구 도매시장 경락 기대가는 × ${m.auctions.priceModel.baseRate} = ${won(b.basePrice * eco.outOfSeasonPriceMultiplier * m.auctions.priceModel.baseRate)}`,
 `- 2년 차 수확기 반시 시세 지수는 풍년(작황 × ${f(yearShock("bansi", 2))})이라 평균 ${f((() => { const xs = exR.days.slice(84).filter(d => b.harvestMonths.includes(d.month)).map(d => d.marketIndex.bansi); return xs.reduce((a, x) => a + x, 0) / xs.length; })())}. 같은 상자를 수확기에 팔았을 때보다 상자당 경락 기대가가 약 ${won(b.basePrice * m.auctions.priceModel.baseRate * (eco.outOfSeasonPriceMultiplier - (() => { const xs = exR.days.slice(84).filter(d => b.harvestMonths.includes(d.month)).map(d => d.marketIndex.bansi); return xs.reduce((a, x) => a + x, 0) / xs.length; })()))} 높습니다.`,
 ].join("\n"); })()}}

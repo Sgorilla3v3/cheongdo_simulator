@@ -197,6 +197,8 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     for (const k of Object.keys(crop.supply.regionWeights)) if (k !== "*" && !regionIds.has(k)) err(`작물 ${crop.id}: 재배 지역에 없는 지역 '${k}'`);
     if (!crop.supply.verified) warn(`작물 ${crop.id}: 재배 농가 비율·지역 분포 미검증`);
   }
+  if (!c.calendar.roomTemperature) warn("calendar.roomTemperature가 없어 상온 노화가 계절과 무관함");
+  else if (!c.calendar.roomTemperature.verified) warn("상온 창고 월 기온·q10 미검증");
   for (const mk of m.auctions.markets) {
     for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);
     if (!mk.verified) warn(`공판장 ${mk.id}: 운영 정보 미검증`);

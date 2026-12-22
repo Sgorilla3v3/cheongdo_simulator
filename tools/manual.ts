@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
 import type { Crop, Scenario } from "../src/content/schema.ts";
 import { harvestsPerSeason } from "../src/sim/calendar.ts";
-import { storageDays } from "../src/sim/inventory.ts";
+import { roomAgingRate, roomShelfInMonth, storageDays } from "../src/sim/inventory.ts";
 import { dailyYieldPerPlot, generateFarms, seasonCurve } from "../src/sim/farms.ts";
 import { MarketIndex } from "../src/sim/marketIndex.ts";
 import { NEUTRAL, surplus, type BuyContext } from "../src/sim/market.ts";
@@ -131,6 +131,11 @@ const T = {
       : e.type === "reimburse" ? `${e.target} 비용 ${pct(e.rate)} 환급 (연 ${man(e.annualCap)} 한도)`
       : `${e.target} 단위당 ${won(e.amount)} (연 ${man(e.annualCap)} 한도)`).join(" + "),
   ])),
+  /** 작물별 수확 달 상온 보관 일수 (실제 일 / 게임 일) */
+  freshness: () => table(["작물", "20℃ 기준", "수확 달별 상온에서 버티는 기간 (실제 일 · 게임 일)", "근거"], c.crops.map((x) => [
+    x.name, `${f(x.shelfLifeDays, 0)}일`,
+    x.harvestMonths.map((mo) => { const d = roomShelfInMonth(c.calendar, x, mo); return `${mo}월 ${f(d, 1)}일 · ${f(d / perGameDay, 1)}`; }).join(", "),
+    (x.shelfNote ?? "추정").replace(/^상온 20℃ 기준 [0-9.]+일, 최상 [0-9.]+일\. /, "")])),
   auctions: () => table(["판매처", "운영 달", "수수료", "하차비/단위", "거리", "정산", "하루 배정량 (작물당)", "다 채우면 값"], m.auctions.markets.filter((x) => x.active).map((x) => [
     x.name, x.openMonths.length === 12 ? "연중" : months(x.openMonths), pct(x.feeRate), won(x.handlingPerUnit), `${x.distanceKm}km`, `${x.settlementDays}일`,
     x.dailyCapKg === undefined ? "없음" : `${n(x.dailyCapKg)}kg (반시 ${Math.floor(x.dailyCapKg / crop("bansi").farming!.unitKg)}상자)`, x.bulkDiscount ? `−${pct(x.bulkDiscount)}` : "—"])),
@@ -211,8 +216,12 @@ function explainBuy(personaId: string, cropId: string, price: number, opts: { at
 }
 
 const exMarket = new MarketIndex(c, generateFarms(c, m, exS.seed), exS.seed);
+const perGameDay = c.calendar.realDaysPerMonth / c.calendar.daysPerMonth;
 const ctx = {
   explainBuy,
+  perGameDay,
+  roomAgingRate: (month: number) => roomAgingRate(c.calendar, month),
+  roomShelfInMonth: (id: string, month: number) => roomShelfInMonth(c.calendar, crop(id), month),
   seasonCurve: (id: string, month: number) => seasonCurve(crop(id), month, c.farms.market.seasonPeakiness),
   dailyYieldPerPlot: (id: string) => dailyYieldPerPlot(c, crop(id)),
   /** 예시 농장 y년 차 작황 배수 (모든 농가 공통) */

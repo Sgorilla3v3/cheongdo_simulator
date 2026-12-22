@@ -49,6 +49,23 @@
 
 {{T.auctions()}}
 
+### 수확 뒤 신선도: 계절에 따라 다름
+
+수확물은 묶음마다 **쌓인 노화**(실제 일수 환산)를 가집니다. 매일 아침 게임 하루(실제 {{f(perGameDay, 2)}}일)만큼 늘어납니다.
+
+```
+상온 하루 노화 = {{f(perGameDay, 2)}}일 × {{c.calendar.roomTemperature.q10}}^((그 달 기온 − {{c.calendar.roomTemperature.referenceC}}℃) ÷ 10)      ({{c.calendar.roomTemperature.minRate}}~{{c.calendar.roomTemperature.maxRate}}배로 제한)
+저장고 하루 노화 = {{f(perGameDay, 2)}}일 (온도 일정)
+상품 가치 = 1 (노화 ≤ 최상품 일수) → 보관 일수까지 직선으로 {{"최소 가치"}}까지 떨어짐 → 보관 일수를 넘으면 폐기
+```
+- 작물의 상온 보관 일수는 **{{c.calendar.roomTemperature.referenceC}}℃ 기준**입니다 (저장 연구에서 흔히 쓰는 "상온 20±2℃" 조건). 기온이 10℃ 오르면 {{c.calendar.roomTemperature.q10}}배 빨리 상합니다.
+- 달별 상온 창고 온도는 평년 월평균기온으로 봅니다: {{c.calendar.roomTemperature.monthlyC.map((x, i) => `${i + 1}월 ${x}℃`).join(", ")}}.
+- 반올림하지 않습니다. 예전에는 보관 일수를 게임 일수로 반올림해 두릅(3일)은 +43%, 대추(10일)는 −14%처럼 오차가 컸습니다.
+
+{{T.freshness()}}
+
+(게임 일 1.0 미만이면 **수확한 날 팔지 않으면 다음 날 아침 상합니다**. 한 달이 게임 {{cal.daysPerMonth}}일이라 게임 하루가 실제 {{f(perGameDay, 1)}}일이기 때문입니다. 여름 복숭아·자두·살구는 예냉기(× {{eq("precooler").defaultMultiplier}})가 있어도 1게임일을 못 넘깁니다. 출하 봇은 상하기 직전 물량을 그날 산지유통인 등으로 처분하므로 폐기는 거의 없지만, 다음 날 온라인 판매용으로 남겨 둔 물량은 제값을 못 받습니다.)
+
 ### 일손 배분
 
 오늘 필요한 작업 시간(관리분 + 수확분 + 가격 조사)을 아래 순서로 채웁니다.
@@ -130,3 +147,4 @@
 - 가격 신축성 {{c.farms.market.flexibility}}, 경락 비율 {{m.auctions.priceModel.baseRate}}: 추정치 (KAMIS·도매시장 경락 자료로 맞출 예정).
 - 청도 공판장 3곳은 보도로 확인, 취급 품목·운영 달·수수료·하루 배정량은 추정치. 대구 북부 도매시장 수수료는 청과 법정 상한 7%.
 - 노임: 공공형 계절근로 시급, 일용 시급은 추정치 (`labor.verified: false`).
+- 상온 보관 일수: 딸기(상온 1~2일)와 청도반시(15~20℃에서 6일 안팎에 연화)는 연구 자료, 나머지는 추정치. 월 기온은 대구 평년값 근사(6월 23.2℃만 확인), q10 {{c.calendar.roomTemperature.q10}}은 일반 범위.

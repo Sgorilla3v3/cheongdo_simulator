@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
 import { validateContent } from "../src/content/validate.ts";
-import { toGameDays } from "../src/sim/calendar.ts";
-import { Inventory, storageDays, valueAt } from "../src/sim/inventory.ts";
+import { Inventory, roomAgingRate, roomShelfInMonth, storageDays, valueAt } from "../src/sim/inventory.ts";
 import { simulate, type DayRecord } from "../src/sim/simulation.ts";
 
 const DIR = join(import.meta.dirname, "../content");
@@ -24,13 +23,14 @@ describe("보관 장비별 보관 기간", () => {
     inv.add("bansi", 10, 0, false);
     expect(inv.stored("bansi")).toBe(10);
     const bansi = crops.get("bansi")!;
-    const roomShelf = toGameDays(c.calendar, bansi.shelfLifeDays);
-    expect(inv.storedDaysLeft("bansi", 0)).toBe(toGameDays(c.calendar, storageDays(eq("cold_storage"), bansi)));
-    const age = roomShelf - 1;
-    expect(valueAt(c.calendar, bansi, age, toGameDays(c.calendar, 50), 0.7)).toBeGreaterThan(valueAt(c.calendar, bansi, age));
-    // 상온 묶음이 다 상한 뒤에도 저장고 묶음은 남음
-    const spoiled = inv.discardExpired(roomShelf + 1);
-    expect(spoiled.get("bansi")).toBe(10);
+    const perDay = c.calendar.realDaysPerMonth / c.calendar.daysPerMonth;
+    expect(inv.storedDaysLeft("bansi", 0)).toBeCloseTo(storageDays(eq("cold_storage"), bansi) / perDay, 6);
+    const wear = bansi.shelfLifeDays * 0.9;
+    expect(valueAt(bansi, wear, 50, 0.7)).toBeGreaterThan(valueAt(bansi, wear));
+    // 상온 묶음이 다 상한 뒤에도 저장고 묶음은 남음 (10월 기온으로 하루씩 노화)
+    let spoiled = 0;
+    for (let d = 1; d <= 10 && spoiled === 0; d++) { inv.startDay(10); spoiled = inv.discardExpired(d).get("bansi") ?? 0; }
+    expect(spoiled).toBe(10);
     expect(inv.stock("bansi")).toBe(10);
   });
 
@@ -55,10 +55,11 @@ describe("보관 장비별 보관 기간", () => {
   it("예냉은 모든 수확분의 상온 보관 기간을 늘린다", () => {
     const a = new Inventory(c.calendar, crops), b = new Inventory(c.calendar, crops);
     b.install(eq("precooler"));
+    a.startDay(10, false); b.startDay(10, false);
     a.add("bansi", 5, 0); b.add("bansi", 5, 0);
-    const shelf = toGameDays(c.calendar, crops.get("bansi")!.shelfLifeDays);
-    expect(a.expiring("bansi", shelf - 1, 1)).toBe(5);
-    expect(b.expiring("bansi", shelf - 1, 1)).toBe(0);
+    // 하루씩 노화시키며 상온 묶음이 처음 만료되는 날을 셈
+    const firstSpoil = (inv: Inventory) => { for (let d = 1; d < 50; d++) { inv.startDay(10); if (inv.discardExpired(d).get("bansi")) return d; } return 99; };
+    expect(firstSpoil(b)).toBeGreaterThan(firstSpoil(a));
   });
 
   it("먼저 상하는 묶음부터 판다", () => {
@@ -168,5 +169,33 @@ describe("공판장 하루 배정량", () => {
     expect(total(capped)).toBe(total(open));
     const income = (ds: DayRecord[]) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
     expect(income(capped)).toBeLessThan(income(open));
+  });
+});
+
+describe("계절에 따른 상온 노화", () => {
+  const strawberry = crops.get("strawberry")!;
+  const life = (month: number) => {
+    const inv = new Inventory(c.calendar, crops);
+    inv.startDay(month, false);
+    inv.add("strawberry", 1, 0);
+    for (let d = 1; d < 30; d++) { inv.startDay(month); if (inv.discardExpired(d).get("strawberry")) return d; }
+    return 99;
+  };
+
+  it("기온이 높은 달일수록 상온에서 빨리 상한다", () => {
+    expect(roomAgingRate(c.calendar, 8)).toBeGreaterThan(roomAgingRate(c.calendar, 4));
+    expect(roomAgingRate(c.calendar, 4)).toBeGreaterThan(roomAgingRate(c.calendar, 1));
+    expect(life(1)).toBeGreaterThan(life(4));
+  });
+
+  it("기준 온도에서는 보관 일수 그대로, 반올림 없이 실제 일수로 셈", () => {
+    const rt = c.calendar.roomTemperature!;
+    const cal = { ...c.calendar, roomTemperature: { ...rt, monthlyC: rt.monthlyC.map(() => rt.referenceC) } };
+    expect(roomShelfInMonth(cal, strawberry, 4)).toBeCloseTo(strawberry.shelfLifeDays, 9);
+    // 4일짜리 복숭아는 게임 하루(약 4.3일)가 지나면 상함 — 예전처럼 2게임일(8.6일)로 늘지 않음
+    const inv = new Inventory(cal, crops);
+    inv.add("peach", 1, 0);
+    inv.startDay(7);
+    expect(inv.discardExpired(1).get("peach")).toBe(1);
   });
 });
