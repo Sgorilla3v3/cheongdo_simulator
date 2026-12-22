@@ -1,6 +1,8 @@
 # 개발 환경 구성 (외장 디스크)
 
-이 저장소는 클라우드 세션에서 만들어 아직 GitHub에 올리지 않았습니다. 전체 기록은 **git 번들 파일**(`cheongdo-farm.bundle`) 하나로 옮깁니다. 번들은 커밋 기록이 모두 들어 있는 저장소 파일이고, 그대로 `git clone` 할 수 있습니다.
+저장소: https://github.com/Sgorilla3v3/cheongdo_simulator (비공개)
+
+외장 디스크에는 GitHub에서 clone합니다. GitHub 없이 옮길 때는 **git 번들 파일**(`cheongdo-farm.bundle`)을 씁니다. 번들은 커밋 기록이 모두 들어 있는 저장소 파일이고, 그대로 `git clone` 할 수 있습니다 (7절).
 
 ## 1. 준비물
 
@@ -11,18 +13,14 @@
 
 **외장 디스크 형식:** macOS는 APFS, Windows는 NTFS를 권장합니다. exFAT·FAT32는 심볼릭 링크를 지원하지 않아 `npm install`이 `node_modules/.bin`을 만들지 못하고 실패할 수 있습니다. Git 자체는 exFAT에서도 동작합니다.
 
-## 2. 번들에서 저장소 만들기
+## 2. 저장소 받기
 
-외장 디스크 이름이 macOS에서 `/Volumes/WORK`, Windows에서 `E:`라고 가정합니다. 번들 파일은 다운로드 폴더에 있다고 가정합니다.
+외장 디스크 이름이 macOS에서 `/Volumes/WORK`, Windows에서 `E:`라고 가정합니다.
 
 macOS / Linux:
 
 ```bash
 cd /Volumes/WORK
-```
-
-```bash
-git clone ~/Downloads/cheongdo-farm.bundle cheongdo-farm
 ```
 
 Windows (PowerShell):
@@ -32,13 +30,19 @@ E:
 ```
 
 ```bash
-git clone $HOME\Downloads\cheongdo-farm.bundle cheongdo-farm
+git clone https://github.com/Sgorilla3v3/cheongdo_simulator.git
+```
+
+GitHub 대신 번들 파일로 받을 때는 위 명령 대신 이렇게 합니다.
+
+```bash
+git clone ~/Downloads/cheongdo-farm.bundle cheongdo_simulator
 ```
 
 확인:
 
 ```bash
-cd cheongdo-farm
+cd cheongdo_simulator
 ```
 
 ```bash
@@ -57,14 +61,10 @@ git config user.name "내 이름"
 git config user.email "내 이메일"
 ```
 
-번들에서 clone하면 `origin`이 번들 파일을 가리킵니다. 나중에 GitHub 저장소를 만들면 바꿉니다.
+작업 흐름: 작업 전 `git pull`, 커밋 뒤 `git push`. 클라우드 세션도 같은 저장소를 쓰므로, 양쪽에서 작업할 때는 시작 전에 꼭 pull 합니다. 번들로 받았다면 `origin`이 번들 파일을 가리키니 GitHub로 바꿉니다.
 
 ```bash
-git remote set-url origin https://github.com/<계정>/cheongdo-farm.git
-```
-
-```bash
-git push -u origin main
+git remote set-url origin https://github.com/Sgorilla3v3/cheongdo_simulator.git
 ```
 
 ## 4. 설치와 확인

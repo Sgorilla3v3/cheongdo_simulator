@@ -58,5 +58,5 @@
 
 ## F. 저장소
 
-1. GitHub 저장소를 만들고 push (`docs/SETUP.md` 3절).
+1. ~~GitHub 저장소 만들고 push~~ → https://github.com/Sgorilla3v3/cheongdo_simulator
 2. CI: push마다 `npm run typecheck && npm test && npm run validate && npm run manual -- --check`.
