@@ -46,7 +46,7 @@ export interface DayRecord {
   retailSales: { buyer: string; crop: string; qty: number; price: number }[];
   /** 가격 전략: 오늘 적용된 정보 수준·브랜드, 브랜드 신뢰, 작물별 내 게시 가격·추정 시세·실제 경쟁 중앙값 */
   /** 보관: 오늘 저장고에 넣은 수량, 저장고에서 꺼내 판 수량, 제철이 아닐 때 판 수량, 하루 끝 저장 수량, 오늘 설치비(자부담, 현금) */
-  storage: { placed: number; soldFromStorage: number; offSeasonUnits: number; storedUnits: number; investment: number };
+  storage: { placed: number; /** 냉장 단기 보관으로 넣은 수량 */ coldHeld: number; /** 오늘 수확 무게 (kg) */ harvestKg: number; /** 예냉기 처리량을 넘어 예냉 못한 무게 (kg) */ notPrecooledKg: number; /** 저장고별 사용 kg (하루 끝) */ usedKg: Record<string, number>; soldFromStorage: number; offSeasonUnits: number; storedUnits: number; investment: number };
   pricing: { intel: string; brand: string; brandEquity: number; prices: Record<string, { price: number; estimate: number; market: number }>; heldUnits: number };
   cashIn: number; // 오늘 입금된 정산액 (판매일 + 정산 기간)
   newCustomers: Record<string, number>; // 획득 경로별 (관심 이상)
@@ -231,7 +231,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       },
       labor: { required: 0, family: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0, research: 0 },
       pricing: { intel: "", brand: "", brandEquity: 0, prices: {}, heldUnits: 0 },
-      storage: { placed: 0, soldFromStorage: 0, offSeasonUnits: 0, storedUnits: 0, investment: 0 }, familyLaborCost: 0, retailSales: [],
+      storage: { placed: 0, coldHeld: 0, harvestKg: 0, notPrecooledKg: 0, usedKg: {}, soldFromStorage: 0, offSeasonUnits: 0, storedUnits: 0, investment: 0 }, familyLaborCost: 0, retailSales: [],
       cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, crmJoins: {}, auctionSales: [],
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
@@ -413,11 +413,13 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.units.unharvested += lost;
       rec.units.produced += units - lost;
       const crop = crops.get(cropId)!;
+      rec.storage.harvestKg += (units - lost) * (crop.farming?.unitKg ?? 1);
       // 저장고에 넣을지: 넣어서 제철 뒤까지 버틸 수 있을 때만. 시세를 매일 보면 시세가 낮은 날만 넣음
       const left = daysToSeasonEnd(crop, date.month, date.day);
       const cheapToday = !intel.shipTiming || (market.index.get(cropId) ?? 1) <= s.player.storage.fillBelowIndex;
-      const placed = inv.add(cropId, units - lost, day, cheapToday && storageReaches(crop, left));
+      const placed = inv.add(cropId, units - lost, day, cheapToday && storageReaches(crop, left), s.player.storage.coldHold);
       rec.storage.placed += Object.values(placed).reduce((a, b) => a + b, 0);
+      rec.storage.coldHeld += inv.takeHeldCount();
     }
     // 고정비: 임차료(내 땅 비율만큼 제외), 감가상각, 차량·통신·보험 등
     rec.cost.landRent = (totalPlots / 10) * eco.fixedCosts.landRentPer10aYear * (1 - s.player.profile.ownedLandShare) / daysPerYear;
@@ -734,6 +736,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     rec.cash = cash;
     rec.pricing.brandEquity = brandEquity;
     rec.storage.storedUnits = inv.cropIds().reduce((a, id) => a + inv.stored(id), 0);
+    rec.storage.usedKg = Object.fromEntries(inv.storedKgByStore());
+    rec.storage.notPrecooledKg = inv.notPrecooledKg;
     if (cash < minCash.cash) minCash = { cash, day };
     days.push(rec);
 

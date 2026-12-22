@@ -44,6 +44,12 @@
 
 {{table(["장비", "설치비", "보조", "자부담 (설치 날 현금)", "연 감가상각", "월 전기·유지"], exS.player.storage.equipment.map(x => { const e = eq(x.id); const own = e.capex * x.count * (x.subsidized ? 1 - e.subsidyRate : 1); return [`${e.name} × ${x.count}`, man(e.capex * x.count), x.subsidized ? pct(e.subsidyRate) : "없음", man(own), man(own / e.usefulLifeYears), man(e.powerPerMonth * x.count)]; }))}}
 
+### 냉장 단기 보관
+
+저장고는 제철 뒤를 노린 저장에만 쓰지 않습니다. 저장하지 않는 수확분도 **빈자리에 냉장 보관**하고 평소처럼 팝니다 (`storage.coldHold`). 저장용 자리를 먼저 채우고, CA 저장고는 저장용으로 아낍니다. 8월 복숭아는 상온에서 {{f(roomShelfInMonth("peach", 8), 1)}}일({{f(roomShelfInMonth("peach", 8) / perGameDay, 1)}}게임일)이면 상하지만, 저온저장고에 넣으면 {{storageDays(eq("cold_storage"), crop("peach"))}}일({{f(storageDays(eq("cold_storage"), crop("peach")) / perGameDay, 1)}}게임일)을 버팁니다.
+
+예냉기의 용량은 **하루 처리량** {{n(eq("precooler").capacityKg)}}kg입니다. 이를 넘는 수확분은 예냉 없이 들어갑니다.
+
 ### 반시 한 상자의 길
 
 {{(() => { const b = crop("bansi"); const cold = eq("cold_storage"); const pre = eq("precooler"); const coldDays = storageDays(cold, b); const g = (d) => f(d / perGameDay, 1); return [

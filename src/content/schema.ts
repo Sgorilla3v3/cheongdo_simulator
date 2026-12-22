@@ -346,6 +346,8 @@ export const ScenarioSchema = z.object({
       fillBelowIndex: z.number().positive().default(1),
       /** 제철에도 시세 지수가 이 값 이상이면 저장 물량을 풀기 시작 */
       releaseAboveIndex: z.number().positive().default(1.15),
+      /** 저장하지 않는 수확분도 저온저장고 빈자리에 넣어 냉장 보관 (상온보다 오래 갈 때). 평소처럼 팜 */
+      coldHold: z.boolean().default(true),
     }).prefault({}),
     labor: z.object({
       _note: z.string().optional(),

@@ -13,6 +13,8 @@ export interface Batch {
   wear: number;
   /** 최상 가치 유지 비율 (없으면 작물 기본) */
   peakShare?: number;
+  /** 냉장 단기 보관 (며칠 신선하게 두고 평소처럼 팜). false면 제철 뒤를 노린 저장 */
+  hold?: boolean;
 }
 
 /**
@@ -57,6 +59,11 @@ export class Inventory {
   private batches = new Map<string, Batch[]>();
   private units: Unit[] = [];
   private precool?: StorageEquipment;
+  /** 예냉기 하루 처리량 (kg, 대수 합). capacityKg 0이면 무제한 */
+  private precoolCapKg = 0;
+  private precoolLeftKg = 0;
+  /** 오늘 예냉하지 못한 수확 무게 (kg) */
+  notPrecooledKg = 0;
   private month = 1;
   /** 게임 하루 = 실제 며칠 */
   private readonly perDay: number;
@@ -67,6 +74,8 @@ export class Inventory {
   /** 하루 시작: 달을 정하고, 어제 하루만큼 모든 묶음을 노화시킴 (상온은 그 달 기온 반영) */
   startDay(month: number, age = true) {
     this.month = month;
+    this.precoolLeftKg = this.precoolCapKg;
+    this.notPrecooledKg = 0;
     if (!age) return;
     for (const bs of this.batches.values()) for (const b of bs) b.wear += this.perDay * this.rate(b);
   }
@@ -76,7 +85,12 @@ export class Inventory {
 
   /** 장비 설치 (같은 장비를 여러 대 설치하면 용량이 늘어남) */
   install(eq: StorageEquipment, count = 1) {
-    if (eq.kind === "precool") { this.precool = eq; return; }
+    if (eq.kind === "precool") {
+      this.precool = eq;
+      this.precoolCapKg += eq.capacityKg > 0 ? eq.capacityKg * count : Infinity;
+      this.precoolLeftKg = this.precoolCapKg;
+      return;
+    }
     const u = this.units.find((x) => x.eq.id === eq.id);
     if (u) u.capacityKg += eq.capacityKg * count;
     else this.units.push({ eq, capacityKg: eq.capacityKg * count });
@@ -95,59 +109,75 @@ export class Inventory {
     return kg;
   }
 
-  /** 상온(예냉 반영) 보관 기간 (실제 일수, 기준 온도) */
-  private roomShelf(crop: Crop): number {
-    return crop.shelfLifeDays * (this.precool?.defaultMultiplier ?? 1);
+  /** 상온 보관 기간 (실제 일수, 기준 온도). 예냉한 묶음만 늘어남 */
+  private roomShelf(crop: Crop, precooled = !!this.precool): number {
+    return crop.shelfLifeDays * (precooled ? this.precool?.defaultMultiplier ?? 1 : 1);
   }
 
   /**
-   * 수확분을 넣습니다. toStorage이면 보관 기간이 가장 긴 장비부터 남은 용량만큼 넣고, 나머지는 상온.
-   * 돌려주는 값: 장비별로 넣은 수량
+   * 수확분을 넣습니다. 예냉기가 있으면 하루 처리량까지만 예냉합니다.
+   * toStorage이면 보관 기간이 가장 긴 장비부터 남은 용량만큼 저장(제철 뒤 판매용), coldHold이면 남은 자리에 냉장 단기 보관, 나머지는 상온.
+   * 돌려주는 값: 장비별로 저장한 수량 (냉장 단기 보관 제외)
    */
-  add(cropId: string, qty: number, day: number, toStorage = false): Record<string, number> {
+  add(cropId: string, qty: number, day: number, toStorage = false, coldHold = false): Record<string, number> {
     const placed: Record<string, number> = {};
     if (qty <= 0) return placed;
+    const unitKg = this.crops.get(cropId)!.farming?.unitKg ?? 5;
+    const pre = this.precool ? Math.min(qty, Math.floor(this.precoolLeftKg / unitKg)) : 0;
+    if (this.precool) { this.precoolLeftKg -= pre * unitKg; this.notPrecooledKg += (qty - pre) * unitKg; }
+    this.addPart(cropId, pre, day, toStorage, coldHold, true, placed);
+    this.addPart(cropId, qty - pre, day, toStorage, coldHold, false, placed);
+    return placed;
+  }
+  private addPart(cropId: string, qty: number, day: number, toStorage: boolean, coldHold: boolean, precooled: boolean, placed: Record<string, number>): void {
+    if (qty <= 0) return;
     const crop = this.crops.get(cropId)!;
     if (!this.batches.has(cropId)) this.batches.set(cropId, []);
     const list = this.batches.get(cropId)!;
+    const unitKg = crop.farming?.unitKg ?? 5;
+    const roomDays = this.roomShelf(crop, precooled) / roomAgingRate(this.cal, this.month); // 이 달 상온에서 버티는 실제 일수
+    const options = this.units
+      .map((u) => ({ u, days: storageDays(u.eq, crop) * (precooled ? this.precool?.storedBonus ?? 1 : 1) }))
+      .filter((o) => o.days > roomDays);
     let left = qty;
-    if (toStorage) {
-      const unitKg = crop.farming?.unitKg ?? 5;
-      const roomDays = this.roomShelf(crop) / roomAgingRate(this.cal, this.month); // 이 달 상온에서 버티는 실제 일수
-      const options = this.units
-        .map((u) => ({ u, days: storageDays(u.eq, crop) * (this.precool?.storedBonus ?? 1) }))
-        .filter((o) => o.days > roomDays)
-        .sort((a, b) => b.days - a.days);
-      for (const { u, days } of options) {
+    const put = (opts: typeof options, hold: boolean) => {
+      for (const { u, days } of opts) {
         if (left <= 0) break;
         const free = Math.floor((u.capacityKg - this.usedKg(u.eq.id)) / unitKg);
         const k = Math.min(left, free);
         if (k <= 0) continue;
-        list.push({ cropId, qty: k, harvestDay: day, store: u.eq.id, shelf: days, wear: 0, peakShare: u.eq.peakShare });
-        placed[u.eq.id] = (placed[u.eq.id] ?? 0) + k;
+        list.push({ cropId, qty: k, harvestDay: day, store: u.eq.id, shelf: days, wear: 0, peakShare: u.eq.peakShare, hold });
+        if (!hold) placed[u.eq.id] = (placed[u.eq.id] ?? 0) + k;
+        else this.lastHeld += k;
         left -= k;
       }
-    }
-    if (left > 0) list.push({ cropId, qty: left, harvestDay: day, store: "room", shelf: this.roomShelf(crop), wear: 0 });
-    return placed;
+    };
+    // 제철 뒤를 노린 저장: 오래 가는 장비부터
+    if (toStorage) put([...options].sort((a, b) => b.days - a.days), false);
+    // 냉장 단기 보관: 남은 용량에, 짧게 가도 되는 장비부터 (CA는 저장용으로 아껴 둠)
+    if (coldHold) put([...options].sort((a, b) => a.days - b.days), true);
+    if (left > 0) list.push({ cropId, qty: left, harvestDay: day, store: "room", shelf: this.roomShelf(crop, precooled), wear: 0 });
   }
+  /** 마지막 add()들에서 냉장 단기 보관으로 넣은 수량 (읽으면 0으로) */
+  private lastHeld = 0;
+  takeHeldCount(): number { const k = this.lastHeld; this.lastHeld = 0; return k; }
 
   stock(cropId: string): number {
     return (this.batches.get(cropId) ?? []).reduce((a, b) => a + b.qty, 0);
   }
   /** 저장고(상온 아닌 곳)에 든 수량 */
   stored(cropId: string): number {
-    return (this.batches.get(cropId) ?? []).filter((b) => b.store !== "room").reduce((a, b) => a + b.qty, 0);
+    return (this.batches.get(cropId) ?? []).filter((b) => b.store !== "room" && !b.hold).reduce((a, b) => a + b.qty, 0);
   }
   /** 저장고 물량 중 가장 먼저 만료되는 묶음의 남은 일수 */
   storedDaysLeft(cropId: string, _day: number): number {
-    const left = (this.batches.get(cropId) ?? []).filter((b) => b.store !== "room" && b.qty > 0).map((b) => this.daysLeft(b));
+    const left = (this.batches.get(cropId) ?? []).filter((b) => b.store !== "room" && !b.hold && b.qty > 0).map((b) => this.daysLeft(b));
     return left.length ? Math.min(...left) : 0;
   }
   /** 저장고 물량 중 가장 먼저 최상 가치를 잃기 시작하는 묶음까지 남은 일수 (이미 지났으면 만료까지) */
   storedPeakDaysLeft(cropId: string, _day: number): number {
     const crop = this.crops.get(cropId)!;
-    const left = (this.batches.get(cropId) ?? []).filter((b) => b.store !== "room" && b.qty > 0).map((b) => {
+    const left = (this.batches.get(cropId) ?? []).filter((b) => b.store !== "room" && !b.hold && b.qty > 0).map((b) => {
       const peakEnd = b.shelf * (b.peakShare ?? cropPeakShare(crop));
       return (b.wear < peakEnd ? peakEnd - b.wear : b.shelf - b.wear) / (this.perDay * this.rate(b));
     });
