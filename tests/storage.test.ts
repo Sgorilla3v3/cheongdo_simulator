@@ -1,0 +1,131 @@
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
+import { validateContent } from "../src/content/validate.ts";
+import { toGameDays } from "../src/sim/calendar.ts";
+import { Inventory, storageDays, valueAt } from "../src/sim/inventory.ts";
+import { simulate, type DayRecord } from "../src/sim/simulation.ts";
+
+const DIR = join(import.meta.dirname, "../content");
+const c = loadContent(DIR);
+const m = loadMarketing(DIR);
+const scenario = (name = "orchard") => loadScenario(join(DIR, `scenarios/${name}.json`));
+const sum = (ds: DayRecord[], f: (d: DayRecord) => number) => ds.reduce((a, d) => a + f(d), 0);
+const crops = new Map(c.crops.map((x) => [x.id, x]));
+const eq = (id: string) => c.storage.find((x) => x.id === id)!;
+
+describe("보관 장비별 보관 기간", () => {
+  it("저온저장고에 넣은 묶음은 상온보다 오래 가고 가치도 늦게 떨어진다", () => {
+    const inv = new Inventory(c.calendar, crops);
+    inv.install(eq("cold_storage"));
+    inv.add("bansi", 10, 0, true);
+    inv.add("bansi", 10, 0, false);
+    expect(inv.stored("bansi")).toBe(10);
+    const bansi = crops.get("bansi")!;
+    const roomShelf = toGameDays(c.calendar, bansi.shelfLifeDays);
+    expect(inv.storedDaysLeft("bansi", 0)).toBe(toGameDays(c.calendar, storageDays(eq("cold_storage"), bansi)));
+    const age = roomShelf - 1;
+    expect(valueAt(c.calendar, bansi, age, toGameDays(c.calendar, 50), 0.7)).toBeGreaterThan(valueAt(c.calendar, bansi, age));
+    // 상온 묶음이 다 상한 뒤에도 저장고 묶음은 남음
+    const spoiled = inv.discardExpired(roomShelf + 1);
+    expect(spoiled.get("bansi")).toBe(10);
+    expect(inv.stock("bansi")).toBe(10);
+  });
+
+  it("용량(kg)을 넘으면 나머지는 상온에 둔다", () => {
+    const inv = new Inventory(c.calendar, crops);
+    inv.install(eq("cold_storage"));
+    const unitKg = crops.get("bansi")!.farming!.unitKg;
+    const fit = Math.floor(eq("cold_storage").capacityKg / unitKg);
+    const placed = inv.add("bansi", fit + 50, 0, true);
+    expect(placed["cold_storage"]).toBe(fit);
+    expect(inv.stored("bansi")).toBe(fit);
+    expect(inv.stock("bansi")).toBe(fit + 50);
+  });
+
+  it("CA 저장고는 지정한 작물만 넣는다", () => {
+    const inv = new Inventory(c.calendar, crops);
+    inv.install(eq("ca_storage"));
+    expect(inv.add("peach", 10, 0, true)["ca_storage"]).toBeUndefined();
+    expect(inv.add("bansi", 10, 0, true)["ca_storage"]).toBe(10);
+  });
+
+  it("예냉은 모든 수확분의 상온 보관 기간을 늘린다", () => {
+    const a = new Inventory(c.calendar, crops), b = new Inventory(c.calendar, crops);
+    b.install(eq("precooler"));
+    a.add("bansi", 5, 0); b.add("bansi", 5, 0);
+    const shelf = toGameDays(c.calendar, crops.get("bansi")!.shelfLifeDays);
+    expect(a.expiring("bansi", shelf - 1, 1)).toBe(5);
+    expect(b.expiring("bansi", shelf - 1, 1)).toBe(0);
+  });
+
+  it("먼저 상하는 묶음부터 판다", () => {
+    const inv = new Inventory(c.calendar, crops);
+    inv.install(eq("cold_storage"));
+    inv.add("bansi", 3, 0, true); // 저장고, 오래감
+    inv.add("bansi", 3, 2, false); // 나중에 땄지만 상온
+    expect(inv.take("bansi", 3, 3).every((p) => p.store === "room")).toBe(true);
+  });
+});
+
+describe("저장 전략과 손익", () => {
+  const run = (equipment: { id: string; count: number; installMonth: number; subsidized: boolean }[]) => {
+    const s = scenario();
+    s.years = 2;
+    s.player.storage.equipment = equipment;
+    return simulate(c, m, s).days;
+  };
+  const none = run([]);
+  const cold = run([{ id: "cold_storage", count: 1, installMonth: 1, subsidized: true }]);
+
+  it("설치비 자부담은 설치한 날 현금으로, 비용은 내용연수에 나눈 감가상각으로", () => {
+    const e = eq("cold_storage");
+    const own = e.capex * (1 - e.subsidyRate);
+    expect(sum(cold, (d) => d.storage.investment)).toBe(own);
+    expect(cold[0]!.storage.investment).toBe(own);
+    const daysPerYear = 12 * c.calendar.daysPerMonth;
+    expect(sum(cold, (d) => d.cost.depreciation) - sum(none, (d) => d.cost.depreciation)).toBeCloseTo((own / e.usefulLifeYears) * 2, -1);
+    expect(cold.length).toBe(2 * daysPerYear);
+  });
+
+  it("저장하면 제철이 지난 뒤에 팔고, 그때는 연중 도매시장·직거래로 낸다", () => {
+    expect(sum(cold, (d) => d.storage.placed)).toBeGreaterThan(0);
+    expect(sum(cold, (d) => d.storage.offSeasonUnits)).toBeGreaterThan(sum(none, (d) => d.storage.offSeasonUnits) * 2);
+    const offSeasonAuction = cold.flatMap((d) => d.auctionSales).filter((x) => x.market === "daegu_bukbu");
+    expect(offSeasonAuction.length).toBeGreaterThan(0);
+  });
+
+  it("전기·유지비는 저장 물량이 있는 날만", () => {
+    for (const d of cold) if (d.cost.storagePower > 0) expect(d.storage.storedUnits + d.storage.placed + d.storage.soldFromStorage).toBeGreaterThan(0);
+    expect(sum(none, (d) => d.cost.storagePower)).toBe(0);
+  });
+
+  it("과수원 규모에서는 보조받은 저온저장고가 2년 차 농업소득을 늘린다", () => {
+    const y2 = (ds: DayRecord[]) => ds.slice(-12 * c.calendar.daysPerMonth);
+    const income = (ds: DayRecord[]) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
+    expect(income(y2(cold))).toBeGreaterThan(income(y2(none)));
+  });
+});
+
+describe("보관 장비 데이터", () => {
+  it("없는 장비는 검증 오류", () => {
+    const s = scenario();
+    s.player.storage.equipment = [{ id: "nope", count: 1, installMonth: 1, subsidized: false }];
+    expect(validateContent(c, s, m).some((x) => x.level === "error" && x.msg.includes("nope"))).toBe(true);
+  });
+
+  it("content/storage 폴더로 장비 추가", () => {
+    const dir = mkdtempSync(join(tmpdir(), "content-"));
+    cpSync(DIR, dir, { recursive: true });
+    mkdirSync(join(dir, "storage"), { recursive: true });
+    writeFileSync(join(dir, "storage/freezer.json"), JSON.stringify({ equipment: [{
+      id: "freezer", name: "냉동고 (아이스홍시)", kind: "cold", capacityKg: 2000, defaultMultiplier: 0,
+      days: { bansi: 300 }, capex: 8000000, usefulLifeYears: 8, subsidyRate: 0, powerPerMonth: 80000,
+    }] }));
+    const c2 = loadContent(dir);
+    expect(c2.storage.map((x) => x.id)).toContain("freezer");
+    expect(validateContent(c2).filter((x) => x.level === "error")).toEqual([]);
+  });
+});

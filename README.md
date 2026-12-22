@@ -28,6 +28,7 @@ npm test                  # 확장성·재현성·성능 테스트
 | 작물의 경쟁 농가 | `crops.json`의 `supply` | 재배 농가 비율, 평균 규모, 지역 집중도. 없으면 경쟁 농가와 시세 변동 없음 |
 | 광고 채널 · 공판장 | `content/adChannels/*.json` · `content/auctions/*.json` | 같은 형식의 항목을 넣으면 합쳐짐 |
 | 고객 관리 채널 | `economy.json`의 `crm.channels` | 운영 시작 단계, 가입률, 관계·이탈 유예·회원가 효과 |
+| 보관 장비 | `content/storage/*.json` (`storage.json`과 합쳐짐) | 종류(예냉·저온·CA), 작물별 보관 기간, 용량, 설치비, 보조율, 전기료. 시나리오 `player.storage`로 설치 |
 | 가격 정보 수준 · 브랜드 전략 | `content/intelLevels/*.json` · `content/brandStrategies/*.json` (`pricing.json`과 합쳐짐) | 정보 수준: 보는 것(경쟁 상품·도매 시세), 오차, 주기, 조사 시간, 구독료. 브랜드: 가격 배수, 구매 요인 보너스, 이벤트 점수, 포장비. 시나리오 `player.pricing`의 `intel`·`brand`로 선택 |
 | 지원사업 | `content/supportPrograms.json`, `content/supportPrograms/*.json` | 자격(나이·영농 경력·교육·사업 단계), 선정률, 효과(정착 지원금·대출·비용 절감·실비·단위 지원) |
 

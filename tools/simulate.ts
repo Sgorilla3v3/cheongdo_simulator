@@ -87,7 +87,7 @@ console.table({
   "  온라인": won(rev.online), "  공판장": won(rev.auction), "  유통업체 납품": won(rev.retail), "  로컬푸드 직매장": won(rev.local), "  산지유통인": won(sum(all, (d) => d.revenue.collector)),
   "경영비": won(totalCost),
   "  자재·기계·기타": won(costTotals.operating), "  고용 노동비 (계절근로자)": won(costTotals.seasonalLabor), "  고용 노동비 (일용)": won(costTotals.dayLabor),
-  "  판매비 (수수료·포장·택배·운송·물류)": won(sellCost), "  광고·홍보": won(costTotals.marketing), "  가격 정보·브랜드 콘텐츠": won(costTotals.subscriptions),
+  "  판매비 (수수료·포장·택배·운송·물류)": won(sellCost), "  광고·홍보": won(costTotals.marketing), "  가격 정보·브랜드 콘텐츠": won(costTotals.subscriptions), "  저장 장비 전기·유지": won(costTotals.storagePower),
   "  토지 임차료": won(costTotals.landRent), "  감가상각": won(costTotals.depreciation), "  차량·통신·보험 등": won(costTotals.overhead), "  대출 이자": won(interest),
   "농업소득 (조수입 − 경영비)": won(farmIncome),
   "소득률": pct(farmIncome, totalRev),
@@ -121,6 +121,14 @@ const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
     };
   }
   if (Object.keys(rows).length) console.table(rows);
+}
+if (s.player.storage.equipment.length) {
+  const invest = sum(all, (d) => d.storage.investment);
+  const eqTxt = s.player.storage.equipment.map((e) => {
+    const eq = c.storage.find((x) => x.id === e.id)!;
+    return `${eq.name}${e.count > 1 ? ` × ${e.count}` : ""} (${e.installMonth}개월 차${e.subsidized ? `, 보조 ${Math.round(eq.subsidyRate * 100)}%` : ""})`;
+  }).join(" + ");
+  console.log(`\n[저장] ${eqTxt} · 설치 자부담 ${won(invest)} (현금, 감가상각으로 나눠 비용 처리) · 넣은 수량 ${h((d) => d.storage.placed).toLocaleString()} · 저장고에서 판 수량 ${h((d) => d.storage.soldFromStorage).toLocaleString()} · 제철이 지나 판 수량 ${h((d) => d.storage.offSeasonUnits).toLocaleString()} · 전기·유지 ${won(sum(all, (d) => d.cost.storagePower))}`);
 }
 const L = c.economy.labor;
 console.log(`\n[노동] 필요 ${h((d) => d.labor.required).toLocaleString()}시간 = 가족 ${h((d) => d.labor.family).toLocaleString()} + 계절근로자 ${h((d) => d.labor.seasonal).toLocaleString()} + 일용 ${h((d) => d.labor.day).toLocaleString()} + 못 함 ${h((d) => d.labor.shortage).toLocaleString()} · 계절근로 유휴 ${h((d) => d.labor.seasonalIdle).toLocaleString()}시간 (가족 ${s.player.profile.family.map((x) => `${x.name} 월 ${x.maxHoursPerMonth}시간`).join(" + ")})`);

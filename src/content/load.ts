@@ -6,7 +6,8 @@ import {
   CalendarSchema, CategorySchema, CropSchema, EconomySchema, FactorSchema,
   PersonaSchema, ScenarioSchema, FarmerPersonaSchema, FarmsSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema, SupportProgramsSchema,
   type Content, type Scenario, type Marketing,
- PricingSchema } from "./schema.ts";
+  PricingSchema, StorageEquipmentSchema,
+} from "./schema.ts";
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
@@ -63,6 +64,7 @@ export function loadContent(dir: string): Content {
     farmerPersonas: parseAll(FarmerPersonaSchema, [...list(readJson(join(dir, "farmerPersonas.json")), "farmerPersonas"), ...extra("farmerPersonas", "farmerPersonas")], "농가 성향"),
     farms: FarmsSchema.parse(readJson(join(dir, "farms.json"))),
     economy: EconomySchema.parse(readJson(join(dir, "economy.json"))),
+    storage: parseAll(StorageEquipmentSchema, [...list(readJson(join(dir, "storage.json")), "equipment"), ...extra("storage", "equipment")], "보관 장비"),
   };
 }
 

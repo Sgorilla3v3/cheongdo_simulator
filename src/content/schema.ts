@@ -318,6 +318,22 @@ export const ScenarioSchema = z.object({
       ownedLandShare: Unit01.default(0),
     }),
     /** 외국인 계절근로자 계약 (달력 월 기준, 매년 반복) */
+    /** 보관 장비와 저장 전략 */
+    storage: z.object({
+      _note: z.string().optional(),
+      equipment: z.array(z.object({
+        id: z.string(),
+        count: z.number().int().min(1).default(1),
+        /** 설치하는 달 (시나리오 시작부터 1, 2, …) */
+        installMonth: z.number().int().min(1).default(1),
+        /** 지원사업 보조를 받음 (설치비 × subsidyRate) */
+        subsidized: z.boolean().default(false),
+      })).default([]),
+      /** 저장고에 넣는 조건: 그날 도매 시세 지수가 이 값 이하 (시세를 매일 보는 정보 수준만 판단, 아니면 수확분을 그냥 넣음) */
+      fillBelowIndex: z.number().positive().default(1),
+      /** 제철에도 시세 지수가 이 값 이상이면 저장 물량을 풀기 시작 */
+      releaseAboveIndex: z.number().positive().default(1.15),
+    }).prefault({}),
     labor: z.object({
       _note: z.string().optional(),
     seasonalWorkers: z.array(z.object({
@@ -423,7 +439,33 @@ export type Scenario = z.infer<typeof ScenarioSchema>;
 export type FarmerPersona = z.infer<typeof FarmerPersonaSchema>;
 export type Farms = z.infer<typeof FarmsSchema>;
 
+export const StorageEquipmentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** precool: 용량 없이 모든 수확분에 적용 · cold/ca: 용량(kg) 안에서 물량을 넣음 */
+  kind: z.enum(["precool", "cold", "ca"]),
+  capacityKg: z.number().min(0),
+  /** days에 없는 작물: 상온 보관 기간 × 이 배수 (0이면 넣을 수 없음) */
+  defaultMultiplier: z.number().min(0),
+  /** 예냉 장비만: 저장고에 넣은 물량의 보관 기간 배수 */
+  storedBonus: z.number().positive().default(1),
+  /** 보관 기간 중 최상 가치를 유지하는 비율 (없으면 작물의 peakDays ÷ shelfLifeDays) */
+  peakShare: Unit01.optional(),
+  /** 작물별 보관 기간 (실제 일수) */
+  days: z.record(z.string(), z.number().int().positive()).default({}),
+  capex: z.number().min(0),
+  usefulLifeYears: z.number().positive(),
+  /** 지원사업 보조율 (시나리오에서 subsidized일 때) */
+  subsidyRate: Unit01,
+  /** 물량이 있는 달(예냉은 수확한 달)의 전기·유지비 */
+  powerPerMonth: z.number().min(0),
+  verified: z.boolean().default(false),
+  note: z.string().default(""),
+});
+export type StorageEquipment = z.infer<typeof StorageEquipmentSchema>;
+
 export interface Content {
+  storage: StorageEquipment[];
   calendar: Calendar;
   categories: Category[];
   factors: Factor[];

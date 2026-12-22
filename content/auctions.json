@@ -105,6 +105,51 @@
       "handlingPerUnit": 500,
       "settlementDays": 2,
       "distanceKm": 15
+    },
+    {
+      "id": "daegu_bukbu",
+      "name": "대구 북부 농수산물도매시장",
+      "address": "대구 북구 매천로 18",
+      "active": true,
+      "verified": false,
+      "crops": [
+        "peach",
+        "plum",
+        "apricot",
+        "maesil",
+        "bansi",
+        "jujube",
+        "quince",
+        "grape",
+        "strawberry",
+        "minari",
+        "dureup",
+        "shiitake",
+        "pepper",
+        "potato",
+        "cabbage",
+        "garlic",
+        "onion"
+      ],
+      "openMonths": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "feeRate": 0.07,
+      "handlingPerUnit": 700,
+      "settlementDays": 3,
+      "distanceKm": 55,
+      "_note": "연중 경매하는 공영 도매시장. 청도 공판장이 닫힌 뒤 저장 물량을 내는 곳. 위탁수수료는 청과 법정 상한 7%, 하차비·거리는 추정치"
     }
   ],
   "transportPerUnitKm": 20

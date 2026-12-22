@@ -69,6 +69,8 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
   if (scenario) {
     for (const id of Object.keys(scenario.player.plots)) if (!crops.has(id)) err(`시나리오: 없는 작물 '${id}'`);
     for (const f of Object.keys(scenario.player.attributes)) if (!factors.has(f)) err(`시나리오: 없는 결정 요인 '${f}'`);
+    for (const e of scenario.player.storage.equipment) if (!c.storage.some((x) => x.id === e.id)) err(`시나리오: 없는 보관 장비 '${e.id}'`);
+    if (scenario.player.storage.equipment.filter((e) => c.storage.find((x) => x.id === e.id)?.kind === "precool").length > 1) err("시나리오: 예냉 장비는 하나만");
     const sw = c.economy.labor.seasonalWorker;
     const swMonths = Array.from({ length: 12 }, () => 0);
     for (const w of scenario.player.labor.seasonalWorkers) {
@@ -146,6 +148,21 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   const shareSum = Object.values(c.economy.costShares).reduce((a, b) => a + b, 0);
   if (Math.abs(shareSum - 1) > 0.01) err(`economy.costShares 합계가 1이 아님 (${shareSum})`);
   const cropIds = new Set(c.crops.map((x) => x.id));
+  // 보관 장비
+  {
+    const seen = new Set<string>();
+    for (const eq of c.storage) {
+      if (seen.has(eq.id)) err(`보관 장비 id 중복: ${eq.id}`);
+      seen.add(eq.id);
+      for (const id of Object.keys(eq.days)) if (!cropIds.has(id)) err(`보관 장비 ${eq.id}: 없는 작물 '${id}'`);
+      for (const [id, d] of Object.entries(eq.days)) {
+        const cr = c.crops.find((x) => x.id === id);
+        if (cr && d <= cr.shelfLifeDays) warn(`보관 장비 ${eq.id}: ${cr.name} 보관 기간 ${d}일이 상온(${cr.shelfLifeDays}일)보다 길지 않음`);
+      }
+      if (eq.kind !== "precool" && eq.capacityKg <= 0) err(`보관 장비 ${eq.id}: 용량이 0`);
+      if (!eq.verified) warn(`보관 장비 ${eq.id}: 보관 기간·설치비 미검증 추정치`);
+    }
+  }
   // 농가 풀
   const regionIds = new Set(m.regions.regions.map((r) => r.id));
   const catIds = new Set(c.categories.map((x) => x.id));

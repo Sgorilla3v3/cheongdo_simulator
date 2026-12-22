@@ -1,0 +1,77 @@
+{
+  "_note": "수확 후 보관 장비. days = 그 장비에 넣었을 때 작물별 보관 기간(실제 일수). 없는 작물은 상온 보관 기간 × defaultMultiplier. 최상 가치 유지 비율은 peakShare(없으면 작물의 peakDays ÷ shelfLifeDays). 저장고는 품질이 오래 유지되다가 끝에서 떨어짐. 기간·설치비·용량·전기료는 농사로 수확후관리 기술과 농가형 저온저장고 시공 사례를 바탕으로 한 추정치입니다 (verified false). 확장: content/storage/*.json (equipment)",
+  "equipment": [
+    {
+      "id": "precooler",
+      "name": "예냉기 (차압 예냉)",
+      "kind": "precool",
+      "capacityKg": 0,
+      "defaultMultiplier": 1.4,
+      "storedBonus": 1.1,
+      "days": {},
+      "capex": 6000000,
+      "usefulLifeYears": 8,
+      "subsidyRate": 0.5,
+      "powerPerMonth": 50000,
+      "verified": false,
+      "note": "수확 직후 과실 온도를 빨리 낮춤. 용량 제한 없이 모든 수확분의 상온 보관 기간 × 1.4, 저장고에 넣은 물량은 × 1.1"
+    },
+    {
+      "id": "cold_storage",
+      "name": "저온저장고 (10평형, 0~5℃)",
+      "kind": "cold",
+      "capacityKg": 10000,
+      "defaultMultiplier": 2.0,
+      "storedBonus": 1,
+      "days": {
+        "peach": 21,
+        "plum": 25,
+        "grape": 35,
+        "bansi": 50,
+        "jujube": 30,
+        "apricot": 14,
+        "maesil": 14,
+        "quince": 75,
+        "minari": 10,
+        "dureup": 10,
+        "shiitake": 18,
+        "rice": 365,
+        "pepper": 21,
+        "potato": 150,
+        "cabbage": 75,
+        "garlic": 240,
+        "onion": 240,
+        "strawberry": 7
+      },
+      "capex": 25000000,
+      "usefulLifeYears": 10,
+      "subsidyRate": 0.5,
+      "powerPerMonth": 150000,
+      "verified": false,
+      "note": "농가형 저온저장고. 지자체 농산물 저온저장고 지원사업은 보통 자부담 50% 안팎 (시군마다 다름)",
+      "peakShare": 0.7
+    },
+    {
+      "id": "ca_storage",
+      "name": "CA 저장고 (산소·이산화탄소 조절)",
+      "kind": "ca",
+      "capacityKg": 8000,
+      "defaultMultiplier": 0,
+      "storedBonus": 1,
+      "days": {
+        "bansi": 110,
+        "jujube": 60,
+        "quince": 120,
+        "onion": 300,
+        "garlic": 300
+      },
+      "capex": 60000000,
+      "usefulLifeYears": 12,
+      "subsidyRate": 0.5,
+      "powerPerMonth": 250000,
+      "verified": false,
+      "note": "기체 조성을 조절해 숙성을 늦춤. 감·대추·모과·양파·마늘처럼 효과가 큰 작물만 (defaultMultiplier 0 = 다른 작물은 못 넣음)",
+      "peakShare": 0.8
+    }
+  ]
+}
