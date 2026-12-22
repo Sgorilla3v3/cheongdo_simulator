@@ -277,6 +277,26 @@
         "note": "하나로마트·동네 마트 지역 농산물 선물세트. 수수료 12%는 추정"
       }
     ],
+    "corporate": {
+      "requires": [
+        "brand_identity",
+        "gift_package"
+      ],
+      "events": [
+        "seollal",
+        "chuseok",
+        "year_end"
+      ],
+      "leadDays": 14,
+      "ordersBase": 0.3,
+      "ordersPerHundredLoyal": 0.3,
+      "minSets": 20,
+      "maxSets": 120,
+      "discount": 0.15,
+      "repeatRate": 0.6,
+      "settlementDays": 30,
+      "_note": "기업 명절 선물은 수량 구간 할인·배송비 무료·전용 견적이 보통. 산지 농업법인 공동구매 제안 단가 15~25% 할인. 주문 수(시즌당 0.3건 + 단골 100명당 0.3건), 주문 크기 20~120세트, 재주문 60%는 추정 (verified: false)"
+    },
     "_note": "선물 상자(보자기·띠지 포함) 개당 3,500원, 500개 단위 인쇄 주문 (인쇄소 견적은 수량이 적을수록 단가가 높음, 해외 골판지 과일 상자 1,000개 0.75달러). 완제품 사과·배 선물세트 4.3kg 69,000원(컬리)을 보면 선물 세트는 일반 상품의 1.5~2배. 모두 추정 (verified: false)"
   }
 }

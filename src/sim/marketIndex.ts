@@ -16,6 +16,9 @@ export class MarketIndex {
   private readonly expected = new Map<string, number>();
   private readonly shocks = new Map<string, number>();
   private readonly active = new Set<string>(); // 어제 수확기였던 작물
+  /** 오늘 명절 성수기 시세 배수 (작물별, 없으면 1). 도매 지수(index)에는 넣지 않고 값을 정하는 곳에서 곱함 */
+  readonly lift = new Map<string, number>();
+  liftOf(cropId: string): number { return this.lift.get(cropId) ?? 1; }
 
   constructor(private c: Content, farms: Farm[], private seed: number) {
     const crops = new Map(c.crops.map((x) => [x.id, x]));
@@ -71,7 +74,7 @@ export class MarketIndex {
 
   /** 고객이 생각하는 소매 기준가 */
   retailRef(crop: Crop, month: number): number {
-    return inSeason(crop, month) ? crop.basePrice * (this.smooth.get(crop.id) ?? 1) : crop.basePrice * this.c.economy.outOfSeasonPriceMultiplier;
+    return (inSeason(crop, month) ? crop.basePrice * (this.smooth.get(crop.id) ?? 1) : crop.basePrice * this.c.economy.outOfSeasonPriceMultiplier) * this.liftOf(crop.id);
   }
 
   expectedSupply(cropId: string): number { return this.expected.get(cropId) ?? 0; }

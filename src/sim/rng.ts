@@ -13,6 +13,14 @@ export class Rng {
     const v = this.next();
     return mean + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   }
+  /** 포아송 분포 (평균 lambda, 작은 값용) */
+  poisson(lambda: number): number {
+    if (lambda <= 0) return 0;
+    const L = Math.exp(-lambda);
+    let k = 0, p = 1;
+    do { k++; p *= this.next(); } while (p > L);
+    return k - 1;
+  }
   /** 겹치지 않게 k개 뽑기 (원본은 그대로) */
   sample<T>(a: readonly T[], k: number): T[] {
     return this.shuffle([...a]).slice(0, k);

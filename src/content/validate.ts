@@ -164,6 +164,11 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   if (gs) {
     for (const r of gs.requires) if (!projIds.has(r)) err(`선물 세트: 없는 개발 사업 '${r}'`);
     for (const k of Object.keys(gs.attributeBonus)) if (!factorIdSet.has(k)) err(`선물 세트: 없는 결정 요인 '${k}'`);
+    if (gs.corporate) {
+      for (const q of gs.corporate.requires) if (!projIds.has(q)) err(`기업 선물 주문: 없는 개발 사업 '${q}'`);
+      for (const e of gs.corporate.events) if (!c.calendar.events.some((x) => x.id === e)) err(`기업 선물 주문: 없는 이벤트 '${e}'`);
+      if (gs.corporate.minSets > gs.corporate.maxSets) err("기업 선물 주문: minSets > maxSets");
+    }
     for (const r of gs.retail) {
       if (!c.sellerTypes.some((x) => x.id === r.buyer && x.buyer)) err(`선물 세트 납품: 없는 유통업체 '${r.buyer}'`);
       for (const q of r.requires) if (!projIds.has(q)) err(`선물 세트 납품 ${r.buyer}: 없는 개발 사업 '${q}'`);

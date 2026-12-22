@@ -30,9 +30,11 @@ export interface DayRecord {
   arrival: { orders: number; valueSum: number; spoiled: number; /** 택배 사고: 지연·파손 건수 */ delayed: number; damaged: number };
   /** 플레이어 택배: 상자 수, 보냉 포장 수, 크기 등급별 수, 그날 적용된 계약 기본 단가 */
   /** 브랜드·포장 개발 사업: 오늘 낸 비용, 시작·끝난 사업 */
+  /** 오늘 명절 성수기 시세 배수 (작물별, 오른 작물만) */
+  priceLift: Record<string, number>;
   development: { investment: number; started: string[]; finished: string[] };
   /** 선물 세트: 판 세트 수, 매출, 인쇄 주문한 상자 수, 남은 상자 */
-  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number; /** 선물 세트 납품: 발주, 납품, 반품, 못 채운 수량, 받은 돈 */ retailOrdered: number; retailDelivered: number; retailReturned: number; retailShort: number; retailRevenue: number };
+  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number; /** 선물 세트 납품: 발주, 납품, 반품, 못 채운 수량, 받은 돈 */ retailOrdered: number; retailDelivered: number; retailReturned: number; retailShort: number; retailRevenue: number; /** 기업 선물: 들어온 주문, 재고가 없어 못 받은 주문, 보낸 세트, 못 채운 세트, 받은 돈 */ corpOrders: number; corpDeclined: number; corpSets: number; corpShort: number; corpRevenue: number };
   parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number; /** 나눠 담고 남아 버린 양 (kg) */ trimKg: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
@@ -102,7 +104,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const rng = {
     market: stream("market"), support: stream("support"), campaign: stream("campaign"),
     demand: stream("demand"), auction: stream("auction"), crm: stream("crm"), pricing: stream("pricing"),
-    parcel: stream("parcel"),
+    parcel: stream("parcel"), corporate: stream("corporate"),
   };
   const eco = c.economy;
   /** 온라인 상품 무게: 수확 단위보다 작게 담을 수 있음 (작물별) */
@@ -209,6 +211,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     return { r, b: st.buyer!, suspendedUntil: -1 };
   });
   const retailOrders: { plan: (typeof giftRetailPlan)[number]; crop: Crop; qty: number; price: number; shipDay: number }[] = [];
+  // 기업·단체 선물 주문: 주문(크기, 값, 납품일, 이벤트)과 다음 해에 다시 주문할 회사 (이벤트별 주문 크기)
+  const CORP = s.player.giftCorporate ? GS?.corporate ?? fail("pricing.json giftSet.corporate가 없음") : undefined;
+  const corpOrders: { crop: Crop; qty: number; price: number; shipDay: number; event: string }[] = [];
+  const corpRepeat = new Map<string, number[]>();
   /** 선물 상자 n개를 씀. 떨어지면 lotSize개씩 인쇄 주문 (그때 비용) */
   const useGiftBoxes = (rec: DayRecord, n: number, year: number) => {
     while (giftBoxStock < n) {
@@ -310,8 +316,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       collectorByCrop: {},
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
+      priceLift: {},
       development: { investment: 0, started: [], finished: [] },
-      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, preorders: 0, preorderShipped: 0, cancelled: 0, retailOrdered: 0, retailDelivered: 0, retailReturned: 0, retailShort: 0, retailRevenue: 0 },
+      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, preorders: 0, preorderShipped: 0, cancelled: 0, retailOrdered: 0, retailDelivered: 0, retailReturned: 0, retailShort: 0, retailRevenue: 0, corpOrders: 0, corpDeclined: 0, corpSets: 0, corpShort: 0, corpRevenue: 0 },
       parcel: { boxes: 0, cold: 0, tiers: {}, trimKg: 0, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
@@ -326,6 +333,15 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     const year = date.year;
     inv.startDay(date.month, day > 0);
     market.update(date.month, year, auctionYesterday, rng.market);
+    // 명절 성수기 시세: 이벤트 기간과 그 전 priceLeadDays일 동안 해당 작물 값이 오름
+    market.lift.clear();
+    for (const e of c.calendar.events) {
+      if (!e.priceLift) continue;
+      let on = false;
+      for (let k = 0; k <= e.priceLeadDays && !on; k++) { const d = dateOf(cal, day + k); on = d.month === e.month && e.days.includes(d.day); }
+      if (!on) continue;
+      for (const cr of c.crops) if (e.crops.includes(cr.id) || e.categories.includes(cr.category)) market.lift.set(cr.id, Math.max(market.liftOf(cr.id), 1 + e.priceLift));
+    }
     auctionYesterday = new Map();
     for (const crop of c.crops) if (inSeason(crop, date.month)) rec.marketIndex[crop.id] = market.index.get(crop.id) ?? 1;
 
@@ -338,7 +354,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       if (off === undefined) repriceOffset.set(sel.id, (off = hashSeed(sel.id) % sel.repriceEveryDays));
       const cur = book.get(crop.id);
       if (cur && cur.season === season && (day + off) % sel.repriceEveryDays !== 0) return cur.price;
-      const base = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier);
+      const base = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier) * market.liftOf(crop.id);
       const idx = season ? (market.smooth.get(crop.id) ?? 1) : 1;
       const price = Math.round(base * sel.priceMultiplier * (1 + sel.marketFollow * (idx - 1)));
       book.set(crop.id, { price, season });
@@ -363,14 +379,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
      */
     const playerPrice = (crop: Crop, ci: number): number => {
       const season = inSeason(crop, date.month);
-      const base = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier);
+      const base = crop.basePrice * (season ? 1 : eco.outOfSeasonPriceMultiplier) * market.liftOf(crop.id);
       const all = competitorPrices(crop, ci);
       const marketMedian = all.length ? median(all) : base;
       marketMedianToday.set(crop.id, marketMedian);
       const cur = playerBook.get(crop.id);
       if (cur && cur.day === day && cur.season === season) return cur.price; // 하루에 한 번만 정함
       let estimate: number;
-      if (s.player.pricing.mode === "fixed") estimate = base;
+      if (s.player.pricing.mode === "fixed") estimate = base / market.liftOf(crop.id); // 가격 고정: 시세·명절 성수기 무시
       else if (cur && cur.season === season && !reviewDay) estimate = cur.estimate;
       else {
         const sample = intel.sampleSize > 0 && all.length > intel.sampleSize ? rng.pricing.sample(all, intel.sampleSize) : all;
@@ -646,6 +662,50 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.retailSales.push({ buyer: o.plan.r.buyer, crop: o.crop.id, qty: sent - returned, price: Math.round(o.price * (1 - o.plan.r.commission)) });
     }
     for (let k = retailOrders.length - 1; k >= 0; k--) if (retailOrders[k]!.shipDay <= day) retailOrders.splice(k, 1);
+    // 기업 선물: 납품일에 받는 사람마다 택배로 보냄 (일반 포장 택배비 + 선물 상자, 배송비는 농가 부담). 다 보내면 다음 해 재주문 기회
+    for (const o of corpOrders.filter((x) => x.shipDay === day)) {
+      reserved.set(o.crop.id, Math.max(0, reservedOf(o.crop.id) - o.qty));
+      const parts = takeInv(o.crop.id, o.qty);
+      const sent = parts.reduce((a, p) => a + p.qty, 0);
+      if (sent) useGiftBoxes(rec, sent, year);
+      const valueAvg = sent ? parts.reduce((a, p) => a + p.qty * p.value, 0) / sent : 0;
+      const gross = Math.round(sent * o.price * valueAvg);
+      const q = eco.parcel ? parcelQuote(eco.parcel, o.crop, eco.parcel.methods.find((x) => x.id === "basic")!, parcelPrevMonth, 0) : undefined;
+      const ship = sent * (q?.shipping ?? eco.shippingCostPerUnit), pack = sent * (q?.packaging ?? eco.packagingCostPerUnit);
+      rec.revenue.retail += gross; rec.units.retail += sent; countCrop(o.crop.id, sent, true);
+      rec.cost.shipping += ship; rec.cost.packaging += pack;
+      parcelThisMonth += sent; rec.parcel.boxes += sent;
+      settle(day + CORP!.settlementDays, gross);
+      rec.gift.corpSets += sent; rec.gift.corpRevenue += gross;
+      if (sent < o.qty) { rec.gift.corpShort += o.qty - sent; brandEquity = Math.max(0, brandEquity + P.brandEquity.perDisappointedOrder); }
+      else if (rng.corporate.next() < CORP!.repeatRate) corpRepeat.set(o.event, [...(corpRepeat.get(o.event) ?? []), o.qty]);
+    }
+    for (let k = corpOrders.length - 1; k >= 0; k--) if (corpOrders[k]!.shipDay <= day) corpOrders.splice(k, 1);
+    // 기업 선물 주문 접수: 시즌 첫날 leadDays일 전. 새 주문(포아송) + 작년에 만족한 회사의 재주문. 버틸 재고가 없으면 못 받음
+    if (CORP && GS && ready(GS.requires) && ready(CORP.requires)) for (const e of giftEvents) {
+      if (!CORP.events.includes(e.id)) continue;
+      const d = dateOf(cal, day + CORP.leadDays);
+      if (d.month !== e.month || d.day !== e.days[0]) continue;
+      const loyal = customers.filter((x) => x.stage === "repeat" || x.stage === "advocate").length;
+      const sizes = [...(corpRepeat.get(e.id) ?? [])];
+      corpRepeat.delete(e.id);
+      const n = rng.corporate.poisson(CORP.ordersBase + CORP.ordersPerHundredLoyal * loyal / 100);
+      for (let k = 0; k < n; k++) sizes.push(CORP.minSets + Math.floor(rng.corporate.next() * (CORP.maxSets - CORP.minSets + 1)));
+      for (const size of sizes) {
+        let best: { crop: Crop; lasting: number } | undefined;
+        for (const [cropId] of giftCrops) {
+          const crop = crops.get(cropId)!;
+          if (!(e.crops.includes(cropId) || e.categories.includes(crop.category))) continue;
+          const lasting = inv.stock(cropId) - inv.expiring(cropId, day, CORP.leadDays) - reservedOf(cropId);
+          if (!best || lasting > best.lasting) best = { crop, lasting };
+        }
+        rec.gift.corpOrders++;
+        if (!best || best.lasting < size) { rec.gift.corpDeclined++; continue; }
+        const price = Math.round(playerPrice(best.crop, catIdx.get(best.crop.category)!) * giftCrops.get(best.crop.id)! * (1 - CORP.discount));
+        corpOrders.push({ crop: best.crop, qty: size, price, shipDay: day + CORP.leadDays, event: e.id });
+        reserved.set(best.crop.id, reservedOf(best.crop.id) + size);
+      }
+    }
     // 선물 세트 발주: 선물 시즌 첫날 leadDays일 전. 그날까지 버틸 재고(예약 제외) 안에서 수량을 받고 그만큼 묶어 둠
     if (GS && ready(GS.requires)) for (const plan of giftRetailPlan) {
       if (plan.suspendedUntil > day || stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || (player.attributes[QI] ?? 0) < plan.b.minQuality || !ready(plan.r.requires)) continue;
@@ -762,7 +822,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const ref = market.retailRef(crop, date.month);
       const out: Outlet[] = [];
       // 제철이 아니면 시세 = 기준가 × 제철 외 배수 (저장 물량은 제철 뒤에 더 받음)
-      const idx = inSeason(crop, date.month) ? market.index.get(cropId) ?? 1 : eco.outOfSeasonPriceMultiplier;
+      const idx = (inSeason(crop, date.month) ? market.index.get(cropId) ?? 1 : eco.outOfSeasonPriceMultiplier) * market.liftOf(cropId);
       // 공판장: 열려 있는 곳마다 하루 배정량(kg)까지. 많이 낼수록 그날 내 경락가가 깎임
       for (const mk of s.player.sales.useAuction ? openAuctionMarkets(m.auctions, crop, date.month, idx) : []) {
         const exp = crop.basePrice * idx * m.auctions.priceModel.baseRate;
@@ -896,7 +956,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       // 제철 뒤 하루에 팔 수 있는 양 (제철 뒤에 여는 공판장 배정량 합). 이걸 넘게 붙잡아 두면 제철 뒤에 산지유통인에게 헐값으로 넘어감
       const offCap = offSeasonCapacity(crop);
       const holdable = offCap * Math.max(0, peakLeft - seasonLeft);
-      const priceSpike = (market.index.get(cropId) ?? 1) >= s.player.storage.releaseAboveIndex;
+      const priceSpike = (market.index.get(cropId) ?? 1) * market.liftOf(cropId) >= s.player.storage.releaseAboveIndex;
       let release = 0;
       if (stored > 0 && seasonLeft > 0 && storedLeft > seasonLeft && !priceSpike) {
         // 제철 중: 제철 뒤에 다 못 팔 만큼만 지금 나눠 풂
@@ -957,6 +1017,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       - rec.storage.investment - rec.development.investment - (k.operating + k.seasonalLabor + k.dayLabor + k.subscriptions + k.storagePower + k.refunds + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
     rec.cash = cash;
     rec.pricing.brandEquity = brandEquity;
+    rec.priceLift = Object.fromEntries(market.lift);
     rec.gift.boxStock = giftBoxStock;
     rec.storage.storedUnits = inv.cropIds().reduce((a, id) => a + inv.stored(id), 0);
     rec.storage.usedKg = Object.fromEntries(inv.storedKgByStore());

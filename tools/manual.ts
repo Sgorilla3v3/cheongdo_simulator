@@ -159,8 +159,26 @@ const T = {
     x.name, m.stages.find((s) => s.id === x.minStage)!.name, `× ${x.joinRate}`, x.relation, `+${x.churnDaysBonus}일`, `× ${x.priceSensitivityMultiplier}`])),
   personas: () => table(["페르소나", "비율", "온라인 선호", "가격 민감도", "품질 가중치", "원산지 가중치", "태그"], c.personas.map((p) => [
     p.name, pct(p.share), f(p.onlinePreference.mean), f(p.priceSensitivity.mean), f(p.weights["quality"]?.mean ?? 0), f(p.weights["origin"]?.mean ?? 0), (p.tags ?? []).join(", ")])),
-  events: () => table(["이벤트", "달", "대상", "필요도", "예산", "가격 민감도"], c.calendar.events.map((e) => [
-    e.name, `${e.month}월`, e.tags.length ? e.tags.join(", ") : "모두", `× ${e.needMultiplier}`, `× ${e.budgetMultiplier}`, `× ${e.priceSensitivityMultiplier}`])),
+  events: () => table(["이벤트", "달", "대상", "필요도", "예산", "가격 민감도", "성수기 시세"], c.calendar.events.map((e) => [
+    e.name, `${e.month}월`, e.tags.length ? e.tags.join(", ") : "모두", `× ${e.needMultiplier}`, `× ${e.budgetMultiplier}`, `× ${e.priceSensitivityMultiplier}`,
+    e.priceLift ? `+${pct(e.priceLift)} (${e.priceLeadDays}일 전부터)` : "—"])),
+  /** 개발 사업이 끝나면 열리는 판매처·전략 */
+  unlocks: () => {
+    const P = m.pricing, gs = P.giftSet;
+    const name = (id: string) => P.developmentProjects.find((x) => x.id === id)?.name ?? id;
+    const items: { what: string; req: string[] }[] = [
+      ...P.brandStrategies.filter((b) => b.requires.length).map((b) => ({ what: `브랜드 전략: ${b.name}`, req: b.requires })),
+      ...(gs ? [{ what: "온라인 선물 세트 (명절 예약 포함)", req: gs.requires }] : []),
+      ...(gs?.retail ?? []).map((r) => ({ what: `선물 세트 납품: ${c.sellerTypes.find((x) => x.id === r.buyer)!.buyer!.name} (품질 ${c.sellerTypes.find((x) => x.id === r.buyer)!.buyer!.minQuality} 이상)`, req: [...new Set([...gs!.requires, ...r.requires])] })),
+      ...(gs?.corporate ? [{ what: "기업·단체 선물 주문", req: [...new Set([...gs.requires, ...gs.corporate.requires])] }] : []),
+    ];
+    // 선행 사업까지 펼쳐서, 마지막으로 끝내야 하는 사업 기준으로 묶음
+    const all = (ids: string[]): string[] => [...new Set(ids.flatMap((id) => [...all(P.developmentProjects.find((x) => x.id === id)?.requires ?? []), id]))];
+    return table(["끝낸 개발", "열리는 판매처·전략"], P.developmentProjects.map((pj) => [
+      all([pj.id]).map(name).join(" → "),
+      items.filter((it) => { const a = all(it.req); return a[a.length - 1] === pj.id || (a.includes(pj.id) && a.every((x) => all([pj.id]).includes(x))); }).map((it) => it.what).join("<br>") || "—",
+    ]));
+  },
   intel: () => table(["수준", "보는 것", "오차", "치우침", "주기", "납품 협상", "출하 미루기", "비용", "사업 단계"], m.pricing.intelLevels.map((x) => [
     `${x.level} ${x.name}`, ({ none: "기준가만", competitors: `경쟁 상품 ${x.sampleSize || "전부"}`, wholesale: "도매 시세", both: `경쟁 상품 ${x.sampleSize || "전부"} + 도매` } as Record<string, string>)[x.source]!,
     `±${pct(x.noiseSd, 1)}`, pct(x.bias), `${x.reviewEveryDays}일`, `${x.negotiation >= 0 ? "+" : ""}${pct(x.negotiation)}`,

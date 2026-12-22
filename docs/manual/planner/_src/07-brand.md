@@ -24,6 +24,8 @@
 
 이벤트 기간에는 대상 페르소나의 필요도·예산·가격 민감도와 대상 작물 선호가 바뀝니다. 대상이 정해진 이벤트(선물 등)는 태그가 맞는 페르소나에만 적용됩니다.
 
+**명절 성수기 시세**: 명절에는 출하도 늘지만 수요가 더 늘어 값이 오릅니다. 이벤트 기간과 그 며칠 전(대목) 동안 대상 작물의 도매 시세·소매 기준가·경쟁 상품 값이 함께 오릅니다 (가격 고정 모드는 무시). 공판장에 내든 온라인으로 팔든 이때 팔 재고가 있으면 이득입니다.
+
 {{T.events()}}
 
 ### 브랜드 전략
@@ -53,6 +55,11 @@
 
 {{T.projects()}}
 
+**개발하면 열리는 판매처**
+
+{{T.unlocks()}}
+
+
 - **순서**: 선행 사업이 끝나야 다음 사업을 시작합니다. 시나리오에서 시작하는 달을 정하되(`player.projects`), 선행 사업이 안 끝났으면 끝날 때까지 기다립니다.
 - **비용**: 시작하는 달에 현금으로 다 냅니다. 손익표에서는 무형자산으로 보고 감가상각(경영비)으로 나눠 잡습니다. 그래서 첫해 현금은 크게 줄지만 농업소득은 조금만 줄어듭니다.
 - **브랜드 전략도 개발이 필요합니다**: {{m.pricing.brandStrategies.filter(b => b.requires.length).map(b => `${b.name}(${b.requires.map(r => m.pricing.developmentProjects.find(x => x.id === r).name).join(" → ")})`).join(", ")}} 전략은 괄호 안의 개발이 끝나야 쓸 수 있고, 그 전에는 시장가로 팝니다. 시나리오에 개발 사업을 안 넣었으면 첫 달에 자동으로 시작합니다.
@@ -70,6 +77,11 @@
 - 예약은 출하일까지 버틸 재고(그 전에 상할 물량과 이미 받은 예약 제외)만큼만 받습니다. 예약분은 공판장·일반 상품으로 풀지 않습니다.
 - 매출·포장·택배비는 **출하일**에 잡습니다. 출하일에 재고가 모자라면 예약을 취소하고, 그 고객은 떠나며 브랜드 신뢰가 깎입니다.
 - 출하일은 명절 택배 물량이 몰리는 날이라 사고 확률도 높습니다 (05장).
+
+**기업·단체 선물 주문** (`giftSet.corporate`, 시나리오 `player.giftCorporate`)
+- {{m.pricing.giftSet.corporate.events.map(id => c.calendar.events.find(e => e.id === id).name).join(", ")}} 첫날 {{m.pricing.giftSet.corporate.leadDays}}일 전에 주문이 들어옵니다. 시즌마다 주문 수는 평균 {{m.pricing.giftSet.corporate.ordersBase}}건 + 단골 고객 100명당 {{m.pricing.giftSet.corporate.ordersPerHundredLoyal}}건, 한 건에 {{m.pricing.giftSet.corporate.minSets}}~{{m.pricing.giftSet.corporate.maxSets}}세트입니다.
+- 값은 선물 세트의 {{pct(1 - m.pricing.giftSet.corporate.discount)}}(대량 할인 {{pct(m.pricing.giftSet.corporate.discount)}})이고, **받는 사람마다 택배로 보내는 비용은 농가가 냅니다**. 대금은 {{m.pricing.giftSet.corporate.settlementDays}}일 뒤.
+- 그 명절까지 버틸 재고가 없으면 주문을 못 받습니다. 다 보내면 {{pct(m.pricing.giftSet.corporate.repeatRate)}} 확률로 다음 해 같은 명절에 다시 주문합니다. 못 채우면 브랜드 신뢰가 깎입니다.
 
 **선물 세트 납품 (백화점·마트)** (`giftSet.retail`, 시나리오 `player.giftRetail`)
 
@@ -125,6 +137,7 @@ table(["브랜드", "판매가", "점수", "지불의사", "이득"], rows),
 - **선물 세트**는 첫해에 개발비·상자값 {{man(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}이 먼저 나갑니다. 예시(`orchard-gift`)에서는 추석에 선물 세트가 가장 많이 나가고, 2년 합계 농업소득이 선물 세트 없을 때보다 높습니다 (`DESIGN.md` 10-10).
 - **명절 예약**은 선물 세트를 50~70% 더 팔고(특히 설), 고객 이탈이 조금 줄지만, {{pct(m.pricing.giftSet.preorder.discount)}} 할인과 상자 추가 주문 때문에 3년 농업소득은 비슷합니다 (`DESIGN.md` 10-11). 물량·고객을 늘리는 선택이지 마진을 늘리는 선택은 아닙니다.
 - **선물 세트 납품**은 매출(조수입)을 크게 늘리지만 농업소득은 거의 그대로입니다 (`DESIGN.md` 10-12). 선물 시즌에 쓸 수 있는 재고가 한정돼 있어서, 납품한 만큼 온라인 선물 세트(더 비싸게 받는 판로)가 줄어듭니다. 생산을 늘려도 남는 물량은 제철(10~11월)에 몰리고 선물 시즌과 시기가 어긋납니다. 납품이 이득이 되려면 **선물 시즌에 남는 재고**, 곧 저장 물량이 있어야 합니다.
+- **판로를 늘려도 소득이 그만큼 늘지는 않습니다.** 백화점·마트 납품과 기업 주문은 매출을 크게 늘리지만, 명절에 팔 수 있는 재고는 한정돼 있어 온라인 선물 세트(가장 비싸게 받는 판로)와 같은 재고를 나눠 씁니다. 수수료·할인·배송비 부담만큼 덜 받습니다 (`DESIGN.md` 10-12, 10-14). 판로는 재고가 남을 때 여는 것이 맞습니다.
 - **산지 스토리**는 원산지를 중시하는 페르소나(특산물 마니아, 건강식)와 축제 이벤트에 강하고 광고 효과가 커서, 품질이 평범한 농가에 맞는 전략입니다.
 
 ## 확인 상태

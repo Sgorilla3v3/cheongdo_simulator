@@ -42,6 +42,8 @@
 | 17 | 반시 선물 세트가 있고 12월이 될 때 | 설 선물 반시는 저장해 둔 것뿐이에요. 저온저장고({{storageDays(eq("cold_storage"), crop("bansi"))}}일)로는 설까지 못 가고, CA 저장고({{storageDays(eq("ca_storage"), crop("bansi"))}}일)가 있어야 해요. 설에 팔 만큼은 미리 남겨 두세요. | 07장, 09장, 10-10 |
 | 18 | 선물 시즌 {{m.pricing.giftSet.preorder.leadDays}}일 전 | 명절 예약을 받을 때예요. 선물 고객의 {{pct(m.pricing.giftSet.preorder.demandShare)}}는 미리 주문해요. 안 받으면 그 손님은 다른 농가에서 삽니다. 예약한 물건은 출하일까지 꼭 남겨 두세요. 못 보내면 그 손님은 돌아오지 않아요. | 07장, 10-11 |
 | 19 | 백화점·마트에서 선물 세트 발주가 처음 올 때 | 납품하면 한 번에 많이 팔지만 수수료({{pct(m.pricing.giftSet.retail[0].commission)}}, 백화점)를 떼고, 안 팔린 세트는 반품돼요. 같은 재고를 온라인 선물 세트로 팔면 더 받을 수도 있어요. 남는 저장 물량이 있을 때 받으세요. | 07장, 10-12 |
+| 20 | 명절 대목이 시작될 때 | 명절 전에는 값이 올라요 (추석 +{{pct(c.calendar.events.find(e => e.id === "chuseok").priceLift)}}, 설 +{{pct(c.calendar.events.find(e => e.id === "seollal").priceLift)}}). 이때 팔 재고를 남겨 두면 같은 물건을 더 받고 팝니다. | 07장, 10-13 |
+| 21 | 기업 선물 주문이 처음 들어올 때 | 기업 주문은 한 번에 수십 세트지만, {{pct(m.pricing.giftSet.corporate.discount)}} 깎아 주고 받는 사람마다 택배비를 농가가 내요. 같은 재고로 온라인 선물 세트를 팔면 더 남을 수도 있어요. | 07장, 10-14 |
 
 ## 사람과 돈
 

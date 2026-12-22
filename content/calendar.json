@@ -51,7 +51,9 @@
       ],
       "needMultiplier": 4,
       "budgetMultiplier": 3,
-      "priceSensitivityMultiplier": 0.7
+      "priceSensitivityMultiplier": 0.7,
+      "priceLift": 0.15,
+      "priceLeadDays": 4
     },
     {
       "id": "valentine",
@@ -94,7 +96,9 @@
       "crops": [],
       "needMultiplier": 3,
       "budgetMultiplier": 2.5,
-      "priceSensitivityMultiplier": 0.7
+      "priceSensitivityMultiplier": 0.7,
+      "priceLift": 0.05,
+      "priceLeadDays": 2
     },
     {
       "id": "boknal",
@@ -145,7 +149,9 @@
       ],
       "needMultiplier": 4,
       "budgetMultiplier": 3,
-      "priceSensitivityMultiplier": 0.7
+      "priceSensitivityMultiplier": 0.7,
+      "priceLift": 0.2,
+      "priceLeadDays": 4
     },
     {
       "id": "bansi_festival",
@@ -217,8 +223,11 @@
       ],
       "needMultiplier": 2,
       "budgetMultiplier": 2,
-      "priceSensitivityMultiplier": 0.7
+      "priceSensitivityMultiplier": 0.7,
+      "priceLift": 0.05,
+      "priceLeadDays": 2
     }
   ],
-  "_note": "이벤트: tags가 비어 있으면 모든 페르소나, categories/crops가 비어 있으면 모든 품목. channel을 지정하면 그 판매처 수요만 늘어납니다. 날짜는 게임 달력 기준 대략값입니다."
+  "_note": "이벤트: tags가 비어 있으면 모든 페르소나, categories/crops가 비어 있으면 모든 품목. channel을 지정하면 그 판매처 수요만 늘어납니다. 날짜는 게임 달력 기준 대략값입니다.",
+  "_priceLiftNote": "priceLift: 명절 성수기 도매가 상승. 2025 추석 직전 사과·배 도매가 전년보다 30~40% 상승(아시아경제), 2026은 출하 증가로 하락 전망(KREI). 해마다 다르므로 평균적인 성수기 웃돈으로 추석 20%, 설 15%, 어버이날·연말 5% (추정, verified: false). priceLeadDays는 명절 전 대목(실제 약 2~3주)"
 }

@@ -43,11 +43,12 @@ describe("택배비·포장비 계산", () => {
   });
 
   it("여름에 보냉 포장을 쓰면 상해서 도착하는 상자가 줄어든다", () => {
-    const run = (packing: string) => {
-      const s = { ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 1 };
+    // 사고는 무작위라 상자 수가 적으면 흔들림: 세 시드를 합쳐 비교
+    const run = (packing: string) => [42, 7, 99].flatMap((seed) => {
+      const s = { ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 1, seed };
       s.player.sales.parcelPacking = packing;
       return simulate(c, m, s).days.filter((d) => [6, 7, 8].includes(d.month));
-    };
+    });
     const bad = (ds: ReturnType<typeof run>) => ds.reduce((a, d) => a + d.arrival.spoiled + d.arrival.damaged, 0);
     expect(bad(run("cold"))).toBeLessThan(bad(run("basic")));
   });

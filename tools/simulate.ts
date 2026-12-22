@@ -140,6 +140,8 @@ const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
     const pre = sum(all, (d) => d.gift.preorders);
     const ro = sum(all, (d) => d.gift.retailOrdered);
     if (ro) console.log(`  선물 세트 납품: 발주 ${ro.toLocaleString()} · 납품 ${sum(all, (d) => d.gift.retailDelivered).toLocaleString()} · 반품(폐기) ${sum(all, (d) => d.gift.retailReturned).toLocaleString()} · 못 채움 ${sum(all, (d) => d.gift.retailShort).toLocaleString()} · 받은 돈 ${won(sum(all, (d) => d.gift.retailRevenue))} (수수료 뗀 뒤)`);
+    const co = sum(all, (d) => d.gift.corpOrders);
+    if (co) console.log(`  기업·단체 주문: ${co.toLocaleString()}건 (재고가 없어 못 받음 ${sum(all, (d) => d.gift.corpDeclined).toLocaleString()}) · 보낸 세트 ${sum(all, (d) => d.gift.corpSets).toLocaleString()} · 받은 돈 ${won(sum(all, (d) => d.gift.corpRevenue))} (배송비 농가 부담)`);
     if (pre) console.log(`  명절 예약: 받은 예약 ${pre.toLocaleString()} · 출하일에 보냄 ${sum(all, (d) => d.gift.preorderShipped).toLocaleString()} · 재고가 없어 취소 ${sum(all, (d) => d.gift.cancelled).toLocaleString()} (취소한 고객은 떠남)`);
   }
 }

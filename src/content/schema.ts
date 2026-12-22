@@ -22,6 +22,12 @@ export const EventSchema = z.object({
   budgetMultiplier: z.number().positive().default(1),
   /** 선물은 가격을 덜 따짐 (1보다 작으면 덜 민감) */
   priceSensitivityMultiplier: z.number().positive().default(1),
+  /**
+   * 명절 성수기 시세 상승: 이벤트 기간과 그 전 priceLeadDays일 동안 해당 작물의 도매 시세·소매 기준가 × (1 + priceLift).
+   * 공급도 늘지만 수요가 더 늘어 값이 오름
+   */
+  priceLift: z.number().min(0).default(0),
+  priceLeadDays: z.number().int().min(0).default(0),
 });
 
 export const CalendarSchema = z.object({
@@ -381,6 +387,8 @@ export const ScenarioSchema = z.object({
     })).default([]),
     /** 선물 세트 납품 계약을 맺는 유통업체 (sellerTypes의 buyer id, pricing.json giftSet.retail) */
     giftRetail: z.array(z.string()).default([]),
+    /** 기업·단체 선물 주문을 받음 (pricing.json giftSet.corporate) */
+    giftCorporate: z.boolean().default(false),
     customerShippingFee: z.number().min(0),
     /** 여러해살이(과수) 나무 나이(년). 첫 수확 햇수보다 어리면 수확 없음 */
     orchardAgeYears: z.number().min(0).default(10),
@@ -724,6 +732,23 @@ export const PricingSchema = z.object({
       requires: z.array(z.string()).default([]),
       note: z.string().default(""),
     })).default([]),
+    /**
+     * 기업·단체 선물 주문. 선물 시즌(events) 첫날 leadDays일 전에 주문이 들어오고 첫날 받는 사람마다 택배로 보냄.
+     * 시즌마다 주문 수 ~ 포아송(ordersBase + ordersPerHundredLoyal × 단골 고객 수 / 100). 만족한 회사는 repeatRate 확률로 다음 해 같은 명절에 다시 주문
+     */
+    corporate: z.object({
+      requires: z.array(z.string()),
+      events: z.array(z.string()),
+      leadDays: z.number().int().min(1),
+      ordersBase: z.number().min(0),
+      ordersPerHundredLoyal: z.number().min(0),
+      minSets: z.number().int().min(1), maxSets: z.number().int().min(1),
+      /** 대량 할인 (선물 세트 값 × (1 − discount)), 배송비는 농가 부담 */
+      discount: Unit01,
+      repeatRate: Unit01,
+      settlementDays: z.number().int().min(0),
+      _note: z.string().optional(),
+    }).optional(),
     _note: z.string().optional(),
   }).optional(),
   brandEquity: z.object({

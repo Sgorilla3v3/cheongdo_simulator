@@ -141,3 +141,35 @@ describe("선물 세트 납품 (백화점·마트)", () => {
   });
 
 });
+
+describe("기업·단체 선물 주문", () => {
+  const s = { ...scenario(), years: 3 };
+  s.player.giftCorporate = true;
+  const days = simulate(c, m, s).days;
+  const shipDays = new Set(c.calendar.events.filter((e) => P.giftSet!.corporate!.events.includes(e.id)).map((e) => `${e.month}-${e.days[0]}`));
+
+  it("주문이 들어오고, 정해진 명절 첫날에만 보낸다", () => {
+    expect(days.reduce((a, d) => a + d.gift.corpOrders, 0)).toBeGreaterThan(0);
+    const sent = days.filter((d) => d.gift.corpSets > 0);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((d) => shipDays.has(`${d.month}-${d.dayOfMonth}`))).toBe(true);
+  });
+
+  it("주문을 안 받으면 기업 주문이 없다", () => {
+    const off = simulate(c, m, { ...scenario(), years: 3 }).days;
+    expect(off.reduce((a, d) => a + d.gift.corpOrders, 0)).toBe(0);
+  });
+});
+
+describe("명절 성수기 시세", () => {
+  it("명절과 그 전 대목에만 해당 작물 시세가 오른다", () => {
+    const ds = simulate(c, m, { ...scenario(), years: 1 }).days;
+    const ev = c.calendar.events.find((e) => e.id === "chuseok")!;
+    const first = ds.find((d) => d.month === ev.month && d.dayOfMonth === ev.days[0])!.day;
+    const fruit = c.crops.find((x) => x.category === "fruit")!.id;
+    expect(ds[first]!.priceLift[fruit]).toBeCloseTo(1 + ev.priceLift, 6);
+    expect(ds[first - ev.priceLeadDays]!.priceLift[fruit]).toBeCloseTo(1 + ev.priceLift, 6);
+    expect(ds[first - ev.priceLeadDays - 1]!.priceLift[fruit]).toBeUndefined();
+    expect(ds.filter((d) => d.month === 3).every((d) => Object.keys(d.priceLift).length === 0)).toBe(true);
+  });
+});
