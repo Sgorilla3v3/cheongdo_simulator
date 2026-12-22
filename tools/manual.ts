@@ -228,6 +228,7 @@ const exMarket = new MarketIndex(c, generateFarms(c, m, exS.seed), exS.seed);
 const perGameDay = c.calendar.realDaysPerMonth / c.calendar.daysPerMonth;
 const ctx = {
   explainBuy,
+  parcelQuote,
   /** 전월 100상자, 일반 포장 기준 택배 견적 */
   parcelQuoteOf: (id: string, kg?: number) => parcelQuote(c.economy.parcel!, crop(id), c.economy.parcel!.methods.find((x) => x.id === "basic")!, 100, 0, kg),
   /** 그날 딴 상자를 택배로 보냈을 때 도착 가치 */
