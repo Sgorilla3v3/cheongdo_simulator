@@ -241,3 +241,28 @@ describe("배송 중 신선도", () => {
     expect(run(2)).toBeLessThan(run(0));
   });
 });
+
+describe("택배 사고", () => {
+  const run = (mutate: (cc: ReturnType<typeof loadContent>) => void) => {
+    const cc = loadContent(DIR); mutate(cc);
+    return simulate(cc, m, { ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 1 }).days;
+  };
+  const total = (ds: DayRecord[], f: (d: DayRecord) => number) => ds.reduce((a, d) => a + f(d), 0);
+
+  it("사고가 나면 지연·파손이 생기고, 파손은 환불되어 평점이 떨어진다", () => {
+    const on = run(() => {}), off = run((cc) => { delete (cc.economy as { parcelAccidents?: unknown }).parcelAccidents; });
+    expect(total(on, (d) => d.arrival.delayed)).toBeGreaterThan(0);
+    expect(total(on, (d) => d.arrival.damaged)).toBeGreaterThan(0);
+    expect(total(off, (d) => d.arrival.delayed + d.arrival.damaged)).toBe(0);
+    expect(total(on, (d) => d.cost.refunds)).toBeGreaterThan(total(off, (d) => d.cost.refunds));
+  });
+
+  it("명절 물량 폭주 기간에는 사고가 더 잦다", () => {
+    const ds = run((cc) => { cc.economy.parcelAccidents!.rate = 0.05; });
+    const peak = ds.filter((d) => d.events.some((e) => cc0.economy.parcelAccidents!.peakEvents.includes(e)));
+    const rest = ds.filter((d) => !peak.includes(d));
+    const rate = (xs: DayRecord[]) => total(xs, (d) => d.arrival.delayed + d.arrival.damaged) / Math.max(1, total(xs, (d) => d.arrival.orders));
+    expect(rate(peak)).toBeGreaterThan(rate(rest));
+  });
+});
+const cc0 = loadContent(DIR);

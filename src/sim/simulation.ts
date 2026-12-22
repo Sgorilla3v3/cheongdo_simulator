@@ -26,7 +26,7 @@ export interface DayRecord {
   /** 작물별 산지유통인 출하 수량 */
   collectorByCrop: Record<string, number>;
   /** 온라인 주문 도착 신선도: 주문 수, 도착 가치 합(평균 = 합 ÷ 수), 상한 채 도착 */
-  arrival: { orders: number; valueSum: number; spoiled: number };
+  arrival: { orders: number; valueSum: number; spoiled: number; /** 택배 사고: 지연·파손 건수 */ delayed: number; damaged: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
    * operating: 자재·기계·기타, seasonalLabor: 계절근로자 임금·숙소·도입 비용, dayLabor: 일용 노임, retailLogistics: 납품 물류·검품비
@@ -95,6 +95,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const rng = {
     market: stream("market"), support: stream("support"), campaign: stream("campaign"),
     demand: stream("demand"), auction: stream("auction"), crm: stream("crm"), pricing: stream("pricing"),
+    parcel: stream("parcel"),
   };
   const eco = c.economy;
   const funnel = new Map(m.funnel.stages.map((x) => [x.id, x]));
@@ -232,7 +233,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       units: { online: 0, auction: 0, local: 0, retail: 0, collector: 0, spoiled: 0, produced: 0, unharvested: 0 },
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       collectorByCrop: {},
-      arrival: { orders: 0, valueSum: 0, spoiled: 0 },
+      arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
         marketing: 0, landRent: 0, depreciation: 0, overhead: 0, subscriptions: 0, storagePower: 0, refunds: 0,
@@ -853,8 +854,20 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const parts = sel.isPlayer ? takeInv(l.crop.id, 1, online) : [];
       let arrived: number | undefined;
       let rotten = false;
+      // 택배 사고 (무작위): 지연이면 배송 일수가 늘고, 파손이면 가치가 깎이고 전액 환불
+      let extraDays = 0, damaged = false;
+      const pa = eco.parcelAccidents;
+      if (online && pa) {
+        const peak = todays.some((e) => pa.peakEvents.includes(e.id)) ? pa.peakMultiplier : 1;
+        if (rng.parcel.next() < Math.min(1, pa.rate * peak * region.deliveryDays)) {
+          if (rng.parcel.next() < Math.min(1, pa.damageShare * l.crop.parcelFragility)) damaged = true;
+          else extraDays = 1 + Math.floor(rng.parcel.next() * pa.maxExtraDays);
+          if (sel.isPlayer) { if (damaged) rec.arrival.damaged++; else rec.arrival.delayed++; }
+        }
+      }
       if (online && FI >= 0) {
-        const transit = (p: { wear: number; shelf: number; peakShare?: number }) => arrivalValue(cal, l.crop, p, date.month, region.deliveryDays, eco.parcelTransitAging);
+        const transit = (p: { wear: number; shelf: number; peakShare?: number }) =>
+          arrivalValue(cal, l.crop, p, date.month, region.deliveryDays + extraDays, eco.parcelTransitAging) * (damaged ? pa!.damagedValue : 1);
         if (sel.isPlayer && parts[0]) {
           // 오늘 딴 상온 물량은 당일 포장·발송 (게임 회차가 실제 2일이 넘어 회차 노화를 그대로 쓰면 지나치게 상함)
           const p0 = parts[0];
@@ -899,7 +912,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.support.subsidies += support.subsidy("packaging", eco.packagingCostPerUnit, 1, year)
         + support.subsidy("shipping", eco.shippingCostPerUnit + region.extraShipping, 1, year);
       settle(day + eco.settlementDays.online, paid * (1 - eco.platformFeeRate - eco.paymentFeeRate));
-      if (rotten) rec.cost.refunds += paid; // 상해서 도착: 전액 환불 (수수료·포장·배송비는 이미 나감)
+      if (rotten || damaged) rec.cost.refunds += paid; // 상해서·파손돼 도착: 전액 환불 (수수료·포장·배송비는 이미 나감)
       const hist = recentOnline.get(l.crop.id);
       if (hist?.length) hist[hist.length - 1]!++;
       bump(revenueByChannel, cu.acquiredBy, paid);

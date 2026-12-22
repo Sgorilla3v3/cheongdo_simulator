@@ -98,6 +98,8 @@ export const CropSchema = z.object({
   shelfLifeDays: z.number().positive(),
   /** 보관 일수 근거 */
   shelfNote: z.string().optional(),
+  /** 택배 파손 위험 배수 (1 = 보통, 무른 과일은 크게, 곡물·뿌리채소는 작게) */
+  parcelFragility: z.number().min(0).default(1),
   /** 실제 일수: 수확 후 최상 가치 유지 기간. 이후 shelfLifeDays까지 minValue로 하락 */
   peakDays: z.number().min(0).optional(),
   minValue: Unit01.default(0.5),
@@ -232,6 +234,20 @@ export const EconomySchema = z.object({
   parcelTransitAging: z.number().min(0).default(1),
   /** 받은 상품 신선도가 상품 정보보다 떨어진 만큼 만족도에서 뺌 (× 이 값). 상해서 도착하면 만족도 0, 환불 */
   arrivalGapWeight: z.number().min(0).default(1),
+  /**
+   * 택배 사고 (무작위). 주문마다 사고 확률 = rate × (명절 물량 폭주면 peakMultiplier) × 배송 일수.
+   * 지연: 배송이 1~maxExtraDays일 늘어나 그만큼 더 상함. 파손(눌림·터짐): 가치 × damagedValue, 전액 환불. 파손 비율 = damageShare × 작물 parcelFragility
+   */
+  parcelAccidents: z.object({
+    _note: z.string().optional(),
+    rate: Unit01,
+    damageShare: Unit01,
+    maxExtraDays: z.number().int().min(1),
+    damagedValue: Unit01,
+    peakEvents: z.array(z.string()).default([]),
+    peakMultiplier: z.number().min(1).default(1),
+    verified: z.boolean().default(false),
+  }).optional(),
   localStore: z.object({ name: z.string(), priceRate: Unit01, feeRate: Unit01, dailyCapPerCrop: z.number().int().min(0), dailyCapTotal: z.number().int().min(0).default(1_000_000) }),
   crm: z.object({
     /** 고객 관리 채널 (인스타그램 팔로우, 카카오톡 채널, 네이버 찜 등) */

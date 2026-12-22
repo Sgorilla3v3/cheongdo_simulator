@@ -4,6 +4,16 @@
   "paymentFeeRate": 0.035,
   "packagingCostPerUnit": 1500,
   "shippingCostPerUnit": 3500,
+  "parcelAccidents": {
+    "_note": "신선 농산물 택배 사고. rate는 1일 배송 한 건당 사고 확률, 배송 일수에 비례하고 명절 물량 폭주 기간(peakEvents)에는 × peakMultiplier. 사고 중 damageShare × 작물 parcelFragility는 파손(눌림·터짐·즙 샘: 가치 × damagedValue, 전액 환불), 나머지는 지연(1~maxExtraDays일 더 걸려 그만큼 더 상함). 모두 추정치: 공식 택배 분실·파손 통계는 낮지만 신선 과일의 무름·눌림 클레임은 훨씬 잦다는 판매자 경험담 수준",
+    "rate": 0.03,
+    "damageShare": 0.35,
+    "maxExtraDays": 2,
+    "damagedValue": 0.3,
+    "peakEvents": ["seollal", "chuseok", "parents_day", "year_end"],
+    "peakMultiplier": 2.5,
+    "verified": false
+  },
   "localStore": {
     "name": "로컬푸드 직매장",
     "priceRate": 0.85,

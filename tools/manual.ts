@@ -62,6 +62,7 @@ function summary(days: DayRecord[]) {
   return {
     days,
     revenue, expenses, income: revenue - expenses, incomeRate: revenue ? (revenue - expenses) / revenue : 0,
+    arrival: { orders: sum(days, (d) => d.arrival.orders), delayed: sum(days, (d) => d.arrival.delayed), damaged: sum(days, (d) => d.arrival.damaged), spoiled: sum(days, (d) => d.arrival.spoiled) },
     rev: {
       online: sum(days, (d) => d.revenue.online), auction: sum(days, (d) => d.revenue.auction), retail: sum(days, (d) => d.revenue.retail),
       local: sum(days, (d) => d.revenue.local), collector: sum(days, (d) => d.revenue.collector),

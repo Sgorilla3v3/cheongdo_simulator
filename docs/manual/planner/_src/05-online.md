@@ -53,6 +53,10 @@
   - **배송 중 신선도**: 상자는 상온 택배로 지역 배송 일수(실제 일, 대부분 1일, 호남·강원 2일, 제주 3일)만큼 그달 기온 속도로 상합니다 (택배 노화 배수 {{eco.parcelTransitAging}}).
   - 받은 신선도가 상품 정보보다 낮으면 그 차이 × {{eco.arrivalGapWeight}}만큼 만족도에서 뺍니다. 기대보다 못한 만큼 실망합니다.
   - **상해서 도착하면 만족도 0**, 전액 환불(경영비 "배송 사고 환불")입니다. 만족도 {{m.funnel.rules.churnOnSatisfactionBelow}} 미만이라 그 고객은 이탈하고, 평점과 브랜드 신뢰가 깎여 다른 고객의 재구매에도 영향을 줍니다.
+  - **택배 사고 (무작위)**: 주문마다 사고 확률 = {{pct(eco.parcelAccidents.rate, 1)}} × 배송 일수 (명절 물량 폭주 {{eco.parcelAccidents.peakEvents.map(id => c.calendar.events.find(e => e.id === id).name).join("·")}} 기간에는 × {{eco.parcelAccidents.peakMultiplier}}).
+    - 사고 중 **파손**(눌림·터짐) 비율 = {{pct(eco.parcelAccidents.damageShare)}} × 작물 파손 위험 (복숭아 {{crop("peach").parcelFragility}}, 딸기 {{crop("strawberry").parcelFragility}}, 반시 {{crop("bansi").parcelFragility}}, 쌀 {{crop("rice").parcelFragility}}). 가치 × {{eco.parcelAccidents.damagedValue}}로 도착하고 전액 환불합니다. 만족도가 크게 떨어져 대개 이탈합니다.
+    - 나머지는 **지연**: 1~{{eco.parcelAccidents.maxExtraDays}}일 더 걸려 그만큼 더 상합니다. 여름 무른 과일은 지연만으로 상해서 도착할 수 있습니다.
+    - 예시 농장 2년 차: 온라인 주문 {{n(Y2.arrival.orders)}}건 중 지연 {{n(Y2.arrival.delayed)}}건, 파손 {{n(Y2.arrival.damaged)}}건, 상해서 도착 {{n(Y2.arrival.spoiled)}}건, 환불 {{man(Y2.cost("refunds"))}}.
   - 택배 주문은 **가장 싱싱한 상자부터** 보내고, 그날 딴 물량은 당일 포장·발송한다고 봅니다. 오래된 상자는 직매장·공판장으로 갑니다.
 - 8월 복숭아(상온 20℃ 기준 {{crop("peach").shelfLifeDays}}일)를 그날 따서 보내면: 1일 지역 도착 가치 {{f(arrivalValue(crop("peach"), 8, 1), 2)}}, 2일 {{f(arrivalValue(crop("peach"), 8, 2), 2)}}, 제주 3일 {{f(arrivalValue(crop("peach"), 8, 3), 2)}}. 여름 과일을 먼 곳에 보내려면 예냉·아이스팩(배수를 낮춤)이 필요합니다.
 - 리뷰를 남길 확률은 페르소나마다 다르고, 남긴 만족도가 평점 요인에 평균으로 반영됩니다.
