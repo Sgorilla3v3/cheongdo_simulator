@@ -238,8 +238,8 @@ export const EconomySchema = z.object({
   /** 산지유통인: 모든 작물을 받는 최후의 판매처 (경락 기대가 × priceRate) */
   collector: z.object({ name: z.string(), priceRate: z.number().positive(), settlementDays: z.number().int().min(0) }),
   labor: z.object({
-    /** 자가노동 평가 노임 (최저임금) */
-    selfWagePerHour: z.number().min(0),
+    /** 자가(가족) 노동 평가 노임 (최저임금) */
+    familyWagePerHour: z.number().min(0),
     /** 농번기: 일용 노임이 오르고 구할 수 있는 시간이 줄어드는 달 */
     peakMonths: z.array(z.number().int().min(1).max(12)),
     /** 하루 단위로 부르는 인력. 그 달 노임이 싼 곳부터 구할 수 있는 만큼 씀 */
@@ -297,8 +297,13 @@ export const ScenarioSchema = z.object({
       /** 농업경영체 등록 개월 (없으면 미등록) */
       farmerRegisteredMonth: z.number().int().min(1).optional(),
       startingCash: z.number(),
-      /** 내가 한 달에 일할 수 있는 최대 시간 (농번기 기준). 넘는 작업은 고용 */
-      maxHoursPerMonth: z.number().min(0).default(250),
+      /**
+       * 농사일을 하는 가족과 각자 한 달 최대 시간 (바쁜 달 기준). 넘는 작업은 고용.
+       * 농사는 가족 단위가 보통이라 기본은 부부 2인. 1인 귀농은 한 명만 넣으면 됨
+       */
+      family: z.array(z.object({ name: z.string(), maxHoursPerMonth: z.number().min(0) })).min(1)
+        .default([{ name: "나", maxHoursPerMonth: 250 }, { name: "배우자", maxHoursPerMonth: 200 }]),
+      _familyNote: z.string().optional(),
       /** 내 땅 비율 (나머지는 임차료) */
       ownedLandShare: Unit01.default(0),
     }),

@@ -33,12 +33,12 @@ export interface DayRecord {
     marketing: number; landRent: number; depreciation: number; overhead: number;
   };
   /**
-   * 노동 시간: 필요한 작업 = 내가 + 계절근로자 + 일용 + 못 한 작업(shortage).
+   * 노동 시간: 필요한 작업 = 가족 + 계절근로자 + 일용 + 못 한 작업(shortage).
    * seasonalIdle은 계약했지만 일이 없던 시간
    */
-  labor: { required: number; self: number; seasonal: number; day: number; shortage: number; seasonalIdle: number };
-  /** 자가노동비 (내 노동 시간 × 평가 노임). 현금이 나가지 않음 */
-  selfLaborCost: number;
+  labor: { required: number; family: number; seasonal: number; day: number; shortage: number; seasonalIdle: number };
+  /** 자가노동비 (가족 노동 시간 × 평가 노임). 현금이 나가지 않음 */
+  familyLaborCost: number;
   retailSales: { buyer: string; crop: string; qty: number; price: number }[];
   cashIn: number; // 오늘 입금된 정산액 (판매일 + 정산 기간)
   newCustomers: Record<string, number>; // 획득 경로별 (관심 이상)
@@ -128,6 +128,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const onlineOrder = m.stages.find((x) => x.id === "online_seller")!.order;
   const stageOrder = new Map(m.stages.map((x) => [x.id, x.order]));
   const daysPerYear = 12 * cal.daysPerMonth;
+  const familyHoursPerMonth = s.player.profile.family.reduce((a, x) => a + x.maxHoursPerMonth, 0);
   /** 이번 달(달력 월)에 계약 중인 계절근로자 수 */
   const seasonalWorkersIn = (month: number) => s.player.labor.seasonalWorkers.reduce((a, w) => {
     const offset = (month - w.startMonth + 12) % 12;
@@ -170,7 +171,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
         marketing: 0, landRent: 0, depreciation: 0, overhead: 0,
       },
-      labor: { required: 0, self: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0 }, selfLaborCost: 0, retailSales: [],
+      labor: { required: 0, family: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0 }, familyLaborCost: 0, retailSales: [],
       cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, crmJoins: {}, auctionSales: [],
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
@@ -256,12 +257,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         rec.labor.required += (units * crop.laborHoursPerPlot * hs) / perPlotYear;
       }
     }
-    // 노동 배분: 내가 → 계약한 계절근로자 → 구할 수 있는 만큼 일용 인력 → 나머지는 못 함
+    // 노동 배분: 가족 → 계약한 계절근로자 → 구할 수 있는 만큼 일용 인력 → 나머지는 못 함
     {
       const L = eco.labor, sw = L.seasonalWorker;
       let left = rec.labor.required;
-      rec.labor.self = Math.min(left, s.player.profile.maxHoursPerMonth / cal.daysPerMonth);
-      left -= rec.labor.self;
+      rec.labor.family = Math.min(left, familyHoursPerMonth / cal.daysPerMonth);
+      left -= rec.labor.family;
       const workers = seasonalWorkersIn(date.month);
       if (workers > 0) {
         const cap = (workers * sw.contractHoursPerMonth) / cal.daysPerMonth;
@@ -281,7 +282,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         left -= h;
       }
       rec.labor.shortage = left;
-      rec.selfLaborCost = rec.labor.self * L.selfWagePerHour;
+      rec.familyLaborCost = rec.labor.family * L.familyWagePerHour;
     }
     // 일손이 모자란 비율만큼 오늘 수확을 놓침 (밭에서 물러지거나 떨어짐)
     const lostRate = rec.labor.required > 0 ? rec.labor.shortage / rec.labor.required : 0;

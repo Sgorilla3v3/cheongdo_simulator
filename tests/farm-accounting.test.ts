@@ -32,15 +32,15 @@ describe("손익 구조 (조수입 − 경영비 = 농업소득, − 자가노�
   const r = simulate(c, m, s);
   const days = r.days;
 
-  it("노동: 필요 시간 = 내가 + 계절근로자 + 일용 + 못 한 작업, 내 시간은 하루 한도 이하", () => {
+  it("노동: 필요 시간 = 가족 + 계절근로자 + 일용 + 못 한 작업, 가족 시간은 하루 한도 이하", () => {
     const L = c.economy.labor;
-    const cap = s.player.profile.maxHoursPerMonth / c.calendar.daysPerMonth;
+    const cap = s.player.profile.family.reduce((a, x) => a + x.maxHoursPerMonth, 0) / c.calendar.daysPerMonth;
     for (const d of days) {
-      expect(d.labor.self + d.labor.seasonal + d.labor.day + d.labor.shortage).toBeCloseTo(d.labor.required, 6);
-      expect(d.labor.self).toBeLessThanOrEqual(cap + 1e-9);
-      expect(d.selfLaborCost).toBeCloseTo(d.labor.self * L.selfWagePerHour, 6);
-      // 일용은 내 한도를 다 쓴 뒤에만, 못 한 작업은 일용까지 다 쓴 뒤에만
-      if (d.labor.day > 0) expect(d.labor.self).toBeCloseTo(cap, 6);
+      expect(d.labor.family + d.labor.seasonal + d.labor.day + d.labor.shortage).toBeCloseTo(d.labor.required, 6);
+      expect(d.labor.family).toBeLessThanOrEqual(cap + 1e-9);
+      expect(d.familyLaborCost).toBeCloseTo(d.labor.family * L.familyWagePerHour, 6);
+      // 일용은 가족 한도를 다 쓴 뒤에만, 못 한 작업은 일용까지 다 쓴 뒤에만
+      if (d.labor.day > 0) expect(d.labor.family).toBeCloseTo(cap, 6);
       const peak = L.peakMonths.includes(d.month);
       const avail = L.dayLabor.filter((x) => !x.months || x.months.includes(d.month))
         .reduce((a, x) => a + (peak ? x.peakAvailableHoursPerMonth : x.availableHoursPerMonth), 0) / c.calendar.daysPerMonth;
@@ -109,7 +109,7 @@ describe("손익 구조 (조수입 − 경영비 = 농업소득, − 자가노�
 
   it("현금에는 감가상각과 자가노동비가 빠지지 않음", () => {
     const a = scenario(), b = scenario();
-    b.player.profile.maxHoursPerMonth = 100000; // 모든 일을 내가 함 → 자가노동비↑, 고용비 0
+    b.player.profile.family = [{ name: "나", maxHoursPerMonth: 100000 }]; // 모든 일을 가족이 함 → 자가노동비↑, 고용비 0
     const ra = simulate(c, m, a), rb = simulate(c, m, b);
     const hiredA = sum(ra.days, (d) => d.cost.dayLabor + d.cost.seasonalLabor);
     expect(sum(ra.days, (d) => d.units.unharvested)).toBe(0); // 수확 손실이 있으면 현금 비교가 달라짐
@@ -165,5 +165,17 @@ describe("유통업체: 경쟁 판매자이면서 납품처", () => {
     const r = simulate(c, m, scenario("orchard"));
     expect(sum(r.days, (d) => d.units.collector)).toBeGreaterThan(0);
     expect(sum(r.days, (d) => d.units.spoiled)).toBe(0);
+  });
+});
+
+describe("가족 노동", () => {
+  it("부부 2인이면 혼자일 때보다 고용이 줄고 자가노동비가 늘어남", () => {
+    const two = scenario("orchard");
+    const one = scenario("orchard");
+    one.player.profile.family = [two.player.profile.family[0]!];
+    const r2 = simulate(c, m, two).days, r1 = simulate(c, m, one).days;
+    const hired = (ds: DayRecord[]) => sum(ds, (d) => d.labor.day + d.labor.seasonal);
+    expect(hired(r2)).toBeLessThan(hired(r1));
+    expect(sum(r2, (d) => d.familyLaborCost)).toBeGreaterThan(sum(r1, (d) => d.familyLaborCost));
   });
 });

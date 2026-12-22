@@ -64,3 +64,10 @@ default 시나리오에서 지원사업만 뺀 것입니다. 설계와 결과는
 ## 주의
 - 작물 재배 시기·기간은 일반 재배력 기준 대략값이며 `verified: false`입니다. 청도군 농업기술센터 자료로 확인 후 `true`로 바꾸세요.
 - 가격, 수수료, 택배비는 게임 밸런스용 임시값입니다.
+
+## 가족 노동 비교 (부부 2인 기본 · 1인)
+
+```bash
+npm run sim -- --scenario content/scenarios/orchard-solo.json
+```
+orchard 시나리오를 혼자 하는 경우입니다. 시나리오의 `profile.family`에 가족과 각자 월 최대 노동 시간을 넣습니다. 설계와 결과는 [docs/DESIGN.md](docs/DESIGN.md) 8-2-1절을 보세요.

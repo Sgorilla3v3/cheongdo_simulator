@@ -29,7 +29,17 @@
       "farmerRegisteredMonth": 1,
       "startingCash": 20000000,
       "ownedLandShare": 0,
-      "maxHoursPerMonth": 250
+      "family": [
+        {
+          "name": "나",
+          "maxHoursPerMonth": 250
+        },
+        {
+          "name": "배우자",
+          "maxHoursPerMonth": 200
+        }
+      ],
+      "_familyNote": "가족 노동. 바쁜 달 기준 월 최대 시간 (배우자는 집안일 몫을 빼고 추정)"
     },
     "programs": [
       {

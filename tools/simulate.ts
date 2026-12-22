@@ -34,8 +34,8 @@ if (dayArg) {
   if (!d) { console.error("범위 밖의 날짜"); process.exit(1); }
   console.log(`\n=== ${d.year}년차 ${d.month}월 ${d.dayOfMonth}일 정산 (${stageName.get(d.stage)}) ===`);
   console.table({ 생산: d.units.produced, 온라인: d.units.online, 공판장: d.units.auction, 납품: d.units.retail, 직매장: d.units.local, 산지유통인: d.units.collector, 폐기: d.units.spoiled });
-  console.table({ 조수입: won(sumRev(d)), 경영비: won(sumCost(d)), 농업소득: won(sumRev(d) - sumCost(d)), 자가노동비: won(d.selfLaborCost), "오늘 입금": won(d.cashIn), "현금 잔액": won(d.cash) });
-  console.log(`노동: 필요 ${d.labor.required.toFixed(1)}시간 = 내가 ${d.labor.self.toFixed(1)} + 계절근로자 ${d.labor.seasonal.toFixed(1)} + 일용 ${d.labor.day.toFixed(1)} + 못 함 ${d.labor.shortage.toFixed(1)} (계절근로 유휴 ${d.labor.seasonalIdle.toFixed(1)}, 놓친 수확 ${d.units.unharvested})`);
+  console.table({ 조수입: won(sumRev(d)), 경영비: won(sumCost(d)), 농업소득: won(sumRev(d) - sumCost(d)), 자가노동비: won(d.familyLaborCost), "오늘 입금": won(d.cashIn), "현금 잔액": won(d.cash) });
+  console.log(`노동: 필요 ${d.labor.required.toFixed(1)}시간 = 가족 ${d.labor.family.toFixed(1)} + 계절근로자 ${d.labor.seasonal.toFixed(1)} + 일용 ${d.labor.day.toFixed(1)} + 못 함 ${d.labor.shortage.toFixed(1)} (계절근로 유휴 ${d.labor.seasonalIdle.toFixed(1)}, 놓친 수확 ${d.units.unharvested})`);
   for (const a of d.retailSales) console.log(`납품: ${typeName(a.buyer)} · ${cropName.get(a.crop)} ${a.qty}단위 · 납품가 ${won(a.price)}`);
   console.log("비용 내역", Object.fromEntries(Object.entries(d.cost).map(([k, v]) => [k, won(v)])));
   console.log("새 고객", d.newCustomers, "첫 구매", d.firstOrders, "재고 부족으로 놓친 광고 주문", d.lostAdOrders);
@@ -64,7 +64,7 @@ console.table(Object.fromEntries([...months].map(([k, ds]) => [`${k}개월차 ($
   조수입: Math.round(sum(ds, sumRev) / 1000),
   경영비: Math.round(sum(ds, sumCost) / 1000),
   농업소득: Math.round((sum(ds, sumRev) - sum(ds, sumCost)) / 1000),
-  "노동 내가/계절/일용": `${Math.round(sum(ds, (d) => d.labor.self))}/${Math.round(sum(ds, (d) => d.labor.seasonal))}/${Math.round(sum(ds, (d) => d.labor.day))}`,
+  "노동 가족/계절/일용": `${Math.round(sum(ds, (d) => d.labor.family))}/${Math.round(sum(ds, (d) => d.labor.seasonal))}/${Math.round(sum(ds, (d) => d.labor.day))}`,
   "고용비": Math.round(sum(ds, (d) => d.cost.seasonalLabor + d.cost.dayLabor) / 1000),
   입금: Math.round(sum(ds, (d) => d.cashIn) / 1000),
   "새 고객": sum(ds, (d) => Object.values(d.newCustomers).reduce((a, b) => a + b, 0)),
@@ -77,7 +77,7 @@ const interest = sum(all, (d) => d.support.interest);
 const totalRev = sum(all, sumRev);
 const totalCost = sum(all, sumCost);
 const farmIncome = totalRev - totalCost;
-const selfLabor = sum(all, (d) => d.selfLaborCost);
+const familyLabor = sum(all, (d) => d.familyLaborCost);
 const transfers = sum(all, (d) => d.support.stipend + d.support.subsidies);
 const area10a = Object.values(s.player.plots).reduce((a, b) => a + (b ?? 0), 0) / 10;
 const sellCost = costTotals.platformFee + costTotals.packaging + costTotals.shipping + costTotals.auctionFee + costTotals.handling + costTotals.localFee + costTotals.retailLogistics;
@@ -91,17 +91,18 @@ console.table({
   "  토지 임차료": won(costTotals.landRent), "  감가상각": won(costTotals.depreciation), "  차량·통신·보험 등": won(costTotals.overhead), "  대출 이자": won(interest),
   "농업소득 (조수입 − 경영비)": won(farmIncome),
   "소득률": pct(farmIncome, totalRev),
-  "자가노동비 (내 노동 평가액)": won(selfLabor),
-  "순수익 (농업소득 − 자가노동비)": won(farmIncome - selfLabor),
+  "자가노동비 (가족 노동 평가액)": won(familyLabor),
+  "순수익 (농업소득 − 자가노동비)": won(farmIncome - familyLabor),
   "지원금 (이전소득)": won(transfers),
   "농업소득 + 지원금": won(farmIncome + transfers),
 });
 console.log(`10a(300평)당: 조수입 ${won(totalRev / area10a)} · 경영비 ${won(totalCost / area10a)} · 농업소득 ${won(farmIncome / area10a)}`);
 const L = c.economy.labor;
 const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
-console.log(`\n[노동] 필요 ${h((d) => d.labor.required).toLocaleString()}시간 = 내가 ${h((d) => d.labor.self).toLocaleString()} + 계절근로자 ${h((d) => d.labor.seasonal).toLocaleString()} + 일용 ${h((d) => d.labor.day).toLocaleString()} + 못 함 ${h((d) => d.labor.shortage).toLocaleString()} · 계절근로 유휴 ${h((d) => d.labor.seasonalIdle).toLocaleString()}시간 (내 한도 월 ${s.player.profile.maxHoursPerMonth}시간)`);
+console.log(`\n[노동] 필요 ${h((d) => d.labor.required).toLocaleString()}시간 = 가족 ${h((d) => d.labor.family).toLocaleString()} + 계절근로자 ${h((d) => d.labor.seasonal).toLocaleString()} + 일용 ${h((d) => d.labor.day).toLocaleString()} + 못 함 ${h((d) => d.labor.shortage).toLocaleString()} · 계절근로 유휴 ${h((d) => d.labor.seasonalIdle).toLocaleString()}시간 (가족 ${s.player.profile.family.map((x) => `${x.name} 월 ${x.maxHoursPerMonth}시간`).join(" + ")})`);
 for (const x of L.dayLabor) console.log(`  ${x.name}: 시간당 ${won(x.wagePerHour)} (농번기 ${won(x.peakWagePerHour)}) · 월 ${x.availableHoursPerMonth}시간 (농번기 ${x.peakAvailableHoursPerMonth}시간)${x.months ? ` · ${x.months.join("·")}월 운영` : ""}`);
 console.log(`  ${L.seasonalWorker.name}: 시간당 ${won(L.seasonalWorker.wagePerHour)} × 월 ${L.seasonalWorker.contractHoursPerMonth}시간 + 숙소 월 ${won(L.seasonalWorker.housingPerMonth)} (일이 없어도 지급) · 농번기 ${L.peakMonths.join("·")}월`);
+if (s.player.profile.family.length === 1) console.log("  ⚠ 혼자 농사: 농사일은 보통 가족 단위로 합니다. 적과·수확철에는 고용에 많이 기대야 하고, 사람을 못 구하면 수확을 놓칩니다.");
 const lostUnits = sum(all, (d) => d.units.unharvested);
 if (lostUnits > 0) console.log(`  일손 부족으로 놓친 수확: ${lostUnits.toLocaleString()}단위 (못 한 작업 ${h((d) => d.labor.shortage).toLocaleString()}시간)`);
 for (const w of s.player.labor.seasonalWorkers) console.log(`  계약: ${w.count}명 · ${w.startMonth}월부터 ${w.months}개월 · 필요 조건: ${L.seasonalWorker.requires.join(", ")}`);
@@ -110,7 +111,7 @@ const lm = new Map<number, DayRecord[]>();
 for (const d of all) { if (!lm.has(d.month)) lm.set(d.month, []); lm.get(d.month)!.push(d); }
 console.log("\n[월별 노동 시간]");
 console.table(Object.fromEntries([...lm].sort((a, b) => a[0] - b[0]).map(([k, ds]) => [`${k}월`, {
-  필요: Math.round(sum(ds, (d) => d.labor.required)), 내가: Math.round(sum(ds, (d) => d.labor.self)),
+  필요: Math.round(sum(ds, (d) => d.labor.required)), 가족: Math.round(sum(ds, (d) => d.labor.family)),
   계절근로: Math.round(sum(ds, (d) => d.labor.seasonal)), 일용: Math.round(sum(ds, (d) => d.labor.day)),
   "못 한 작업": Math.round(sum(ds, (d) => d.labor.shortage)), "놓친 수확": sum(ds, (d) => d.units.unharvested),
   "계절 유휴": Math.round(sum(ds, (d) => d.labor.seasonalIdle)),
