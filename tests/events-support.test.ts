@@ -84,7 +84,7 @@ describe("지원사업", () => {
   it("지원사업을 받으면 같은 조건에서 생산 비용이 줄어듦", () => {
     const withS = simulate(c, m, scenario());
     const without = simulate(c, m, scenario("no-support"));
-    const prod = (r: ReturnType<typeof simulate>) => r.days.reduce((a, d) => a + d.cost.production, 0);
+    const prod = (r: ReturnType<typeof simulate>) => r.days.reduce((a, d) => a + d.cost.operating, 0);
     expect(prod(withS)).toBeLessThan(prod(without));
     expect(withS.days.reduce((a, d) => a + d.support.subsidies, 0)).toBeGreaterThan(0);
   });

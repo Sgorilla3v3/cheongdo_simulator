@@ -1,5 +1,5 @@
 {
-  "_note": "재배 시기·기간은 한국 일반 재배력 기준의 대략값이며 청도군 농업기술센터 자료로 확인이 필요합니다(verified=false). 가격·원가는 게임 밸런스용 임시값입니다. productionCost는 농자재·노동·기계 비용의 합이며, 비율은 economy.costShares(작물별 costShares로 덮어쓰기)를 따릅니다.",
+  "_note": "작물 데이터. 밭 1칸 = 1a(100㎡, 약 30평). farming은 10a(1,000㎡, 약 300평) 기준 연 수량·경영비(자재·기계·기타, 노동비와 판매비 제외)·노동 시간이며 모두 추정치입니다. 확인처: 농촌진흥청 농축산물소득자료집. supply.typicalPlots는 경쟁 농가 한 곳의 평균 재배 면적(a)입니다.",
   "crops": [
     {
       "id": "bansi",
@@ -19,9 +19,7 @@
       "yearsToFirstHarvest": 3,
       "regrowDays": 0,
       "unit": "5kg 박스",
-      "yieldPerPlot": 6,
-      "basePrice": 32000,
-      "productionCost": 11200,
+      "basePrice": 25000,
       "shelfLifeDays": 20,
       "note": "씨 없는 감. 홍시·감말랭이·감와인 가공 연계",
       "verified": false,
@@ -29,7 +27,7 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.03,
-        "typicalPlots": 30,
+        "typicalPlots": 50,
         "regionWeights": {
           "cheongdo": 40,
           "gyeongbuk": 2,
@@ -37,6 +35,14 @@
           "jeonnam": 1.5,
           "*": 0.2
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 5,
+        "yieldKgPer10a": 1800,
+        "operatingCostPer10a": 1300000,
+        "laborHoursPer10a": 160,
+        "harvestShare": 0.4,
         "verified": false
       }
     },
@@ -59,9 +65,7 @@
       "yearsToFirstHarvest": 3,
       "regrowDays": 0,
       "unit": "4.5kg 박스",
-      "yieldPerPlot": 5,
       "basePrice": 35000,
-      "productionCost": 13600,
       "shelfLifeDays": 7,
       "note": "품종별로 6~9월 순차 출하",
       "verified": false,
@@ -69,7 +73,7 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.025,
-        "typicalPlots": 30,
+        "typicalPlots": 50,
         "regionWeights": {
           "cheongdo": 6,
           "gyeongbuk": 3,
@@ -77,6 +81,14 @@
           "gyeonggi": 0.8,
           "*": 0.5
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 4.5,
+        "yieldKgPer10a": 1700,
+        "operatingCostPer10a": 2400000,
+        "laborHoursPer10a": 250,
+        "harvestShare": 0.45,
         "verified": false
       }
     },
@@ -98,9 +110,7 @@
       "yearsToFirstHarvest": 3,
       "regrowDays": 0,
       "unit": "2kg 박스(생대추)",
-      "yieldPerPlot": 6,
       "basePrice": 24000,
-      "productionCost": 8800,
       "shelfLifeDays": 10,
       "note": "건대추 가공 시 보관 기간 증가",
       "verified": false,
@@ -108,13 +118,21 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.015,
-        "typicalPlots": 15,
+        "typicalPlots": 30,
         "regionWeights": {
           "cheongdo": 6,
           "gyeongbuk": 3,
           "chungbuk": 2,
           "*": 0.3
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 2,
+        "yieldKgPer10a": 700,
+        "operatingCostPer10a": 2000000,
+        "laborHoursPer10a": 220,
+        "harvestShare": 0.5,
         "verified": false
       }
     },
@@ -136,9 +154,7 @@
       "yearsToFirstHarvest": 3,
       "regrowDays": 0,
       "unit": "3kg 박스",
-      "yieldPerPlot": 6,
       "basePrice": 24000,
-      "productionCost": 8800,
       "shelfLifeDays": 7,
       "note": "조생종은 복숭아와 함께 초여름 첫 출하",
       "verified": false,
@@ -146,12 +162,20 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.008,
-        "typicalPlots": 15,
+        "typicalPlots": 30,
         "regionWeights": {
           "cheongdo": 4,
           "gyeongbuk": 3,
           "*": 0.3
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 3,
+        "yieldKgPer10a": 1500,
+        "operatingCostPer10a": 1800000,
+        "laborHoursPer10a": 200,
+        "harvestShare": 0.45,
         "verified": false
       }
     },
@@ -171,9 +195,7 @@
       "yearsToFirstHarvest": 3,
       "regrowDays": 0,
       "unit": "2kg 박스",
-      "yieldPerPlot": 5,
       "basePrice": 18000,
-      "productionCost": 6400,
       "shelfLifeDays": 5,
       "note": "출하 기간이 짧은 초여름 과일",
       "verified": false,
@@ -181,12 +203,20 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.002,
-        "typicalPlots": 8,
+        "typicalPlots": 15,
         "regionWeights": {
           "cheongdo": 3,
           "gyeongbuk": 2,
           "*": 0.5
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 2,
+        "yieldKgPer10a": 900,
+        "operatingCostPer10a": 1200000,
+        "laborHoursPer10a": 150,
+        "harvestShare": 0.45,
         "verified": false
       }
     },
@@ -207,9 +237,7 @@
       "yearsToFirstHarvest": 3,
       "regrowDays": 0,
       "unit": "5kg 박스",
-      "yieldPerPlot": 6,
       "basePrice": 25000,
-      "productionCost": 8000,
       "shelfLifeDays": 7,
       "note": "매실청 수요로 5~6월 집중",
       "verified": false,
@@ -217,13 +245,21 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.015,
-        "typicalPlots": 20,
+        "typicalPlots": 30,
         "regionWeights": {
           "jeonnam": 3,
           "gyeongnam": 3,
           "cheongdo": 1,
           "*": 0.3
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 5,
+        "yieldKgPer10a": 1000,
+        "operatingCostPer10a": 900000,
+        "laborHoursPer10a": 110,
+        "harvestShare": 0.5,
         "verified": false
       }
     },
@@ -244,9 +280,7 @@
       "yearsToFirstHarvest": 4,
       "regrowDays": 0,
       "unit": "5kg 박스",
-      "yieldPerPlot": 4,
       "basePrice": 20000,
-      "productionCost": 6400,
       "shelfLifeDays": 30,
       "note": "모과청·차 가공용",
       "verified": false,
@@ -254,12 +288,20 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.002,
-        "typicalPlots": 8,
+        "typicalPlots": 10,
         "regionWeights": {
           "cheongdo": 3,
           "gyeongbuk": 1.5,
           "*": 0.5
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 5,
+        "yieldKgPer10a": 1200,
+        "operatingCostPer10a": 800000,
+        "laborHoursPer10a": 100,
+        "harvestShare": 0.4,
         "verified": false
       }
     },
@@ -281,9 +323,7 @@
       "yearsToFirstHarvest": 2,
       "regrowDays": 0,
       "unit": "2kg 박스",
-      "yieldPerPlot": 6,
       "basePrice": 22000,
-      "productionCost": 8000,
       "shelfLifeDays": 10,
       "note": "경북 일대 주산지. 와인 가공 연계",
       "verified": false,
@@ -291,7 +331,7 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.02,
-        "typicalPlots": 20,
+        "typicalPlots": 40,
         "regionWeights": {
           "gyeongbuk": 3,
           "chungbuk": 2,
@@ -299,6 +339,14 @@
           "gyeonggi": 1.5,
           "*": 0.3
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 2,
+        "yieldKgPer10a": 1600,
+        "operatingCostPer10a": 2600000,
+        "laborHoursPer10a": 300,
+        "harvestShare": 0.4,
         "verified": false
       }
     },
@@ -321,9 +369,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 30,
       "unit": "1kg 봉",
-      "yieldPerPlot": 8,
       "basePrice": 15000,
-      "productionCost": 4800,
       "shelfLifeDays": 5,
       "note": "청도읍 한재마을 특산. 늦여름 심어 이른 봄 수확",
       "verified": false,
@@ -331,12 +377,20 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.003,
-        "typicalPlots": 10,
+        "typicalPlots": 15,
         "regionWeights": {
           "cheongdo": 30,
           "gyeonggi": 1,
           "*": 0.5
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 1,
+        "yieldKgPer10a": 2000,
+        "operatingCostPer10a": 4500000,
+        "laborHoursPer10a": 600,
+        "harvestShare": 0.6,
         "verified": false
       }
     },
@@ -356,9 +410,7 @@
       "yearsToFirstHarvest": 2,
       "regrowDays": 0,
       "unit": "1kg 봉",
-      "yieldPerPlot": 4,
       "basePrice": 30000,
-      "productionCost": 9600,
       "shelfLifeDays": 3,
       "note": "봄 산나물. 출하 기간 매우 짧음",
       "verified": false,
@@ -366,13 +418,21 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.003,
-        "typicalPlots": 8,
+        "typicalPlots": 15,
         "regionWeights": {
           "cheongdo": 3,
           "gangwon": 2,
           "gyeongbuk": 1.5,
           "*": 0.5
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 1,
+        "yieldKgPer10a": 300,
+        "operatingCostPer10a": 700000,
+        "laborHoursPer10a": 120,
+        "harvestShare": 0.6,
         "verified": false
       }
     },
@@ -408,9 +468,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 20,
       "unit": "1kg 박스",
-      "yieldPerPlot": 6,
       "basePrice": 22000,
-      "productionCost": 8800,
       "shelfLifeDays": 7,
       "note": "배지 재배 기준. 봄·가을 발생",
       "verified": false,
@@ -426,6 +484,14 @@
           "gyeongbuk": 1,
           "*": 0.7
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 1,
+        "yieldKgPer10a": 1500,
+        "operatingCostPer10a": 5000000,
+        "laborHoursPer10a": 500,
+        "harvestShare": 0.5,
         "verified": false
       }
     },
@@ -447,9 +513,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "10kg 포대",
-      "yieldPerPlot": 5,
       "basePrice": 35000,
-      "productionCost": 17600,
       "shelfLifeDays": 365,
       "note": "보관 기간이 길어 연중 판매 가능",
       "verified": false,
@@ -457,7 +521,7 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.45,
-        "typicalPlots": 40,
+        "typicalPlots": 120,
         "regionWeights": {
           "jeonnam": 1.4,
           "chungnam": 1.4,
@@ -467,6 +531,14 @@
           "busan": 0.3,
           "*": 0.9
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 10,
+        "yieldKgPer10a": 520,
+        "operatingCostPer10a": 600000,
+        "laborHoursPer10a": 12,
+        "harvestShare": 0.3,
         "verified": false
       }
     },
@@ -490,9 +562,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 15,
       "unit": "2kg 박스(풋고추)",
-      "yieldPerPlot": 6,
-      "basePrice": 15000,
-      "productionCost": 5600,
+      "basePrice": 10000,
       "shelfLifeDays": 10,
       "note": "여러 번 따는 작물. 건고추 가공 연계",
       "verified": false,
@@ -500,7 +570,7 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.15,
-        "typicalPlots": 10,
+        "typicalPlots": 15,
         "regionWeights": {
           "gyeongbuk": 1.6,
           "chungbuk": 1.4,
@@ -508,6 +578,14 @@
           "cheongdo": 1.2,
           "*": 0.8
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 2,
+        "yieldKgPer10a": 2500,
+        "operatingCostPer10a": 1800000,
+        "laborHoursPer10a": 300,
+        "harvestShare": 0.6,
         "verified": false
       }
     },
@@ -527,9 +605,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "10kg 박스",
-      "yieldPerPlot": 6,
       "basePrice": 25000,
-      "productionCost": 9600,
       "shelfLifeDays": 90,
       "note": "봄감자 기준",
       "verified": false,
@@ -537,11 +613,19 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.05,
-        "typicalPlots": 15,
+        "typicalPlots": 30,
         "regionWeights": {
           "gangwon": 3,
           "*": 0.8
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 10,
+        "yieldKgPer10a": 2800,
+        "operatingCostPer10a": 1100000,
+        "laborHoursPer10a": 70,
+        "harvestShare": 0.4,
         "verified": false
       }
     },
@@ -562,9 +646,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "3포기 망",
-      "yieldPerPlot": 6,
-      "basePrice": 15000,
-      "productionCost": 6400,
+      "basePrice": 10000,
       "shelfLifeDays": 30,
       "note": "가을배추, 김장철 수요",
       "verified": false,
@@ -572,12 +654,20 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.06,
-        "typicalPlots": 15,
+        "typicalPlots": 30,
         "regionWeights": {
           "gangwon": 2.5,
           "jeonnam": 1.8,
           "*": 0.8
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 8,
+        "yieldKgPer10a": 7000,
+        "operatingCostPer10a": 1300000,
+        "laborHoursPer10a": 90,
+        "harvestShare": 0.4,
         "verified": false
       }
     },
@@ -597,9 +687,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "3kg 망",
-      "yieldPerPlot": 5,
       "basePrice": 30000,
-      "productionCost": 12000,
       "shelfLifeDays": 180,
       "note": "가을에 심어 겨울을 나는 작물",
       "verified": false,
@@ -607,7 +695,7 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.05,
-        "typicalPlots": 12,
+        "typicalPlots": 20,
         "regionWeights": {
           "gyeongnam": 2,
           "gyeongbuk": 1.5,
@@ -615,6 +703,14 @@
           "jeonnam": 1.5,
           "*": 0.6
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 3,
+        "yieldKgPer10a": 1300,
+        "operatingCostPer10a": 2000000,
+        "laborHoursPer10a": 160,
+        "harvestShare": 0.4,
         "verified": false
       }
     },
@@ -635,9 +731,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "10kg 망",
-      "yieldPerPlot": 6,
       "basePrice": 18000,
-      "productionCost": 8000,
       "shelfLifeDays": 150,
       "note": "가을 정식, 초여름 수확",
       "verified": false,
@@ -645,12 +739,20 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.03,
-        "typicalPlots": 15,
+        "typicalPlots": 30,
         "regionWeights": {
           "jeonnam": 3,
           "gyeongnam": 2,
           "*": 0.4
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 10,
+        "yieldKgPer10a": 6500,
+        "operatingCostPer10a": 1700000,
+        "laborHoursPer10a": 110,
+        "harvestShare": 0.4,
         "verified": false
       }
     },
@@ -674,9 +776,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 14,
       "unit": "1kg 팩",
-      "yieldPerPlot": 5,
       "basePrice": 18000,
-      "productionCost": 7200,
       "shelfLifeDays": 4,
       "note": "시설(비닐하우스) 재배 기준",
       "verified": false,
@@ -684,13 +784,21 @@
       "minValue": 0.5,
       "supply": {
         "growerShare": 0.012,
-        "typicalPlots": 12,
+        "typicalPlots": 20,
         "regionWeights": {
           "chungnam": 2.5,
           "gyeongnam": 2.5,
           "jeonnam": 1.2,
           "*": 0.5
         },
+        "verified": false
+      },
+      "farming": {
+        "unitKg": 1,
+        "yieldKgPer10a": 3500,
+        "operatingCostPer10a": 9000000,
+        "laborHoursPer10a": 900,
+        "harvestShare": 0.5,
         "verified": false
       }
     }

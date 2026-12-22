@@ -14,8 +14,4 @@ export function toGameDays(cal: Calendar, realDays: number): number {
 
 export const inSeason = (crop: Crop, month: number) => crop.harvestMonths.includes(month);
 
-/** 수확기 동안 몇 번 수확하는지 */
-export function harvestsPerSeason(cal: Calendar, crop: Crop): number {
-  if (crop.regrowDays <= 0) return 1;
-  return Math.max(1, Math.floor((crop.harvestMonths.length * cal.realDaysPerMonth) / crop.regrowDays));
-}
+export { harvestsPerSeason } from "../content/derive.ts";

@@ -8,7 +8,9 @@
     "name": "로컬푸드 직매장",
     "priceRate": 0.85,
     "feeRate": 0.12,
-    "dailyCapPerCrop": 10
+    "dailyCapPerCrop": 4,
+    "dailyCapTotal": 10,
+    "_note": "직매장 진열 공간과 매장 방문객이 한정되어 작물별·전체 하루 판매량에 한도가 있습니다 (게임 하루 ≈ 실제 4일). 추정치."
   },
   "crm": {
     "repeatRelation": 0.1,
@@ -57,8 +59,26 @@
     "softmaxTemperature": 0.08
   },
   "costShares": {
-    "materials": 0.35,
-    "labor": 0.45,
-    "machinery": 0.2
+    "materials": 0.55,
+    "machinery": 0.25,
+    "other": 0.2
+  },
+  "_costNote": "costShares는 경영비(노동비·판매비 제외)의 구성입니다. 지원사업 비용 절감은 해당 항목에만 적용됩니다.",
+  "labor": {
+    "_note": "고용 노임은 농촌 일용 노임 약 12만 원/8시간 기준 추정. 자가노동비는 2025년 최저임금 10,030원으로 평가 (농가 소득 조사 방식)",
+    "hiredWagePerHour": 15000,
+    "selfWagePerHour": 10030
+  },
+  "fixedCosts": {
+    "_note": "추정치. 토지는 임차 기준, 감가상각은 농기계·시설, 기타는 차량·통신·보험 등",
+    "landRentPer10aYear": 400000,
+    "depreciationPer10aYear": 200000,
+    "overheadPerMonth": 250000
+  },
+  "collector": {
+    "_note": "산지유통인(수집상): 어떤 작물이든 밭에서 바로 사 가지만 값이 가장 낮습니다. 경락 기대가 × priceRate. 추정치.",
+    "name": "산지유통인 (수집상)",
+    "priceRate": 0.75,
+    "settlementDays": 0
   }
 }

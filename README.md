@@ -18,9 +18,9 @@ npm test                  # 확장성·재현성·성능 테스트
 
 | 추가할 것 | 위치 | 연결 방식 |
 |---|---|---|
-| 작물 | `content/crops/*.json` | `category`로 기존 페르소나 수요와 판매자 취급 품목에 자동 연결 |
+| 작물 | `content/crops/*.json` | `category`로 기존 페르소나 수요와 판매자 취급 품목에 자동 연결. `farming`(10a 기준 수량·경영비·노동 시간)을 주면 밭 1칸(1a) 값이 자동 계산됨 |
 | 페르소나 | `content/personas/*.json` | `share` 비율로 고객 수 배분 (합계는 자동 정규화) |
-| 판매자 유형 | `content/sellerTypes/*.json` | `categories`나 `crops`로 취급 품목 지정 |
+| 판매자 유형 | `content/sellerTypes/*.json` | `categories`나 `crops`로 취급 품목 지정. `buyer`를 주면 로컬 납품처도 됨 (온라인에서는 경쟁자) |
 | 결정 요인 | `content/factors/*.json` | 페르소나 `weights`, 판매자 `attributes`에 같은 id로 값 추가 (없으면 0/기준값) |
 | 품목군 | `content/categories/*.json` | 작물·페르소나·판매자가 id로 참조 |
 | 시즌 이벤트 | `content/calendar.json`의 `events` | 월·일, 대상 태그·품목군·작물·판매처, 필요도·예산·가격 민감도 배수 |

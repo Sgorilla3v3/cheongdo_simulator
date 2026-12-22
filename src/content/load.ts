@@ -1,3 +1,4 @@
+import { deriveCrop } from "./derive.ts";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -50,11 +51,13 @@ export function loadContent(dir: string): Content {
   const extra = (kind: string, key: string) => extras(dir, kind, key);
   const parseAll = <T extends z.ZodTypeAny>(schema: T, items: unknown[], label: string) => parseItems(schema, items, label);
 
+  const calendar = CalendarSchema.parse(readJson(join(dir, "calendar.json")));
   return {
-    calendar: CalendarSchema.parse(readJson(join(dir, "calendar.json"))),
+    calendar,
     categories: parseAll(CategorySchema, [...list(readJson(join(dir, "categories.json")), "categories"), ...extra("categories", "categories")], "품목군"),
     factors: parseAll(FactorSchema, [...list(readJson(join(dir, "factors.json")), "factors"), ...extra("factors", "factors")], "결정 요인"),
-    crops: parseAll(CropSchema, [...list(readJson(join(dir, "crops.json")), "crops"), ...extra("crops", "crops")], "작물"),
+    crops: parseAll(CropSchema, [...list(readJson(join(dir, "crops.json")), "crops"), ...extra("crops", "crops")], "작물")
+      .map((crop) => deriveCrop(crop, calendar)),
     personas: parseAll(PersonaSchema, [...list(readJson(join(dir, "personas.json")), "personas"), ...extra("personas", "personas")], "페르소나"),
     sellerTypes: parseAll(SellerTypeSchema, [...list(readJson(join(dir, "sellerTypes.json")), "sellerTypes"), ...extra("sellerTypes", "sellerTypes")], "판매자 유형"),
     farmerPersonas: parseAll(FarmerPersonaSchema, [...list(readJson(join(dir, "farmerPersonas.json")), "farmerPersonas"), ...extra("farmerPersonas", "farmerPersonas")], "농가 성향"),

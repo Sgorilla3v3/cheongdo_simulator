@@ -1,9 +1,10 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadContent } from "../src/content/load.ts";
+import { loadContent, loadMarketing } from "../src/content/load.ts";
 import { harvestsPerSeason, toGameDays } from "../src/sim/calendar.ts";
 import { CONTENT, ROOT } from "./paths.ts";
 
+const m = loadMarketing(CONTENT);
 const c = loadContent(CONTENT);
 const cal = c.calendar;
 const catName = new Map(c.categories.map((x) => [x.id, x.name]));
@@ -21,16 +22,26 @@ for (const cr of c.crops) {
   });
   L.push(`| ${cr.name} | ${catName.get(cr.category)} | ${cr.cheongdo ? "●" : ""} | ${cells.join(" | ")} |`);
 }
-L.push("", "## 생산 기간과 경제 수치", "");
-L.push("| 작물 | 유형 | 첫 수확까지 (실제 → 게임) | 재수확 간격 | 시즌 수확 횟수 | 단위 | 밭 1칸 수확량 | 기준가 | 생산 단가 | 마진율 | 보관 (게임일) |");
-L.push("|---|---|---|---|---|---|---|---|---|---|---|");
+L.push("", "## 생산 기간", "");
+L.push("| 작물 | 유형 | 첫 수확까지 (실제 → 게임) | 재수확 간격 | 시즌 수확 횟수 | 단위 | 보관 (게임일) |");
+L.push("|---|---|---|---|---|---|---|");
 for (const cr of c.crops) {
   const first = cr.kind === "perennial"
     ? `묘목 ${cr.yearsToFirstHarvest}년 (게임 ${cr.yearsToFirstHarvest}년)`
     : `${cr.growDays}일 → ${toGameDays(cal, cr.growDays)}일`;
   const regrow = cr.regrowDays ? `${cr.regrowDays}일 → ${toGameDays(cal, cr.regrowDays)}일` : "-";
-  const margin = (((cr.basePrice - cr.productionCost) / cr.basePrice) * 100).toFixed(0);
-  L.push(`| ${cr.name} | ${cr.kind === "perennial" ? "여러해살이" : "한해살이"} | ${first} | ${regrow} | ${harvestsPerSeason(cal, cr)} | ${cr.unit} | ${cr.yieldPerPlot} | ${cr.basePrice.toLocaleString()} | ${cr.productionCost.toLocaleString()} | ${margin}% | ${toGameDays(cal, cr.shelfLifeDays)} |`);
+  L.push(`| ${cr.name} | ${cr.kind === "perennial" ? "여러해살이" : "한해살이"} | ${first} | ${regrow} | ${harvestsPerSeason(cal, cr)} | ${cr.unit} | ${toGameDays(cal, cr.shelfLifeDays)} |`);
+}
+L.push("", "## 10a(300평) 기준 경제 수치 (밭 1칸 = 1a, 모두 추정치)", "");
+L.push("경영비는 자재·기계·기타이며 노동비와 판매비는 따로 계산합니다. 경락 기대가 = 기준가 × 산지 경락 비율.", "");
+L.push("| 작물 | 연 수량 | 연 판매 단위 | 소비자 기준가 | 경락 기대가 | 경락 기준 조수입 | 경영비 | 노동 시간 | 단위당 경영비 |");
+L.push("|---|---|---|---|---|---|---|---|---|");
+const rate = m.auctions.priceModel.baseRate;
+for (const cr of c.crops) {
+  const units = cr.yieldPerPlot * harvestsPerSeason(cal, cr) * 10;
+  const f = cr.farming;
+  const won = (n: number) => Math.round(n).toLocaleString();
+  L.push(`| ${cr.name} | ${f ? `${won(f.yieldKgPer10a)}kg` : "-"} | ${won(units)} | ${won(cr.basePrice)} | ${won(cr.basePrice * rate)} | ${won(units * cr.basePrice * rate)} | ${won(cr.operatingCostPerPlot * 10)} | ${won(cr.laborHoursPerPlot * 10)}시간 | ${won(cr.productionCost)} |`);
 }
 L.push("", "## 메모", "");
 for (const cr of c.crops) L.push(`- **${cr.name}**: ${cr.note}${cr.verified ? "" : " _(재배력 미검증)_"}`);

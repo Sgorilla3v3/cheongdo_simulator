@@ -16,12 +16,16 @@ if (errors.length) { for (const e of errors) console.error("✗", e.msg); proces
 const r = simulate(c, m, s);
 const won = (n: number) => `${Math.round(n).toLocaleString()}원`;
 const pct = (a: number, b: number) => (b ? ((a / b) * 100).toFixed(1) : "0.0") + "%";
-const sumCost = (d: DayRecord) => Object.values(d.cost).reduce((a, b) => a + b, 0);
-const sumRev = (d: DayRecord) => d.revenue.online + d.revenue.auction + d.revenue.local;
+/** 경영비 = 비용 항목 전부 + 대출 이자 */
+const sumCost = (d: DayRecord) => Object.values(d.cost).reduce((a, b) => a + b, 0) + d.support.interest;
+/** 조수입 = 판매처 매출 합계 */
+const sumRev = (d: DayRecord) => d.revenue.online + d.revenue.auction + d.revenue.local + d.revenue.retail + d.revenue.collector;
 const stageName = new Map(m.stages.map((x) => [x.id, x.name]));
 const chName = new Map<string, string>([...m.ads.channels.map((x) => [x.id, x.name] as [string, string]), ["referral", "추천"]]);
 const cropName = new Map(c.crops.map((x) => [x.id, x.name]));
 const mkName = new Map(m.auctions.markets.map((x) => [x.id, x.name]));
+const fpName = new Map(c.farmerPersonas.map((x) => [`farm:${x.id}`, `농가: ${x.name}`]));
+const typeName = (id: string) => fpName.get(id) ?? c.sellerTypes.find((x) => x.id === id)?.name ?? id;
 
 // 하루 정산 보기
 const dayArg = arg("day");
@@ -29,8 +33,10 @@ if (dayArg) {
   const d = r.days[Number(dayArg) - 1];
   if (!d) { console.error("범위 밖의 날짜"); process.exit(1); }
   console.log(`\n=== ${d.year}년차 ${d.month}월 ${d.dayOfMonth}일 정산 (${stageName.get(d.stage)}) ===`);
-  console.table({ 생산: d.units.produced, 온라인: d.units.online, 공판장: d.units.auction, 직매장: d.units.local, 폐기: d.units.spoiled });
-  console.table({ "온라인 매출": won(d.revenue.online), "공판장 매출": won(d.revenue.auction), "직매장 매출": won(d.revenue.local), "비용 합계": won(sumCost(d)), "오늘 입금": won(d.cashIn) });
+  console.table({ 생산: d.units.produced, 온라인: d.units.online, 공판장: d.units.auction, 납품: d.units.retail, 직매장: d.units.local, 산지유통인: d.units.collector, 폐기: d.units.spoiled });
+  console.table({ 조수입: won(sumRev(d)), 경영비: won(sumCost(d)), 농업소득: won(sumRev(d) - sumCost(d)), 자가노동비: won(d.selfLaborCost), "오늘 입금": won(d.cashIn), "현금 잔액": won(d.cash) });
+  console.log(`노동: 필요 ${d.labor.required.toFixed(1)}시간 = 내가 ${d.labor.self.toFixed(1)} + 고용 ${d.labor.hired.toFixed(1)}`);
+  for (const a of d.retailSales) console.log(`납품: ${typeName(a.buyer)} · ${cropName.get(a.crop)} ${a.qty}단위 · 납품가 ${won(a.price)}`);
   console.log("비용 내역", Object.fromEntries(Object.entries(d.cost).map(([k, v]) => [k, won(v)])));
   console.log("새 고객", d.newCustomers, "첫 구매", d.firstOrders, "재고 부족으로 놓친 광고 주문", d.lostAdOrders);
   console.log("고객 관리 채널 새 가입", d.crmJoins);
@@ -54,29 +60,45 @@ console.log("\n[월별 손익 (천원)]");
 console.table(Object.fromEntries([...months].map(([k, ds]) => [`${k}개월차 (${ds[0]!.month}월)`, {
   단계: stageName.get(ds[ds.length - 1]!.stage),
   생산: sum(ds, (d) => d.units.produced),
-  "온라인/공판장/직매장/폐기": `${sum(ds, (d) => d.units.online)}/${sum(ds, (d) => d.units.auction)}/${sum(ds, (d) => d.units.local)}/${sum(ds, (d) => d.units.spoiled)}`,
-  매출: Math.round(sum(ds, sumRev) / 1000),
-  비용: Math.round(sum(ds, sumCost) / 1000),
-  "광고·홍보": Math.round(sum(ds, (d) => d.cost.marketing) / 1000),
-  손익: Math.round((sum(ds, sumRev) - sum(ds, sumCost)) / 1000),
+  "온라인/공판장/납품/직매장/유통인/폐기": `${sum(ds, (d) => d.units.online)}/${sum(ds, (d) => d.units.auction)}/${sum(ds, (d) => d.units.retail)}/${sum(ds, (d) => d.units.local)}/${sum(ds, (d) => d.units.collector)}/${sum(ds, (d) => d.units.spoiled)}`,
+  조수입: Math.round(sum(ds, sumRev) / 1000),
+  경영비: Math.round(sum(ds, sumCost) / 1000),
+  농업소득: Math.round((sum(ds, sumRev) - sum(ds, sumCost)) / 1000),
+  "고용 시간": Math.round(sum(ds, (d) => d.labor.hired)),
   입금: Math.round(sum(ds, (d) => d.cashIn) / 1000),
   "새 고객": sum(ds, (d) => Object.values(d.newCustomers).reduce((a, b) => a + b, 0)),
 }])));
 
 const all = r.days;
-const rev = { online: sum(all, (d) => d.revenue.online), auction: sum(all, (d) => d.revenue.auction), local: sum(all, (d) => d.revenue.local) };
-const costTotals = Object.fromEntries(Object.keys(all[0]!.cost).map((k) => [k, sum(all, (d) => d.cost[k as keyof DayRecord["cost"]])]));
-const totalRev = rev.online + rev.auction + rev.local;
-const totalCost = Object.values(costTotals).reduce((a, b) => a + b, 0);
-console.log("\n[연간 손익]");
+const rev = { online: sum(all, (d) => d.revenue.online), auction: sum(all, (d) => d.revenue.auction), retail: sum(all, (d) => d.revenue.retail), local: sum(all, (d) => d.revenue.local) };
+const costTotals = Object.fromEntries(Object.keys(all[0]!.cost).map((k) => [k, sum(all, (d) => d.cost[k as keyof DayRecord["cost"]])])) as Record<keyof DayRecord["cost"], number>;
+const interest = sum(all, (d) => d.support.interest);
+const totalRev = sum(all, sumRev);
+const totalCost = sum(all, sumCost);
+const farmIncome = totalRev - totalCost;
+const selfLabor = sum(all, (d) => d.selfLaborCost);
+const transfers = sum(all, (d) => d.support.stipend + d.support.subsidies);
+const area10a = Object.values(s.player.plots).reduce((a, b) => a + (b ?? 0), 0) / 10;
+const sellCost = costTotals.platformFee + costTotals.packaging + costTotals.shipping + costTotals.auctionFee + costTotals.handling + costTotals.localFee + costTotals.retailLogistics;
+console.log(`\n[연간 손익] 농가 소득 조사 방식 · 재배 면적 ${(area10a / 10).toFixed(2)}ha (${Math.round(area10a * 302.5).toLocaleString()}평)`);
 console.table({
-  "온라인 매출": won(rev.online), "공판장 매출": won(rev.auction), "직매장 매출": won(rev.local),
-  "생산 비용": won(costTotals.production!), "온라인 수수료": won(costTotals.platformFee!), 포장비: won(costTotals.packaging!),
-  택배비: won(costTotals.shipping!), "공판장 수수료": won(costTotals.auctionFee!), "공판장 운송·하차": won(costTotals.handling!),
-  "직매장 수수료": won(costTotals.localFee!), "광고·홍보": won(costTotals.marketing!),
-  순이익: won(totalRev - totalCost), "폐기 단위": sum(all, (d) => d.units.spoiled),
-  "광고 후 품절로 놓친 주문": sum(all, (d) => d.lostAdOrders),
+  "조수입 (매출)": won(totalRev),
+  "  온라인": won(rev.online), "  공판장": won(rev.auction), "  유통업체 납품": won(rev.retail), "  로컬푸드 직매장": won(rev.local), "  산지유통인": won(sum(all, (d) => d.revenue.collector)),
+  "경영비": won(totalCost),
+  "  자재·기계·기타": won(costTotals.operating), "  고용 노동비": won(costTotals.hiredLabor),
+  "  판매비 (수수료·포장·택배·운송·물류)": won(sellCost), "  광고·홍보": won(costTotals.marketing),
+  "  토지 임차료": won(costTotals.landRent), "  감가상각": won(costTotals.depreciation), "  차량·통신·보험 등": won(costTotals.overhead), "  대출 이자": won(interest),
+  "농업소득 (조수입 − 경영비)": won(farmIncome),
+  "소득률": pct(farmIncome, totalRev),
+  "자가노동비 (내 노동 평가액)": won(selfLabor),
+  "순수익 (농업소득 − 자가노동비)": won(farmIncome - selfLabor),
+  "지원금 (이전소득)": won(transfers),
+  "농업소득 + 지원금": won(farmIncome + transfers),
 });
+console.log(`10a(300평)당: 조수입 ${won(totalRev / area10a)} · 경영비 ${won(totalCost / area10a)} · 농업소득 ${won(farmIncome / area10a)}`);
+const req = sum(all, (d) => d.labor.required), selfH = sum(all, (d) => d.labor.self), hiredH = sum(all, (d) => d.labor.hired);
+console.log(`노동: 필요 ${Math.round(req).toLocaleString()}시간 = 내가 ${Math.round(selfH).toLocaleString()} + 고용 ${Math.round(hiredH).toLocaleString()} (내 가용 ${s.player.profile.workHoursPerYear.toLocaleString()}시간)`);
+console.log(`판매 수량: 생산 ${sum(all, (d) => d.units.produced)} · 온라인 ${sum(all, (d) => d.units.online)} · 공판장 ${sum(all, (d) => d.units.auction)} · 납품 ${sum(all, (d) => d.units.retail)} · 직매장 ${sum(all, (d) => d.units.local)} · 산지유통인 ${sum(all, (d) => d.units.collector)} · 폐기 ${sum(all, (d) => d.units.spoiled)} · 광고 후 품절로 놓친 주문 ${sum(all, (d) => d.lostAdOrders)}`);
 
 // 지원사업과 현금 흐름
 const progName = new Map(m.support.map((x) => [x.id, x.name]));
@@ -99,7 +121,7 @@ console.table({
   "대출 실행": won(sp("loanIn")), "대출 이자": won(sp("interest")), "원금 상환": won(sp("principal")), "연말 대출 잔액": won(r.loanBalance),
   "시작 현금": won(s.player.profile.startingCash), "연말 현금": won(all[all.length - 1]!.cash),
   "최저 현금": `${won(r.minCash.cash)} (${Math.floor(r.minCash.day / c.calendar.daysPerMonth) + 1}개월차)`,
-  "지원금 포함 순이익": won(totalRev - totalCost + sp("stipend") + sp("subsidies") - sp("interest")),
+  "농업소득 + 지원금": won(farmIncome + transfers),
 });
 
 // 생산 규모와 판매 채널
@@ -181,9 +203,21 @@ for (const d of all) for (const a of d.auctionSales) {
 console.log("\n[공판장 출하]");
 console.table(Object.fromEntries([...auc].map(([k, v]) => [k, { 출하: v.qty, "평균 경락가": won(v.gross / v.qty) }])));
 
+// 유통업체 납품
+const ret = new Map<string, { qty: number; gross: number }>();
+for (const d of all) for (const a of d.retailSales) {
+  const k = `${typeName(a.buyer)} · ${cropName.get(a.crop)}`;
+  const v = ret.get(k) ?? { qty: 0, gross: 0 };
+  v.qty += a.qty; v.gross += a.qty * a.price; ret.set(k, v);
+}
+console.log("\n[유통업체 납품] 경쟁 판매자이면서 납품처");
+console.table(Object.fromEntries([...ret].map(([k, v]) => [k, { 납품: v.qty, "평균 납품가": won(v.gross / v.qty) }])));
+console.table(Object.fromEntries(c.sellerTypes.filter((x) => x.buyer).map((x) => [x.buyer!.name, {
+  "가능 단계": stageName.get(x.buyer!.minStage), "납품가": `경락 기대가의 ${Math.round(x.buyer!.priceRate * 100)}%`, "최소 품질": x.buyer!.minQuality,
+  정산: `${x.buyer!.settlementDays}일`, "필요 조건": x.buyer!.requires.join(", "),
+}])));
+
 // 농가 풀과 시세
-const fpName = new Map(c.farmerPersonas.map((x) => [`farm:${x.id}`, `농가: ${x.name}`]));
-const typeName = (id: string) => fpName.get(id) ?? c.sellerTypes.find((x) => x.id === id)?.name ?? id;
 console.log(`\n[경쟁 농가 풀] 전국 ${r.farms.length}곳 (농가 ${c.farms.totalFarms.toLocaleString()}가구 × ${c.farms.scale}) · 온라인 판매 ${r.farms.filter((f) => f.seller).length}곳`);
 console.table(Object.fromEntries(c.farmerPersonas.map((fp, i) => {
   const fs = r.farms.filter((f) => f.personaIndex === i);

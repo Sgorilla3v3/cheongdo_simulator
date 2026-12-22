@@ -1,5 +1,5 @@
 {
-  "_note": "경쟁 판매자 중 농가가 아닌 유통업체(대형마트, 온라인 도매 셀러, 재래시장 상인). 농가 판매자는 farms.json·farmerPersonas.json의 농가 풀에서 만들어집니다. count만큼 개별 판매자가 생기고 각자 조금씩 다른 값을 갖습니다.",
+  "_note": "농가가 아닌 유통업체. 온라인·매장에서는 경쟁 판매자이고, buyer가 있으면 농가의 납품처이기도 합니다. 농가 판매자는 farms.json·farmerPersonas.json에서 만들어집니다. 납품 조건·납품가 비율은 추정치입니다. 납품가 = 산지 경락 기대가(기준가 × 시세 × 경락 비율) × priceRate. 중도매인을 거치지 않는 만큼 경락가보다 조금 높게 받습니다.",
   "sellerTypes": [
     {
       "id": "big_mart",
@@ -32,7 +32,69 @@
       "sellsOutOfSeason": true,
       "exposure": 0.6,
       "repriceEveryDays": 7,
-      "marketFollow": 0.6
+      "marketFollow": 0.6,
+      "buyer": {
+        "name": "대형마트 납품",
+        "minStage": "marketplace",
+        "priceRate": 1.05,
+        "minQuality": 0.7,
+        "dailyCapPerCrop": 20,
+        "logisticsPerUnit": 800,
+        "settlementDays": 30,
+        "requires": [
+          "사업자등록",
+          "세금계산서 발행",
+          "GAP 인증 또는 친환경 인증(권장)",
+          "협력업체 등록"
+        ]
+      }
+    },
+    {
+      "id": "department_store",
+      "name": "백화점 식품관",
+      "count": 1,
+      "channels": [
+        "online",
+        "local"
+      ],
+      "categories": [
+        "fruit",
+        "mushroom",
+        "grain",
+        "herb"
+      ],
+      "crops": [],
+      "priceMultiplier": {
+        "mean": 1.45,
+        "sd": 0.05
+      },
+      "attributes": {
+        "quality": 0.88,
+        "rating": 0.85,
+        "origin": 0.5,
+        "freshness": 0.8
+      },
+      "customerShippingFee": 0,
+      "stockPerDay": -1,
+      "sellsOutOfSeason": true,
+      "exposure": 0.25,
+      "repriceEveryDays": 14,
+      "marketFollow": 0.4,
+      "buyer": {
+        "name": "백화점 납품",
+        "minStage": "marketplace",
+        "priceRate": 1.35,
+        "minQuality": 0.8,
+        "dailyCapPerCrop": 6,
+        "logisticsPerUnit": 1500,
+        "settlementDays": 40,
+        "requires": [
+          "사업자등록",
+          "세금계산서 발행",
+          "상품 기획(MD) 입점 심사",
+          "선물 포장 규격"
+        ]
+      }
     },
     {
       "id": "discount_wholesaler",
@@ -65,6 +127,51 @@
       "marketFollow": 1.0
     },
     {
+      "id": "local_mart",
+      "name": "동네 마트·하나로마트",
+      "count": 4,
+      "channels": [
+        "local"
+      ],
+      "categories": [
+        "fruit",
+        "vegetable",
+        "herb",
+        "grain",
+        "mushroom"
+      ],
+      "crops": [],
+      "priceMultiplier": {
+        "mean": 0.97,
+        "sd": 0.04
+      },
+      "attributes": {
+        "quality": 0.55,
+        "rating": 0.6,
+        "origin": 0.6,
+        "freshness": 0.75
+      },
+      "customerShippingFee": 0,
+      "stockPerDay": -1,
+      "sellsOutOfSeason": true,
+      "exposure": 0.6,
+      "repriceEveryDays": 3,
+      "marketFollow": 0.9,
+      "buyer": {
+        "name": "동네 마트 납품",
+        "minStage": "registered",
+        "priceRate": 1.1,
+        "minQuality": 0.5,
+        "dailyCapPerCrop": 6,
+        "logisticsPerUnit": 500,
+        "settlementDays": 15,
+        "requires": [
+          "사업자등록",
+          "세금계산서 또는 계산서 발행"
+        ]
+      }
+    },
+    {
       "id": "local_market",
       "name": "청도 재래시장 상인",
       "count": 3,
@@ -94,7 +201,19 @@
       "sellsOutOfSeason": false,
       "exposure": 1.0,
       "repriceEveryDays": 1,
-      "marketFollow": 0.8
+      "marketFollow": 0.8,
+      "buyer": {
+        "name": "재래시장 상인 위탁",
+        "minStage": "individual",
+        "priceRate": 0.95,
+        "minQuality": 0.3,
+        "dailyCapPerCrop": 8,
+        "logisticsPerUnit": 300,
+        "settlementDays": 0,
+        "requires": [
+          "없음 (현금 거래)"
+        ]
+      }
     }
   ]
 }

@@ -119,7 +119,7 @@ describe("도매 시세", () => {
     const july = r.days.filter((d) => d.month === 7);
     expect(july.every((d) => d.marketIndex.peach !== undefined)).toBe(true);
     expect(r.days.filter((d) => d.month === 1).every((d) => d.marketIndex.peach === undefined)).toBe(true);
-    const sales = r.days.flatMap((d) => d.auctionSales.filter((a) => a.crop === "peach").map((a) => ({ a, idx: d.marketIndex.peach! })));
+    const sales = r.days.flatMap((d) => d.auctionSales.filter((a) => a.crop === "peach").map((a) => ({ a, idx: d.marketIndex.peach ?? 1 })));
     expect(sales.length).toBeGreaterThan(0);
     for (const { a, idx } of sales) expect(a.price / (peach.basePrice * idx * m.auctions.priceModel.baseRate)).toBeGreaterThan(0.5);
   });

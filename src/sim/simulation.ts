@@ -1,7 +1,7 @@
 import type { Content, FunnelStageId, Marketing, Scenario, Stage } from "../content/schema.ts";
 import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisition.ts";
 import { auctionPrice, bestAuctionMarket } from "./auction.ts";
-import { dateOf, inSeason } from "./calendar.ts";
+import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
 import { Inventory } from "./inventory.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
@@ -20,9 +20,22 @@ export interface DayRecord {
   month: number;
   dayOfMonth: number;
   stage: string;
-  units: { online: number; auction: number; local: number; spoiled: number; produced: number };
-  revenue: { online: number; auction: number; local: number };
-  cost: { production: number; platformFee: number; packaging: number; shipping: number; auctionFee: number; handling: number; localFee: number; marketing: number };
+  units: { online: number; auction: number; local: number; retail: number; collector: number; spoiled: number; produced: number };
+  revenue: { online: number; auction: number; local: number; retail: number; collector: number };
+  /**
+   * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
+   * operating: 자재·기계·기타, hiredLabor: 고용 노동비, retailLogistics: 납품 물류·검품비
+   */
+  cost: {
+    operating: number; hiredLabor: number;
+    platformFee: number; packaging: number; shipping: number; auctionFee: number; handling: number; localFee: number; retailLogistics: number;
+    marketing: number; landRent: number; depreciation: number; overhead: number;
+  };
+  /** 노동 시간: 필요한 작업 = 내가 한 시간 + 고용한 시간 */
+  labor: { required: number; self: number; hired: number };
+  /** 자가노동비 (내 노동 시간 × 평가 노임). 현금이 나가지 않음 */
+  selfLaborCost: number;
+  retailSales: { buyer: string; crop: string; qty: number; price: number }[];
   cashIn: number; // 오늘 입금된 정산액 (판매일 + 정산 기간)
   newCustomers: Record<string, number>; // 획득 경로별 (관심 이상)
   firstOrders: Record<string, number>; // 획득 경로별 첫 구매
@@ -110,6 +123,15 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   };
   const onlineOrder = m.stages.find((x) => x.id === "online_seller")!.order;
   const stageOrder = new Map(m.stages.map((x) => [x.id, x.order]));
+  const daysPerYear = 12 * cal.daysPerMonth;
+  const totalPlots = Object.values(s.player.plots).reduce((a, b) => a + (b ?? 0), 0);
+  const QIp = c.factors.findIndex((f) => f.id === "quality");
+  const playerQuality = QIp >= 0 ? player.attributes[QIp]! : 0.5;
+  /** 납품처: 경쟁 유통업체 중 buyer 설정이 있는 유형 */
+  const buyers = c.sellerTypes.filter((t) => t.buyer).map((t) => ({
+    type: t, b: t.buyer!,
+    crops: new Set(c.crops.filter((cr) => t.categories.includes(cr.category) || t.crops.includes(cr.id)).map((cr) => cr.id)),
+  }));
   const crmChannels = eco.crm.channels;
   const crmById = new Map(crmChannels.map((x) => [x.id, x]));
   const crmOf = (cu: Customer) => [...cu.crm].map((id) => crmById.get(id)!);
@@ -125,9 +147,13 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     player.channels = stage.order >= onlineOrder ? ["online"] : [];
     const rec: DayRecord = {
       day, year: date.year, month: date.month, dayOfMonth: date.day, stage: stage.id,
-      units: { online: 0, auction: 0, local: 0, spoiled: 0, produced: 0 },
-      revenue: { online: 0, auction: 0, local: 0 },
-      cost: { production: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, marketing: 0 },
+      units: { online: 0, auction: 0, local: 0, retail: 0, collector: 0, spoiled: 0, produced: 0 },
+      revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
+      cost: {
+        operating: 0, hiredLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
+        marketing: 0, landRent: 0, depreciation: 0, overhead: 0,
+      },
+      labor: { required: 0, self: 0, hired: 0 }, selfLaborCost: 0, retailSales: [],
       cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, crmJoins: {}, auctionSales: [],
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
@@ -190,18 +216,37 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
 
     // 1) 생산: 생산 계획 봇 (게임에서는 농장 생육 모듈이 수확 묶음을 넘겨줌)
+    //    경영비·노동 시간 = 1년 내내 드는 관리분 + 수확량에 비례하는 수확분 (harvestShare)
     for (const [cropId, plots] of Object.entries(s.player.plots)) {
       const crop = crops.get(cropId)!;
-      if (!plots || !inSeason(crop, date.month)) continue;
-      // 여러해살이: 나무가 첫 수확 나이에 이르기 전에는 수확 없음
+      if (!plots) continue;
+      const hs = crop.harvestShare;
+      const costMul = support.costMultiplier(crop);
+      rec.cost.operating += (plots * crop.operatingCostPerPlot * (1 - hs) * costMul) / daysPerYear;
+      rec.labor.required += (plots * crop.laborHoursPerPlot * (1 - hs)) / daysPerYear;
+      if (!inSeason(crop, date.month)) continue;
+      // 여러해살이: 나무가 첫 수확 나이에 이르기 전에는 수확 없음 (관리 비용은 듦)
       if (crop.kind === "perennial" && s.player.orchardAgeYears + (year - 1) < crop.yearsToFirstHarvest) continue;
       const acc = (carry.get(cropId) ?? 0) + market.produced(crop, plots, date.month, year);
       const units = Math.floor(acc);
       carry.set(cropId, acc - units);
       inv.add(cropId, units, day);
       rec.units.produced += units;
-      rec.cost.production += units * crop.productionCost * support.costMultiplier(crop);
+      const perPlotYear = crop.yieldPerPlot * harvestsPerSeason(cal, crop);
+      if (perPlotYear > 0) {
+        rec.cost.operating += (units * crop.operatingCostPerPlot * hs * costMul) / perPlotYear;
+        rec.labor.required += (units * crop.laborHoursPerPlot * hs) / perPlotYear;
+      }
     }
+    // 내 노동으로 못 하는 작업은 고용
+    rec.labor.self = Math.min(rec.labor.required, s.player.profile.workHoursPerYear / daysPerYear);
+    rec.labor.hired = rec.labor.required - rec.labor.self;
+    rec.cost.hiredLabor = rec.labor.hired * eco.labor.hiredWagePerHour;
+    rec.selfLaborCost = rec.labor.self * eco.labor.selfWagePerHour;
+    // 고정비: 임차료(내 땅 비율만큼 제외), 감가상각, 차량·통신·보험 등
+    rec.cost.landRent = (totalPlots / 10) * eco.fixedCosts.landRentPer10aYear * (1 - s.player.profile.ownedLandShare) / daysPerYear;
+    rec.cost.depreciation = (totalPlots / 10) * eco.fixedCosts.depreciationPer10aYear / daysPerYear;
+    rec.cost.overhead = eco.fixedCosts.overheadPerMonth / cal.daysPerMonth;
 
     // 2) 오늘의 상품 목록
     const npcGroups = new Map<string, Listing[]>(); // `${channel}:${category}`
@@ -302,51 +347,113 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       }
     }
 
-    // 5) 판매 전략: 온라인 예비분을 남기고 초과분은 공판장 → 공판장이 없으면 로컬푸드 직매장
+    // 5) 판매 전략: 온라인 예비분을 남기고 나머지는 오늘 순수취가가 높은 판매처부터
+    //    (공판장 · 유통업체 납품 · 로컬푸드 직매장). 임박 재고도 같은 순서로 처분
+    interface Outlet { name: string; net: number; cap: number; sell: (cropId: string, qty: number) => void }
     const localCap = new Map<string, number>();
-    const capLeft = (id: string) => localCap.get(id) ?? eco.localStore.dailyCapPerCrop;
-    const sellLocal = (cropId: string, qty: number) => {
+    let localUsed = 0; // 오늘 직매장 전체 판매량
+    const retailCap = new Map<string, number>(); // `${buyer}|${crop}` → 오늘 남은 납품 가능량
+    const outletsFor = (cropId: string): Outlet[] => {
       const crop = crops.get(cropId)!;
-      const k = Math.min(qty, capLeft(cropId));
-      if (k <= 0) return;
-      localCap.set(cropId, capLeft(cropId) - k);
-      for (const part of inv.take(cropId, k, day)) {
-        const gross = part.qty * Math.round(market.retailRef(crop, date.month) * eco.localStore.priceRate * part.value);
-        rec.units.local += part.qty;
-        countCrop(cropId, part.qty, true);
-        rec.revenue.local += gross;
-        rec.cost.localFee += gross * eco.localStore.feeRate;
-        settle(day + eco.settlementDays.localStore, gross * (1 - eco.localStore.feeRate));
+      const ref = market.retailRef(crop, date.month);
+      const out: Outlet[] = [];
+      const idx = market.index.get(cropId) ?? 1;
+      const mk = s.player.sales.useAuction ? bestAuctionMarket(m.auctions, crop, date.month, idx) : undefined;
+      if (mk) {
+        const exp = crop.basePrice * idx * m.auctions.priceModel.baseRate;
+        const perUnitHandling = mk.handlingPerUnit + m.auctions.transportPerUnitKm * mk.distanceKm;
+        out.push({
+          name: mk.id, net: exp * (1 - mk.feeRate) - perUnitHandling, cap: Infinity,
+          sell: (id, qty) => {
+            const price = auctionPrice(m.auctions, crop, idx, rng.auction);
+            auctionYesterday.set(id, (auctionYesterday.get(id) ?? 0) + qty);
+            for (const part of inv.take(id, qty, day)) {
+              const gross = part.qty * Math.round(price * part.value);
+              rec.units.auction += part.qty;
+              countCrop(id, part.qty, true);
+              rec.revenue.auction += gross;
+              rec.cost.auctionFee += gross * mk.feeRate;
+              rec.cost.handling += part.qty * perUnitHandling;
+              settle(day + mk.settlementDays, gross * (1 - mk.feeRate) - part.qty * perUnitHandling);
+            }
+            rec.auctionSales.push({ market: mk.id, crop: id, qty, price });
+          },
+        });
+      }
+      if (s.player.sales.useRetail) {
+        for (const { type, b, crops: handles } of buyers) {
+          if (!handles.has(cropId) || stage.order < stageOrder.get(b.minStage)! || playerQuality < b.minQuality) continue;
+          const key = `${type.id}|${cropId}`;
+          if (!retailCap.has(key)) retailCap.set(key, b.dailyCapPerCrop);
+          const price = Math.round(crop.basePrice * idx * m.auctions.priceModel.baseRate * b.priceRate);
+          out.push({
+            name: type.id, net: price - b.logisticsPerUnit, cap: retailCap.get(key)!,
+            sell: (id, qty) => {
+              retailCap.set(key, retailCap.get(key)! - qty);
+              for (const part of inv.take(id, qty, day)) {
+                const gross = part.qty * Math.round(price * part.value);
+                rec.units.retail += part.qty;
+                countCrop(id, part.qty, true);
+                rec.revenue.retail += gross;
+                rec.cost.retailLogistics += part.qty * b.logisticsPerUnit;
+                settle(day + b.settlementDays, gross - part.qty * b.logisticsPerUnit);
+              }
+              rec.retailSales.push({ buyer: type.id, crop: id, qty, price });
+            },
+          });
+        }
+      }
+      if (!localCap.has(cropId)) localCap.set(cropId, eco.localStore.dailyCapPerCrop);
+      const localLeft = Math.min(localCap.get(cropId)!, eco.localStore.dailyCapTotal - localUsed);
+      const localPrice = ref * eco.localStore.priceRate;
+      out.push({
+        name: "localStore", net: localPrice * (1 - eco.localStore.feeRate), cap: localLeft,
+        sell: (id, qty) => {
+          localCap.set(id, localCap.get(id)! - qty);
+          localUsed += qty;
+          for (const part of inv.take(id, qty, day)) {
+            const gross = part.qty * Math.round(localPrice * part.value);
+            rec.units.local += part.qty;
+            countCrop(id, part.qty, true);
+            rec.revenue.local += gross;
+            rec.cost.localFee += gross * eco.localStore.feeRate;
+            settle(day + eco.settlementDays.localStore, gross * (1 - eco.localStore.feeRate));
+          }
+        },
+      });
+      // 산지유통인: 어떤 작물이든 받지만 가장 싸게 (최후의 판매처)
+      const colPrice = Math.round(crop.basePrice * idx * m.auctions.priceModel.baseRate * eco.collector.priceRate);
+      out.push({
+        name: "collector", net: colPrice, cap: Infinity,
+        sell: (id, qty) => {
+          for (const part of inv.take(id, qty, day)) {
+            const gross = part.qty * Math.round(colPrice * part.value);
+            rec.units.collector += part.qty;
+            countCrop(id, part.qty, true);
+            rec.revenue.collector += gross;
+            settle(day + eco.collector.settlementDays, gross);
+          }
+        },
+      });
+      return out.filter((o) => o.net > 0).sort((a, b) => b.net - a.net);
+    };
+    const ship = (cropId: string, qty: number) => {
+      let left = Math.min(qty, inv.stock(cropId));
+      for (const o of outletsFor(cropId)) {
+        if (left <= 0) break;
+        const q = Math.min(left, o.cap);
+        if (q <= 0) continue;
+        o.sell(cropId, q);
+        left -= q;
       }
     };
     for (const cropId of inv.cropIds()) {
-      const crop = crops.get(cropId)!;
       const hist = recentOnline.get(cropId) ?? [];
       const avg = hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : 0;
       const reserve = player.channels.includes("online") ? Math.ceil(avg * s.player.sales.onlineReserveDays) : 0;
       const excess = inv.stock(cropId) - reserve;
-      if (excess > 0) {
-        const idx = market.index.get(cropId) ?? 1;
-        const mk = s.player.sales.useAuction ? bestAuctionMarket(m.auctions, crop, date.month, idx) : undefined;
-        if (mk) {
-          const price = auctionPrice(m.auctions, crop, idx, rng.auction);
-          auctionYesterday.set(cropId, (auctionYesterday.get(cropId) ?? 0) + excess);
-          for (const part of inv.take(cropId, excess, day)) {
-            const gross = part.qty * Math.round(price * part.value);
-            rec.units.auction += part.qty;
-            countCrop(cropId, part.qty, true);
-            rec.revenue.auction += gross;
-            rec.cost.auctionFee += gross * mk.feeRate;
-            const handling = part.qty * (mk.handlingPerUnit + m.auctions.transportPerUnitKm * mk.distanceKm);
-            rec.cost.handling += handling;
-            settle(day + mk.settlementDays, gross * (1 - mk.feeRate) - handling);
-          }
-          rec.auctionSales.push({ market: mk.id, crop: cropId, qty: excess, price });
-        } else {
-          sellLocal(cropId, excess);
-        }
-      }
-      sellLocal(cropId, inv.expiring(cropId, day, s.player.sales.localStoreWhenDaysLeft));
+      if (excess > 0) ship(cropId, excess);
+      ship(cropId, inv.expiring(cropId, day, s.player.sales.localStoreWhenDaysLeft));
     }
     for (const [, q] of inv.discardExpired(day)) rec.units.spoiled += q;
 
@@ -370,8 +477,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
 
     // 7) 현금 흐름: 판매 대금은 정산일에 입금, 수수료는 정산액에서 차감됨
     const sp = rec.support;
+    // 수수료·물류비는 정산액에서 빠지고, 감가상각과 자가노동비는 현금이 나가지 않음
+    const k = rec.cost;
     cash += rec.cashIn + sp.stipend + sp.subsidies + sp.loanIn
-      - (rec.cost.production + rec.cost.packaging + rec.cost.shipping + rec.cost.marketing + sp.interest + sp.principal);
+      - (k.operating + k.hiredLabor + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
     rec.cash = cash;
     if (cash < minCash.cash) minCash = { cash, day };
     days.push(rec);

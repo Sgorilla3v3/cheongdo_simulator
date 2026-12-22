@@ -49,9 +49,29 @@ export const CropSchema = z.object({
   /** 실제 일수: 수확기 안에서 다시 수확하기까지, 0이면 한 번만 */
   regrowDays: z.number().int().min(0),
   unit: z.string(),
-  yieldPerPlot: z.number().positive(),
+  /** 실제 면적 기준 재배 자료 (10a = 1,000㎡ ≈ 300평). 있으면 아래 밭 1칸(1a) 값들을 여기서 계산 */
+  farming: z.object({
+    /** 판매 단위 1개의 무게(kg) */
+    unitKg: z.number().positive(),
+    /** 10a당 연 수량(kg) */
+    yieldKgPer10a: z.number().positive(),
+    /** 10a당 연 경영비 중 자재·기계·기타 (노동비·판매비 제외) */
+    operatingCostPer10a: z.number().min(0),
+    /** 10a당 연 노동 시간 */
+    laborHoursPer10a: z.number().min(0),
+    /** 노동·경영비 중 수확 작업 비중 (나머지는 1년 동안 고르게) */
+    harvestShare: Unit01,
+    verified: z.boolean().default(false),
+  }).optional(),
+  /** 밭 1칸(1a)의 수확 1회 수량. farming이 있으면 자동 계산 */
+  yieldPerPlot: z.number().min(0).default(0),
   basePrice: z.number().positive(),
-  productionCost: z.number().min(0),
+  /** 판매 단위당 경영비(노동비 제외). farming이 있으면 자동 계산 */
+  productionCost: z.number().min(0).default(0),
+  /** 밭 1칸(1a)의 연 경영비·노동 시간 (자동 계산) */
+  operatingCostPerPlot: z.number().min(0).default(0),
+  laborHoursPerPlot: z.number().min(0).default(0),
+  harvestShare: Unit01.default(0.4),
   shelfLifeDays: z.number().int().positive(),
   /** 실제 일수: 수확 후 최상 가치 유지 기간. 이후 shelfLifeDays까지 minValue로 하락 */
   peakDays: z.number().int().min(0).optional(),
@@ -100,6 +120,23 @@ export const SellerTypeSchema = z.object({
   priceMultiplier: Dist,
   attributes: z.record(z.string(), Unit01),
   customerShippingFee: z.number().min(0),
+  /** 납품처로서의 조건 (대형마트·백화점·동네 마트는 경쟁 판매자이면서 납품처) */
+  buyer: z.object({
+    name: z.string(),
+    /** 납품 가능한 사업 단계 */
+    minStage: z.string(),
+    /** 납품가 = 산지 경락 기대가 × priceRate × 상품 가치 (중도매인을 거치지 않아 보통 1보다 큼) */
+    priceRate: z.number().positive(),
+    /** 이 품질 이상만 받음 */
+    minQuality: Unit01,
+    /** 작물별 하루 최대 납품량 (유형 전체) */
+    dailyCapPerCrop: z.number().int().min(0),
+    /** 물류·검품 비용 (원/단위) */
+    logisticsPerUnit: z.number().min(0),
+    settlementDays: z.number().int().min(0),
+    /** 실제로 필요한 서류·조건 (리포트 안내용) */
+    requires: z.array(z.string()).default([]),
+  }).optional(),
   /** -1 = 무제한 */
   stockPerDay: z.number().int().min(-1),
   sellsOutOfSeason: z.boolean(),
@@ -166,7 +203,7 @@ export const EconomySchema = z.object({
   paymentFeeRate: Unit01,
   packagingCostPerUnit: z.number().min(0),
   shippingCostPerUnit: z.number().min(0),
-  localStore: z.object({ name: z.string(), priceRate: Unit01, feeRate: Unit01, dailyCapPerCrop: z.number().int().min(0) }),
+  localStore: z.object({ name: z.string(), priceRate: Unit01, feeRate: Unit01, dailyCapPerCrop: z.number().int().min(0), dailyCapTotal: z.number().int().min(0).default(1_000_000) }),
   crm: z.object({
     /** 고객 관리 채널 (인스타그램 팔로우, 카카오톡 채널, 네이버 찜 등) */
     channels: z.array(z.object({
@@ -192,8 +229,16 @@ export const EconomySchema = z.object({
   outOfSeasonPriceMultiplier: z.number().positive(),
   settlementDays: z.object({ online: z.number().int().min(0), localStore: z.number().int().min(0) }),
   npcMarket: z.object({ softmaxTemperature: z.number().positive() }),
-  /** 생산 단가 구성: 농자재 · 노동 · 기계 */
+  /** 경영비(노동비·판매비 제외) 구성: 농자재 · 기계 · 기타 */
   costShares: z.record(z.string(), Unit01),
+  /** 산지유통인: 모든 작물을 받는 최후의 판매처 (경락 기대가 × priceRate) */
+  collector: z.object({ name: z.string(), priceRate: z.number().positive(), settlementDays: z.number().int().min(0) }),
+  labor: z.object({ hiredWagePerHour: z.number().min(0), selfWagePerHour: z.number().min(0) }),
+  fixedCosts: z.object({
+    landRentPer10aYear: z.number().min(0),
+    depreciationPer10aYear: z.number().min(0),
+    overheadPerMonth: z.number().min(0),
+  }),
 });
 
 export const ScenarioSchema = z.object({
@@ -219,6 +264,10 @@ export const ScenarioSchema = z.object({
       /** 농업경영체 등록 개월 (없으면 미등록) */
       farmerRegisteredMonth: z.number().int().min(1).optional(),
       startingCash: z.number(),
+      /** 내가 1년에 일할 수 있는 시간. 넘는 작업은 고용 */
+      workHoursPerYear: z.number().min(0).default(2000),
+      /** 내 땅 비율 (나머지는 임차료) */
+      ownedLandShare: Unit01.default(0),
     }),
     /** 신청할 지원사업 */
     programs: z.array(z.object({
@@ -240,6 +289,8 @@ export const ScenarioSchema = z.object({
       /** 온라인 판매용으로 남겨 둘 재고 (최근 판매량 × 일수). 나머지는 공판장 출하 */
       onlineReserveDays: z.number().min(0),
       useAuction: z.boolean(),
+      /** 대형마트·백화점·동네 마트 납품 */
+      useRetail: z.boolean().default(true),
       localStoreWhenDaysLeft: z.number().int().min(0),
     }),
   }),
