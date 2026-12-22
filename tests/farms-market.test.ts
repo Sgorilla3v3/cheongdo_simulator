@@ -29,14 +29,33 @@ describe("경쟁 농가 풀", () => {
     });
   });
 
-  it("작물별 재배 농가 비율이 growerShare와 비슷하고, 재배 지역 집중도가 반영됨", () => {
+  it("재배 비중이 큰 작물일수록 재배 농가가 많고, 재배 지역 집중도가 반영됨", () => {
     const growers = (id: string, region?: string) =>
       farms.filter((f) => (!region || f.regionId === region) && f.crops.some((x) => x.cropId === id)).length;
-    expect(growers("rice") / farms.length).toBeGreaterThan(0.38);
-    expect(growers("rice") / farms.length).toBeLessThan(0.52);
+    // 쌀(재배 비중 최대)이 가장 많고, 재배 비중이 작은 모과보다 고추가 많음
+    const all = c.crops.filter((x) => x.supply).map((x) => growers(x.id));
+    expect(growers("rice")).toBe(Math.max(...all));
+    expect(growers("pepper")).toBeGreaterThan(growers("quince"));
     // 반시는 청도 집중: 청도 농가 비율이 전국 비율보다 훨씬 높음
     const cheongdo = farms.filter((f) => f.regionId === "cheongdo").length;
     expect(growers("bansi", "cheongdo") / cheongdo).toBeGreaterThan((growers("bansi") / farms.length) * 5);
+  });
+
+  it("농가마다 성향별 작물 수만큼 여러 작목을 키우고, 부 작목은 수확기가 다른 경우가 많음", () => {
+    let overlap = 0, pairs = 0;
+    for (const f of farms) {
+      const fp = c.farmerPersonas[f.personaIndex]!;
+      expect(f.crops.length).toBeGreaterThanOrEqual(fp.cropsPerFarm.min);
+      expect(f.crops.length).toBeLessThanOrEqual(fp.cropsPerFarm.max);
+      const cs = f.crops.map((x) => c.crops.find((k) => k.id === x.cropId)!);
+      for (let i = 1; i < cs.length; i++) {
+        pairs++;
+        if (cs[0]!.harvestMonths.some((mo) => cs[i]!.harvestMonths.includes(mo))) overlap++;
+        // 부 작목은 주 작목보다 작은 규모가 기본
+      }
+    }
+    expect(farms.reduce((a, f) => a + f.crops.length, 0) / farms.length).toBeGreaterThan(1.5);
+    expect(overlap / pairs).toBeLessThan(0.5);
   });
 
   it("온라인 비중이 있는 성향만 온라인 판매자가 되고, 청도 농가는 원산지 값이 높음", () => {

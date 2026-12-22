@@ -5,26 +5,109 @@
   "totalFarms": 974000,
   "scale": 0.001,
   "regions": [
-    { "region": "cheongdo", "farms": 7500, "verified": false },
-    { "region": "gyeongbuk", "farms": 155500, "verified": false, "note": "경북 16만 3천(확인) − 청도 추정치" },
-    { "region": "jeonnam", "farms": 139000, "verified": true },
-    { "region": "chungnam", "farms": 113000, "verified": true },
-    { "region": "gyeongnam", "farms": 112000, "verified": false },
-    { "region": "gyeonggi", "farms": 105000, "verified": false },
-    { "region": "jeonbuk", "farms": 92000, "verified": false },
-    { "region": "chungbuk", "farms": 72000, "verified": false },
-    { "region": "gangwon", "farms": 70000, "verified": false },
-    { "region": "jeju", "farms": 31000, "verified": false },
-    { "region": "daegu", "farms": 20000, "verified": false, "note": "군위 편입 포함" },
-    { "region": "ulsan", "farms": 11000, "verified": false },
-    { "region": "gwangju", "farms": 10000, "verified": false },
-    { "region": "incheon", "farms": 10000, "verified": false },
-    { "region": "seoul", "farms": 9000, "verified": false },
-    { "region": "busan", "farms": 7000, "verified": false },
-    { "region": "daejeon", "farms": 5000, "verified": false },
-    { "region": "sejong", "farms": 5000, "verified": false }
+    {
+      "region": "cheongdo",
+      "farms": 7500,
+      "verified": false
+    },
+    {
+      "region": "gyeongbuk",
+      "farms": 155500,
+      "verified": false,
+      "note": "경북 16만 3천(확인) − 청도 추정치"
+    },
+    {
+      "region": "jeonnam",
+      "farms": 139000,
+      "verified": true
+    },
+    {
+      "region": "chungnam",
+      "farms": 113000,
+      "verified": true
+    },
+    {
+      "region": "gyeongnam",
+      "farms": 112000,
+      "verified": false
+    },
+    {
+      "region": "gyeonggi",
+      "farms": 105000,
+      "verified": false
+    },
+    {
+      "region": "jeonbuk",
+      "farms": 92000,
+      "verified": false
+    },
+    {
+      "region": "chungbuk",
+      "farms": 72000,
+      "verified": false
+    },
+    {
+      "region": "gangwon",
+      "farms": 70000,
+      "verified": false
+    },
+    {
+      "region": "jeju",
+      "farms": 31000,
+      "verified": false
+    },
+    {
+      "region": "daegu",
+      "farms": 20000,
+      "verified": false,
+      "note": "군위 편입 포함"
+    },
+    {
+      "region": "ulsan",
+      "farms": 11000,
+      "verified": false
+    },
+    {
+      "region": "gwangju",
+      "farms": 10000,
+      "verified": false
+    },
+    {
+      "region": "incheon",
+      "farms": 10000,
+      "verified": false
+    },
+    {
+      "region": "seoul",
+      "farms": 9000,
+      "verified": false
+    },
+    {
+      "region": "busan",
+      "farms": 7000,
+      "verified": false
+    },
+    {
+      "region": "daejeon",
+      "farms": 5000,
+      "verified": false
+    },
+    {
+      "region": "sejong",
+      "farms": 5000,
+      "verified": false
+    }
   ],
-  "origin": { "home": 0.85, "other": 0.3 },
+  "rotation": {
+    "_note": "농가 한 곳이 계절이 다른 작목을 함께 키움 (예: 벼 + 마늘, 복숭아 + 반시). 부 작목은 주 작목보다 작게.",
+    "sidePlotScale": 0.5,
+    "seasonBonus": 2.0,
+    "overlapPenalty": 0.5
+  },
+  "origin": {
+    "home": 0.85,
+    "other": 0.3
+  },
   "market": {
     "_note": "시세 = 기준가 × (오늘 도매 물량 / 평년 물량)^(−가격 신축성) × 하루 변동. 출하 성수기에는 물량이 몰려 값이 내려갑니다.",
     "flexibility": 0.6,

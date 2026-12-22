@@ -51,19 +51,13 @@ export function generateFarms(c: Content, m: Marketing, worldSeed: number): Farm
   const fps = c.farmerPersonas;
   if (fps.length === 0) return [];
   const shareSum = fps.reduce((a, p) => a + p.share, 0);
-  const farmsTotal = c.farms.regions.reduce((a, r) => a + r.farms, 0);
   const regionW = (crop: Crop, region: string) => {
     const w = crop.supply!.regionWeights;
     return w[region] ?? w["*"] ?? 1;
   };
-  // 지역·성향 배수를 곱해도 전국 재배 농가 비율이 growerShare가 되도록 정규화
-  const norm = new Map<string, { region: number; focus: number }>();
-  for (const crop of c.crops) {
-    if (!crop.supply) continue;
-    const region = c.farms.regions.reduce((a, r) => a + r.farms * regionW(crop, r.region), 0) / farmsTotal;
-    const focus = fps.reduce((a, p) => a + p.share * cropFocus(p, crop), 0) / shareSum;
-    norm.set(crop.id, { region: region || 1, focus: focus || 1 });
-  }
+  const rot = c.farms.rotation;
+  const supplied = c.crops.filter((x) => x.supply);
+  const overlaps = (a: Crop, b: Crop) => a.harvestMonths.some((mo) => b.harvestMonths.includes(mo));
 
   const farms: Farm[] = [];
   for (const reg of c.farms.regions) {
@@ -75,15 +69,28 @@ export function generateFarms(c: Content, m: Marketing, worldSeed: number): Farm
       let pi = 0;
       while (pi < fps.length - 1 && (u -= fps[pi]!.share) > 0) pi++;
       const fp = fps[pi]!;
+      // 작목 구성: 재배 비중 × 지역 집중도 × 성향 배수로 주 작목을 뽑고,
+      // 부 작목은 이미 고른 작목과 수확기가 다를수록 잘 뽑힘 (계절에 따라 다른 작목을 키움)
+      const want = fp.cropsPerFarm.min + Math.floor(r.next() * (Math.max(fp.cropsPerFarm.max, fp.cropsPerFarm.min) - fp.cropsPerFarm.min + 1));
+      const base = supplied.map((crop) => crop.supply!.growerShare * regionW(crop, reg.region) * cropFocus(fp, crop));
+      const chosen: Crop[] = [];
       const crops: FarmCrop[] = [];
-      for (const crop of c.crops) {
-        const sup = crop.supply;
-        if (!sup) continue;
-        const nm = norm.get(crop.id)!;
-        const p = clamp(sup.growerShare * (regionW(crop, reg.region) / nm.region) * (cropFocus(fp, crop) / nm.focus), 0, 0.95);
-        if (r.next() >= p) continue;
+      while (chosen.length < Math.min(want, supplied.length)) {
+        const w = supplied.map((crop, i) => {
+          if (chosen.includes(crop)) return 0;
+          if (chosen.length === 0) return base[i]!;
+          return base[i]! * (chosen.some((x) => overlaps(x, crop)) ? rot.overlapPenalty : rot.seasonBonus);
+        });
+        const total = w.reduce((a, b) => a + b, 0);
+        if (total <= 0) break;
+        let x = r.next() * total;
+        let ci = 0;
+        while (ci < w.length - 1 && (x -= w[ci]!) > 0) ci++;
+        const crop = supplied[ci]!;
         const sc = pick(fp.plotScale, crop, fp.plotScale.default!);
-        crops.push({ cropId: crop.id, plots: sup.typicalPlots * Math.max(0.1, r.normal(sc.mean, sc.sd)) });
+        const side = chosen.length > 0 ? rot.sidePlotScale : 1;
+        crops.push({ cropId: crop.id, plots: crop.supply!.typicalPlots * side * Math.max(0.1, r.normal(sc.mean, sc.sd)) });
+        chosen.push(crop);
       }
       const sum = FARM_CHANNELS.reduce((a, ch) => a + (fp.channels[ch] ?? 0), 0);
       const channels = Object.fromEntries(FARM_CHANNELS.map((ch) => [ch, (fp.channels[ch] ?? 0) / sum])) as Record<FarmChannel, number>;

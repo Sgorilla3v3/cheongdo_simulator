@@ -60,7 +60,7 @@ export const CropSchema = z.object({
   costShares: z.record(z.string(), Unit01).optional(),
   /** 전국 농가 풀에서 이 작물을 키우는 정도 (없으면 경쟁 농가 없음) */
   supply: z.object({
-    /** 전체 농가 중 이 작물을 주력으로 키우는 비율 */
+    /** 재배 비중: 전체 농가 중 이 작물을 키우는 농가 비율의 상대값 (작목 선택 가중치) */
     growerShare: Unit01,
     /** 농가 한 곳의 평균 재배 규모 (플레이어 밭 단위) */
     typicalPlots: z.number().positive(),
@@ -122,6 +122,8 @@ export const FarmerPersonaSchema = z.object({
   channels: z.partialRecord(z.enum(FARM_CHANNELS), z.number().min(0)),
   /** 작물 id 또는 품목군 id → 그 작물을 키울 확률 배수 */
   cropFocus: z.record(z.string(), z.number().min(0)).default({}),
+  /** 농가 한 곳이 키우는 작물 수 (주 작목 1 + 계절이 다른 부 작목) */
+  cropsPerFarm: z.object({ min: z.number().int().min(1), max: z.number().int().min(1) }).default({ min: 1, max: 3 }),
   /** 작물 id 또는 품목군 id 또는 "default" → 재배 규모 배수 (작물 typicalPlots에 곱함) */
   plotScale: z.record(z.string(), Dist).refine((r) => "default" in r, { message: "plotScale에 default가 필요합니다" }),
   /** 온라인 판매를 하는 성향만 */
@@ -144,6 +146,8 @@ export const FarmsSchema = z.object({
   regions: z.array(z.object({
     region: z.string(), farms: z.number().int().min(0), verified: z.boolean().default(false), note: z.string().optional(),
   })).min(1),
+  /** 작목 구성: 부 작목은 주 작목 규모 × sidePlotScale, 수확기가 겹치지 않으면 고를 확률 × seasonBonus, 겹치면 × overlapPenalty */
+  rotation: z.object({ sidePlotScale: z.number().positive(), seasonBonus: z.number().min(0), overlapPenalty: z.number().min(0) }),
   /** 원산지 요인 값: 청도 농가 / 다른 지역 농가 */
   origin: z.object({ home: Unit01, other: Unit01 }),
   market: z.object({
