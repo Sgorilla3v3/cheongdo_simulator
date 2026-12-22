@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
 import { validateContent } from "../src/content/validate.ts";
-import { Inventory, roomAgingRate, roomShelfInMonth, storageDays, valueAt } from "../src/sim/inventory.ts";
+import { arrivalValue, Inventory, roomAgingRate, roomShelfInMonth, storageDays, valueAt } from "../src/sim/inventory.ts";
 import { simulate, type DayRecord } from "../src/sim/simulation.ts";
 import { auctionNet, collectorPrice } from "../src/sim/auction.ts";
 
@@ -214,5 +214,30 @@ describe("산지유통인 매입가", () => {
     const b = crops.get("bansi")!;
     const drop = 1 - collectorPrice(m.auctions, c.economy.collector, b, 0.8) / collectorPrice(m.auctions, c.economy.collector, b, 1);
     expect(drop).toBeGreaterThan(0.2);
+  });
+});
+
+describe("배송 중 신선도", () => {
+  const peach = crops.get("peach")!;
+  const fresh = { wear: 0, shelf: peach.shelfLifeDays };
+  it("여름에, 먼 곳일수록 더 상해서 도착한다", () => {
+    expect(arrivalValue(c.calendar, peach, fresh, 8, 1)).toBeLessThan(arrivalValue(c.calendar, peach, fresh, 6, 1) + 1e-9);
+    expect(arrivalValue(c.calendar, peach, fresh, 8, 2)).toBeLessThan(arrivalValue(c.calendar, peach, fresh, 8, 1));
+    expect(arrivalValue(c.calendar, peach, fresh, 8, 3)).toBe(0); // 제주 3일: 상온 택배로는 상해서 도착
+  });
+  it("아이스팩(노화 배수 0.5)이면 덜 상한다", () => {
+    expect(arrivalValue(c.calendar, peach, fresh, 8, 2, 0.5)).toBeGreaterThan(arrivalValue(c.calendar, peach, fresh, 8, 2, 1));
+  });
+  it("저장고에서 나온 상자도 남은 수명 비율만큼 상온 속도로 줄어든다", () => {
+    const cold = { wear: 10, shelf: storageDays(eq("cold_storage"), peach) };
+    expect(arrivalValue(c.calendar, peach, cold, 8, 1)).toBeLessThan(valueAt(peach, cold.wear, cold.shelf));
+  });
+  it("택배 배송 노화가 클수록 고객 만족도·평점이 떨어진다", () => {
+    const run = (k: number) => {
+      const cc = loadContent(DIR); (cc.economy as { parcelTransitAging: number }).parcelTransitAging = k;
+      const r = simulate(cc, m, { ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 1 });
+      return r.playerRating;
+    };
+    expect(run(2)).toBeLessThan(run(0));
   });
 });

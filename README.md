@@ -79,3 +79,4 @@ orchard 시나리오를 혼자 하는 경우입니다. 시나리오의 `profile.
 
 - 개발 환경 구성: [docs/SETUP.md](docs/SETUP.md)
 - 추가 개발 목록: [docs/ROADMAP.md](docs/ROADMAP.md)
+- 작업 시작 방법 (내 컴퓨터·클라우드): [CLAUDE.md](CLAUDE.md)

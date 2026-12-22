@@ -54,6 +54,19 @@ export function roomShelfInMonth(cal: Calendar, crop: Crop, month: number): numb
 
 interface Unit { eq: StorageEquipment; capacityKg: number }
 
+/** 창고에서 꺼낸 묶음 조각 */
+export interface TakenPart { qty: number; value: number; store: string; wear: number; shelf: number; peakShare?: number; harvestDay: number }
+
+/**
+ * 택배로 받는 순간의 가치. 상자는 창고에서 나와 상온 택배로 transitDays(실제 일) 동안 감.
+ * 저장고에서 나온 묶음도 남은 수명 비율만큼 상온 속도로 줄어듦 (상온 보관 기간 기준).
+ */
+export function arrivalValue(cal: Calendar, crop: Crop, part: { wear: number; shelf: number; peakShare?: number }, month: number, transitDays: number, transitAging = 1): number {
+  const transit = transitDays * roomAgingRate(cal, month) * transitAging;
+  const wear = part.wear + transit * (part.shelf / crop.shelfLifeDays);
+  return valueAt(crop, wear, part.shelf, part.peakShare);
+}
+
 /** 플레이어 창고. 작물별 수확 묶음을 남은 보관 기간이 짧은 것부터 꺼냅니다 (선입선출이 아니라 선만료선출). */
 export class Inventory {
   private batches = new Map<string, Batch[]>();
@@ -210,12 +223,15 @@ export class Inventory {
   }
 
   /** 먼저 만료되는 것부터 n개 꺼내고, 꺼낸 묶음별 가치를 돌려줍니다. */
-  take(cropId: string, n: number, day: number): { qty: number; value: number; store: string }[] {
-    const out: { qty: number; value: number; store: string }[] = [];
-    for (const b of this.ordered(cropId, day)) {
+  take(cropId: string, n: number, day: number, freshestFirst = false): TakenPart[] {
+    const out: TakenPart[] = [];
+    const list = this.ordered(cropId, day);
+    // 택배 주문은 가장 싱싱한 것부터 (배송 중에 더 상하므로). 남은 오래된 물량은 직매장·공판장으로
+    if (freshestFirst) list.sort((a, b) => valueAt(this.crops.get(cropId)!, b.wear, b.shelf, b.peakShare) - valueAt(this.crops.get(cropId)!, a.wear, a.shelf, a.peakShare) || this.daysLeft(b) - this.daysLeft(a));
+    for (const b of list) {
       if (n <= 0) break;
       const k = Math.min(n, b.qty);
-      out.push({ qty: k, value: valueAt(this.crops.get(cropId)!, b.wear, b.shelf, b.peakShare), store: b.store });
+      out.push({ qty: k, value: valueAt(this.crops.get(cropId)!, b.wear, b.shelf, b.peakShare), store: b.store, wear: b.wear, shelf: b.shelf, peakShare: b.peakShare, harvestDay: b.harvestDay });
       b.qty -= k; n -= k;
     }
     this.batches.set(cropId, (this.batches.get(cropId) ?? []).filter((b) => b.qty > 0));

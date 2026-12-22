@@ -170,7 +170,8 @@ describe("유통업체: 경쟁 판매자이면서 납품처", () => {
   });
 
   it("어느 판매처도 받지 않는 물량은 산지유통인이 가져가 버리는 재고가 줄어듦", () => {
-    const r = simulate(c, m, scenario("orchard"));
+    // 평년에는 공판장·납품으로 다 나가므로, 반시 풍년이 드는 시드로 넘침을 만듦
+    const r = simulate(c, m, { ...scenario("orchard"), seed: 42, years: 2 });
     expect(sum(r.days, (d) => d.units.collector)).toBeGreaterThan(0);
     expect(sum(r.days, (d) => d.units.spoiled)).toBe(0);
   });

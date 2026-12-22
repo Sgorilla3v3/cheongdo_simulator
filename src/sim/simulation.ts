@@ -3,7 +3,7 @@ import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisi
 import { auctionPrice, bulkFactor, openAuctionMarkets, collectorPrice } from "./auction.ts";
 import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
-import { Inventory, storageDays } from "./inventory.ts";
+import { Inventory, storageDays, arrivalValue } from "./inventory.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
 import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from "./market.ts";
@@ -25,6 +25,8 @@ export interface DayRecord {
   revenue: { online: number; auction: number; local: number; retail: number; collector: number };
   /** 작물별 산지유통인 출하 수량 */
   collectorByCrop: Record<string, number>;
+  /** 온라인 주문 도착 신선도: 주문 수, 도착 가치 합(평균 = 합 ÷ 수), 상한 채 도착 */
+  arrival: { orders: number; valueSum: number; spoiled: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
    * operating: 자재·기계·기타, seasonalLabor: 계절근로자 임금·숙소·도입 비용, dayLabor: 일용 노임, retailLogistics: 납품 물류·검품비
@@ -37,6 +39,8 @@ export interface DayRecord {
     subscriptions: number;
     /** 보관 장비 전기·유지비 */
     storagePower: number;
+    /** 상해서 도착한 택배 환불 (상품값 + 배송비) */
+    refunds: number;
   };
   /**
    * 노동 시간: 필요한 작업 = 가족 + 계절근로자 + 일용 + 못 한 작업(shortage).
@@ -228,9 +232,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       units: { online: 0, auction: 0, local: 0, retail: 0, collector: 0, spoiled: 0, produced: 0, unharvested: 0 },
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       collectorByCrop: {},
+      arrival: { orders: 0, valueSum: 0, spoiled: 0 },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
-        marketing: 0, landRent: 0, depreciation: 0, overhead: 0, subscriptions: 0, storagePower: 0,
+        marketing: 0, landRent: 0, depreciation: 0, overhead: 0, subscriptions: 0, storagePower: 0, refunds: 0,
       },
       labor: { required: 0, family: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0, research: 0 },
       pricing: { intel: "", brand: "", brandEquity: 0, prices: {}, heldUnits: 0 },
@@ -260,8 +265,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       return price;
     };
     /** 재고에서 꺼내며 저장고 물량·제철 외 판매를 기록 */
-    const takeInv = (id: string, qty: number) => {
-      const parts = inv.take(id, qty, day);
+    const takeInv = (id: string, qty: number, freshestFirst = false) => {
+      const parts = inv.take(id, qty, day, freshestFirst);
       const off = !inSeason(crops.get(id)!, date.month);
       for (const p of parts) {
         if (p.store !== "room") rec.storage.soldFromStorage += p.qty;
@@ -761,7 +766,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 수수료·물류비는 정산액에서 빠지고, 감가상각과 자가노동비는 현금이 나가지 않음
     const k = rec.cost;
     cash += rec.cashIn + sp.stipend + sp.subsidies + sp.loanIn
-      - rec.storage.investment - (k.operating + k.seasonalLabor + k.dayLabor + k.subscriptions + k.storagePower + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
+      - rec.storage.investment - (k.operating + k.seasonalLabor + k.dayLabor + k.subscriptions + k.storagePower + k.refunds + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
     rec.cash = cash;
     rec.pricing.brandEquity = brandEquity;
     rec.storage.storedUnits = inv.cropIds().reduce((a, id) => a + inv.stored(id), 0);
@@ -842,7 +847,30 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       l.stock -= 1;
       const region = pool.regions[cu.regionIndex]!;
       const paid = l.price + sel.customerShippingFee + region.extraShipping;
-      const sat = satisfaction(l, v, QI, FI);
+      // 받은 상품의 신선도: 택배로 오는 동안(지역 배송 일수, 그달 기온) 상한 만큼 떨어짐.
+      // 플레이어는 실제로 꺼낸 묶음의 노화로, NPC는 갓 출하한 상품(상품 정보의 신선도)에서 시작한다고 봄
+      const online = l.channel === "online";
+      const parts = sel.isPlayer ? takeInv(l.crop.id, 1, online) : [];
+      let arrived: number | undefined;
+      let rotten = false;
+      if (online && FI >= 0) {
+        const transit = (p: { wear: number; shelf: number; peakShare?: number }) => arrivalValue(cal, l.crop, p, date.month, region.deliveryDays, eco.parcelTransitAging);
+        if (sel.isPlayer && parts[0]) {
+          // 오늘 딴 상온 물량은 당일 포장·발송 (게임 회차가 실제 2일이 넘어 회차 노화를 그대로 쓰면 지나치게 상함)
+          const p0 = parts[0];
+          const val = transit(p0.harvestDay === day && p0.store === "room" ? { ...p0, wear: 0 } : p0);
+          arrived = Math.min(1, player.attributes[FI]! * val + brandBonus[FI]! * brandEquity);
+          rec.arrival.orders++; rec.arrival.valueSum += val;
+          if (val <= 0) { rec.arrival.spoiled++; rotten = true; }
+        } else if (!sel.isPlayer) {
+          const val = transit({ wear: 0, shelf: l.crop.shelfLifeDays });
+          arrived = l.attributes[FI]! * val;
+          rotten = val <= 0;
+        }
+      }
+      // 만족도: 상품 정보(보여 준 신선도) 기준으로 매기고, 받은 상품이 그보다 못한 만큼 깎음. 상해서 오면 0
+      const shown = FI >= 0 ? l.attributes[FI]! : 0.5;
+      const sat = rotten ? 0 : Math.max(0, satisfaction(l, v, QI, FI) - eco.arrivalGapWeight * Math.max(0, shown - (arrived ?? shown)));
       if (sel.ratingIndex >= 0 && rng.crm.next() < cu.persona.reviewPropensity) {
         const r = sel.attributes[sel.ratingIndex]!;
         sel.attributes[sel.ratingIndex] = (r * sel.ratingCount + sat) / (sel.ratingCount + 1);
@@ -858,8 +886,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (l.channel === "online") st.onlineUnits++;
         return;
       }
-      // 플레이어 판매
-      takeInv(l.crop.id, 1);
+      // 플레이어 판매 (상품은 위에서 꺼냄)
       rec.units.online++;
       rec.revenue.online += paid;
       rec.cost.platformFee += paid * (eco.platformFeeRate + eco.paymentFeeRate);
@@ -872,6 +899,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.support.subsidies += support.subsidy("packaging", eco.packagingCostPerUnit, 1, year)
         + support.subsidy("shipping", eco.shippingCostPerUnit + region.extraShipping, 1, year);
       settle(day + eco.settlementDays.online, paid * (1 - eco.platformFeeRate - eco.paymentFeeRate));
+      if (rotten) rec.cost.refunds += paid; // 상해서 도착: 전액 환불 (수수료·포장·배송비는 이미 나감)
       const hist = recentOnline.get(l.crop.id);
       if (hist?.length) hist[hist.length - 1]!++;
       bump(revenueByChannel, cu.acquiredBy, paid);

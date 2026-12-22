@@ -228,6 +228,10 @@ export const EconomySchema = z.object({
   paymentFeeRate: Unit01,
   packagingCostPerUnit: z.number().min(0),
   shippingCostPerUnit: z.number().min(0),
+  /** 택배 배송 중 노화 배수 (상온 택배 1, 아이스팩·냉장 택배는 더 낮게). 배송 일수는 지역별 deliveryDays(실제 일) */
+  parcelTransitAging: z.number().min(0).default(1),
+  /** 받은 상품 신선도가 상품 정보보다 떨어진 만큼 만족도에서 뺌 (× 이 값). 상해서 도착하면 만족도 0, 환불 */
+  arrivalGapWeight: z.number().min(0).default(1),
   localStore: z.object({ name: z.string(), priceRate: Unit01, feeRate: Unit01, dailyCapPerCrop: z.number().int().min(0), dailyCapTotal: z.number().int().min(0).default(1_000_000) }),
   crm: z.object({
     /** 고객 관리 채널 (인스타그램 팔로우, 카카오톡 채널, 네이버 찜 등) */

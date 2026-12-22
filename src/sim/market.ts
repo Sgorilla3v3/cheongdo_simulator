@@ -60,8 +60,9 @@ export function surplus(c: Content, b: Buyer, l: Listing, ctx: BuyContext, fresh
 }
 
 /** 구매 후 만족도 0~1: 품질·신선도와 가격 대비 이득 */
-export function satisfaction(l: Listing, surplusValue: number, qualityIndex: number, freshnessIndex: number): number {
+/** 받은 뒤 만족도. arrivedFreshness를 주면 상품 정보의 신선도 대신 받은 상품의 신선도로 셈 */
+export function satisfaction(l: Listing, surplusValue: number, qualityIndex: number, freshnessIndex: number, arrivedFreshness?: number): number {
   const q = qualityIndex >= 0 ? l.attributes[qualityIndex]! : 0.5;
-  const fr = freshnessIndex >= 0 ? l.attributes[freshnessIndex]! : 0.5;
+  const fr = arrivedFreshness ?? (freshnessIndex >= 0 ? l.attributes[freshnessIndex]! : 0.5);
   return Math.min(1, Math.max(0, 0.5 + (q - 0.5) + 0.5 * (fr - 0.5) + (0.5 * surplusValue) / l.ref));
 }

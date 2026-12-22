@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
 import type { Crop, Scenario } from "../src/content/schema.ts";
 import { harvestsPerSeason } from "../src/sim/calendar.ts";
-import { roomAgingRate, roomShelfInMonth, storageDays } from "../src/sim/inventory.ts";
+import { arrivalValue, roomAgingRate, roomShelfInMonth, storageDays } from "../src/sim/inventory.ts";
 import { collectorPrice } from "../src/sim/auction.ts";
 import { dailyYieldPerPlot, generateFarms, seasonCurve } from "../src/sim/farms.ts";
 import { MarketIndex } from "../src/sim/marketIndex.ts";
@@ -184,6 +184,7 @@ const T = {
     ["　광고·홍보", man(y.cost("marketing")), ""],
     ["　가격 정보·브랜드", man(y.cost("subscriptions")), ""],
     ["　저장 전기·유지", man(y.cost("storagePower")), ""],
+    ["　배송 사고 환불", man(y.cost("refunds")), "상해서 도착한 택배"],
     ["　토지 임차료", man(y.cost("landRent")), ""],
     ["　감가상각", man(y.cost("depreciation")), "과수원·시설·저장고 (현금 아님)"],
     ["　차량·통신·보험", man(y.cost("overhead")), ""],
@@ -220,6 +221,8 @@ const exMarket = new MarketIndex(c, generateFarms(c, m, exS.seed), exS.seed);
 const perGameDay = c.calendar.realDaysPerMonth / c.calendar.daysPerMonth;
 const ctx = {
   explainBuy,
+  /** 그날 딴 상자를 택배로 보냈을 때 도착 가치 */
+  arrivalValue: (cr: Crop, month: number, days: number) => arrivalValue(c.calendar, cr, { wear: 0, shelf: cr.shelfLifeDays }, month, days, c.economy.parcelTransitAging),
   /** 산지유통인 매입가 (작물, 시세 지수) */
   colPrice: (id: string, idx = 1) => collectorPrice(m.auctions, c.economy.collector, crop(id), idx),
   perGameDay,

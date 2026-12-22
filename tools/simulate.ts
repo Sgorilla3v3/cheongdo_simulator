@@ -87,7 +87,7 @@ console.table({
   "  온라인": won(rev.online), "  공판장": won(rev.auction), "  유통업체 납품": won(rev.retail), "  로컬푸드 직매장": won(rev.local), "  산지유통인": won(sum(all, (d) => d.revenue.collector)),
   "경영비": won(totalCost),
   "  자재·기계·기타": won(costTotals.operating), "  고용 노동비 (계절근로자)": won(costTotals.seasonalLabor), "  고용 노동비 (일용)": won(costTotals.dayLabor),
-  "  판매비 (수수료·포장·택배·운송·물류)": won(sellCost), "  광고·홍보": won(costTotals.marketing), "  가격 정보·브랜드 콘텐츠": won(costTotals.subscriptions), "  저장 장비 전기·유지": won(costTotals.storagePower),
+  "  판매비 (수수료·포장·택배·운송·물류)": won(sellCost), "  광고·홍보": won(costTotals.marketing), "  가격 정보·브랜드 콘텐츠": won(costTotals.subscriptions), "  저장 장비 전기·유지": won(costTotals.storagePower), "  배송 사고 환불": won(costTotals.refunds),
   "  토지 임차료": won(costTotals.landRent), "  감가상각": won(costTotals.depreciation), "  차량·통신·보험 등": won(costTotals.overhead), "  대출 이자": won(interest),
   "농업소득 (조수입 − 경영비)": won(farmIncome),
   "소득률": pct(farmIncome, totalRev),
