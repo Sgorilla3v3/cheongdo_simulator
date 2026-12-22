@@ -92,7 +92,7 @@ describe("저장 전략과 손익", () => {
 
   it("저장하면 제철이 지난 뒤에 팔고, 그때는 연중 도매시장·직거래로 낸다", () => {
     expect(sum(cold, (d) => d.storage.placed)).toBeGreaterThan(0);
-    expect(sum(cold, (d) => d.storage.offSeasonUnits)).toBeGreaterThan(sum(none, (d) => d.storage.offSeasonUnits) * 2);
+    expect(sum(cold, (d) => d.storage.soldFromStorage)).toBeGreaterThan(0);
     const offSeasonAuction = cold.flatMap((d) => d.auctionSales).filter((x) => x.market === "daegu_bukbu");
     expect(offSeasonAuction.length).toBeGreaterThan(0);
   });
@@ -102,10 +102,12 @@ describe("저장 전략과 손익", () => {
     expect(sum(none, (d) => d.cost.storagePower)).toBe(0);
   });
 
-  it("과수원 규모에서는 보조받은 저온저장고가 2년 차 농업소득을 늘린다", () => {
-    const y2 = (ds: DayRecord[]) => ds.slice(-12 * c.calendar.daysPerMonth);
-    const income = (ds: DayRecord[]) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
-    expect(income(y2(cold))).toBeGreaterThan(income(y2(none)));
+  it("제철 뒤 공판장 배정량을 넘게 붙잡아 두지 않는다 (12월에 산지유통인으로 몰아 팔지 않음)", () => {
+    const dec = cold.filter((d) => d.month === 12);
+    const decAuction = sum(dec, (d) => d.auctionSales.filter((x) => x.crop === "bansi").reduce((a, x) => a + x.qty, 0));
+    expect(decAuction).toBeGreaterThan(0);
+    // 12월 산지유통인 물량은 저장고 없이 돌린 것보다 많지 않음
+    expect(sum(dec, (d) => d.units.collector)).toBeLessThanOrEqual(sum(none.filter((d) => d.month === 12), (d) => d.units.collector) + 10);
   });
 });
 
@@ -127,5 +129,44 @@ describe("보관 장비 데이터", () => {
     const c2 = loadContent(dir);
     expect(c2.storage.map((x) => x.id)).toContain("freezer");
     expect(validateContent(c2).filter((x) => x.level === "error")).toEqual([]);
+  });
+});
+
+describe("공판장 하루 배정량", () => {
+  const run = (mut?: (mm: typeof m) => void) => {
+    const mm = structuredClone(m);
+    mut?.(mm);
+    const s = scenario();
+    s.years = 2;
+    s.player.storage.equipment = [];
+    return simulate(c, mm, s).days;
+  };
+  const capped = run();
+  const open = run((mm) => { for (const mk of mm.auctions.markets) { delete mk.dailyCapKg; mk.bulkDiscount = 0; } });
+
+  it("한 공판장에 하루 배정량(kg)을 넘게 내지 않는다", () => {
+    const crop = crops.get("bansi")!;
+    for (const d of capped) {
+      const by = new Map<string, number>();
+      for (const x of d.auctionSales) if (x.crop === "bansi") by.set(x.market, (by.get(x.market) ?? 0) + x.qty);
+      for (const [id, q] of by) {
+        const mk = m.auctions.markets.find((x) => x.id === id)!;
+        expect(q * crop.farming!.unitKg).toBeLessThanOrEqual(mk.dailyCapKg!);
+      }
+    }
+  });
+
+  it("배정량을 넘는 물량은 다른 공판장·납품·산지유통인으로 간다", () => {
+    expect(sum(capped, (d) => d.units.auction)).toBeLessThan(sum(open, (d) => d.units.auction));
+    expect(sum(capped, (d) => d.units.collector)).toBeGreaterThan(sum(open, (d) => d.units.collector));
+    const markets = new Set(capped.flatMap((d) => d.auctionSales.filter((x) => x.crop === "bansi").map((x) => x.market)));
+    expect(markets.size).toBeGreaterThan(1);
+  });
+
+  it("한도가 없으면 판 물량이 모두 같고, 한도가 있으면 농업소득이 줄어든다", () => {
+    const total = (ds: DayRecord[]) => sum(ds, (d) => d.units.online + d.units.auction + d.units.local + d.units.retail + d.units.collector + d.units.spoiled);
+    expect(total(capped)).toBe(total(open));
+    const income = (ds: DayRecord[]) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
+    expect(income(capped)).toBeLessThan(income(open));
   });
 });

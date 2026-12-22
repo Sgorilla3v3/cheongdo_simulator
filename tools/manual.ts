@@ -131,8 +131,9 @@ const T = {
       : e.type === "reimburse" ? `${e.target} 비용 ${pct(e.rate)} 환급 (연 ${man(e.annualCap)} 한도)`
       : `${e.target} 단위당 ${won(e.amount)} (연 ${man(e.annualCap)} 한도)`).join(" + "),
   ])),
-  auctions: () => table(["판매처", "운영 달", "수수료", "하차비/단위", "거리", "정산"], m.auctions.markets.filter((x) => x.active).map((x) => [
-    x.name, x.openMonths.length === 12 ? "연중" : months(x.openMonths), pct(x.feeRate), won(x.handlingPerUnit), `${x.distanceKm}km`, `${x.settlementDays}일`])),
+  auctions: () => table(["판매처", "운영 달", "수수료", "하차비/단위", "거리", "정산", "하루 배정량 (작물당)", "다 채우면 값"], m.auctions.markets.filter((x) => x.active).map((x) => [
+    x.name, x.openMonths.length === 12 ? "연중" : months(x.openMonths), pct(x.feeRate), won(x.handlingPerUnit), `${x.distanceKm}km`, `${x.settlementDays}일`,
+    x.dailyCapKg === undefined ? "없음" : `${n(x.dailyCapKg)}kg (반시 ${Math.floor(x.dailyCapKg / crop("bansi").farming!.unitKg)}상자)`, x.bulkDiscount ? `−${pct(x.bulkDiscount)}` : "—"])),
   buyers: () => table(["납품처", "가능 단계", "납품가 (경락 기대가 ×)", "최소 품질", "하루 작물당", "물류비/단위", "정산"],
     c.sellerTypes.filter((x) => x.buyer).map((x) => {
       const b = x.buyer!;

@@ -31,7 +31,9 @@
       "feeRate": 0.05,
       "handlingPerUnit": 500,
       "settlementDays": 2,
-      "distanceKm": 8
+      "distanceKm": 8,
+      "dailyCapKg": 200,
+      "bulkDiscount": 0.1
     },
     {
       "id": "cheongdo_nh",
@@ -58,7 +60,9 @@
       "feeRate": 0.05,
       "handlingPerUnit": 500,
       "settlementDays": 2,
-      "distanceKm": 5
+      "distanceKm": 5,
+      "dailyCapKg": 200,
+      "bulkDiscount": 0.1
     },
     {
       "id": "chilseong",
@@ -80,7 +84,9 @@
       "feeRate": 0.06,
       "handlingPerUnit": 600,
       "settlementDays": 3,
-      "distanceKm": 10
+      "distanceKm": 10,
+      "dailyCapKg": 150,
+      "bulkDiscount": 0.1
     },
     {
       "id": "seocheongdo",
@@ -104,7 +110,9 @@
       "feeRate": 0.05,
       "handlingPerUnit": 500,
       "settlementDays": 2,
-      "distanceKm": 15
+      "distanceKm": 15,
+      "dailyCapKg": 150,
+      "bulkDiscount": 0.1
     },
     {
       "id": "daegu_bukbu",
@@ -149,8 +157,11 @@
       "handlingPerUnit": 700,
       "settlementDays": 3,
       "distanceKm": 55,
-      "_note": "연중 경매하는 공영 도매시장. 청도 공판장이 닫힌 뒤 저장 물량을 내는 곳. 위탁수수료는 청과 법정 상한 7%, 하차비·거리는 추정치"
+      "_note": "연중 경매하는 공영 도매시장. 청도 공판장이 닫힌 뒤 저장 물량을 내는 곳. 위탁수수료는 청과 법정 상한 7%, 하차비·거리는 추정치",
+      "dailyCapKg": 600,
+      "bulkDiscount": 0.05
     }
   ],
-  "transportPerUnitKm": 20
+  "transportPerUnitKm": 20,
+  "_capNote": "dailyCapKg: 한 농가가 하루에 작물 하나를 낼 수 있는 양. 산지 공판장은 출하 예약으로 농가별 물량을 배정하고 경매는 하루 한 번이라 처리량에 한계가 있음. 청도 공판장 200kg(5kg 40상자), 대구 도매시장 600kg(1톤 트럭 한 대분 안쪽). bulkDiscount: 배정량을 다 채울 때 그날 내 경락가 하락 비율(물량이 몰리면 값이 깎임). 모두 게임 밸런스용 추정치"
 }

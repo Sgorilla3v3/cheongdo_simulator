@@ -200,6 +200,10 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   for (const mk of m.auctions.markets) {
     for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);
     if (!mk.verified) warn(`공판장 ${mk.id}: 운영 정보 미검증`);
+    if (mk.dailyCapKg !== undefined) for (const id of mk.crops) {
+      const kg = c.crops.find((x) => x.id === id)?.farming?.unitKg ?? 1;
+      if (mk.dailyCapKg < kg) err(`공판장 ${mk.id}: 하루 배정량 ${mk.dailyCapKg}kg이 ${id} 한 단위(${kg}kg)보다 작아 출하할 수 없음`);
+    }
   }
   return issues;
 }

@@ -28,6 +28,7 @@
 소매 기준가 = 기준가 × 시세 지수의 {{c.farms.market.smoothingDays}}일 지수 이동 평균      (제철 외: 기준가 × {{eco.outOfSeasonPriceMultiplier}})
 경락가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × exp(N(0, {{m.auctions.priceModel.sd}}))
 공판장 순수취가 = 경락가 × (1 − 수수료) − 하차비 − {{m.auctions.transportPerUnitKm}} × 거리(km)
+공판장 하루 한도(단위) = 하루 배정량(kg) ÷ 단위 무게;  내 경락가 × (1 − bulkDiscount × 오늘 채운 비율)
 산지유통인 = 경락 기대가 × {{eco.collector.priceRate}}
 ```
 
@@ -90,7 +91,8 @@ E-8 하루 시간 = 인원 × {{eco.labor.seasonalWorker.contractHoursPerMonth}}
 ```
 저장 보관 기간 = 게임 일수(장비의 작물 일수 또는 상온 × 기본 배수) × (예냉기 있으면 storedBonus)
 넣는 조건: 빈 용량 ∧ 저장 보관 기간 > 남은 제철 ∧ (지수 ≤ fillBelowIndex, 시세를 매일 보는 경우)
-제철 뒤 하루 방출 = ceil(저장 물량 ÷ 남은 최상품 일수)
+잡아 둘 양 = 제철 뒤 공판장 하루 한도 합 × max(0, 남은 최상품 일수 − 남은 제철 일수);  넘는 만큼은 제철 중에 나눠 풂
+제철 뒤 하루 방출 = min(저장 물량, max(제철 뒤 하루 한도 합, ceil(저장 물량 ÷ 남은 최상품 일수)))
 연 감가상각 = 설치비 × 대수 × (1 − 보조율) ÷ 내용연수
 ```
 

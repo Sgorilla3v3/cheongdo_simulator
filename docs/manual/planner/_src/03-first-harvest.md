@@ -35,6 +35,18 @@
 ```
 {{m.auctions.priceModel.baseRate}}은 소비자가 대비 산지 경락가 비율입니다. 기준가는 이 비율로 소득자료집의 kg당 농가 단가와 맞췄습니다.
 
+### 공판장 하루 배정량
+
+공판장은 아무리 많이 내도 다 받아 주지 않습니다. 산지 공판장은 출하 예약으로 농가별 물량을 나누고, 경매는 하루 한 번이라 처리할 수 있는 양에 한계가 있습니다. 한꺼번에 많이 내면 그날 내 물건 값도 깎입니다.
+
+```
+한 공판장에 하루 낼 수 있는 단위 = 하루 배정량(kg) ÷ 단위 무게         (작물마다 따로)
+내 경락가 = 오늘 경락가 × (1 − 다 채울 때 하락 비율 × 오늘 채운 비율)
+```
+- 배정량을 다 쓰면 출하 봇은 **다음으로 좋은 공판장**, 납품처, 직매장, 마지막으로 산지유통인 순으로 넘깁니다.
+- 그래서 풍년에 수확이 몰리면 물량 일부가 산지유통인에게 헐값으로 갑니다. 저장고나 직거래 판로가 이 물량을 받아 줄 수 있습니다 (09장).
+- 공판장이 문을 닫는 달(청도 공판장은 12~4월)에는 연중 여는 대구 북부 도매시장만 남습니다.
+
 {{T.auctions()}}
 
 ### 일손 배분
@@ -101,7 +113,7 @@
 | `farms.json` `market.yearShockSd` | {{c.farms.market.yearShockSd}} | 해마다 작황 변동 |
 | `farms.json` `market.dailyNoiseSd` · `smoothingDays` | {{c.farms.market.dailyNoiseSd}} · {{c.farms.market.smoothingDays}}일 | 하루 변동, 소매 기준가 이동 평균 |
 | `auctions.json` `priceModel` | 비율 {{m.auctions.priceModel.baseRate}}, 변동 {{m.auctions.priceModel.sd}} | 경락가 |
-| `auctions.json` `markets[]` | 위 표 | 운영 달, 수수료, 하차비, 거리, 정산 |
+| `auctions.json` `markets[]` | 위 표 | 운영 달, 수수료, 하차비, 거리, 정산, 하루 배정량 `dailyCapKg`, 다 채울 때 값 하락 `bulkDiscount` |
 | `economy.json` `collector.priceRate` | {{eco.collector.priceRate}} | 산지유통인 값 |
 | `economy.json` `labor.dayLabor[]` · `peakMonths` | 위 표 | 하루 단위 인력 |
 | 시나리오 `sales` | 예비 {{exS.player.sales.onlineReserveDays}}일, 공판장 {{exS.player.sales.useAuction ? "씀" : "안 씀"}}, 납품 {{exS.player.sales.useRetail ? "씀" : "안 씀"}} | 출하 봇 설정 |
@@ -109,11 +121,12 @@
 ## 선택과 손익
 
 - **온라인 예비 일수**를 늘리면 품절로 놓치는 주문이 줄지만, 오래 둔 재고의 신선도가 떨어지고 일부는 직매장·산지유통인으로 헐값에 나갑니다.
+- **풍년에는 공판장 배정량이 막힙니다.** 배정량을 넘은 물량은 산지유통인으로 가서 값이 {{pct(1 - eco.collector.priceRate)}} 깎입니다. 공판장을 여러 곳 쓰고, 납품처·직거래를 늘리는 것이 대책입니다.
 - **공판장을 끄면** 물량이 납품·직매장 한도에 막혀 산지유통인으로 몰립니다. 소규모 직거래 농가가 아니면 손해입니다.
 - **풍년**에는 수량이 늘어도 값이 떨어져 매출이 생각만큼 늘지 않습니다. 이때 저장고가 값을 합니다 (09장).
 
 ## 확인 상태
 
 - 가격 신축성 {{c.farms.market.flexibility}}, 경락 비율 {{m.auctions.priceModel.baseRate}}: 추정치 (KAMIS·도매시장 경락 자료로 맞출 예정).
-- 청도 공판장 3곳은 보도로 확인, 취급 품목·운영 달·수수료는 추정치. 대구 북부 도매시장 수수료는 청과 법정 상한 7%.
+- 청도 공판장 3곳은 보도로 확인, 취급 품목·운영 달·수수료·하루 배정량은 추정치. 대구 북부 도매시장 수수료는 청과 법정 상한 7%.
 - 노임: 공공형 계절근로 시급, 일용 시급은 추정치 (`labor.verified: false`).

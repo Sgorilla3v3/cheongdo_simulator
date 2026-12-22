@@ -1,6 +1,6 @@
 import type { Content, FunnelStageId, Marketing, Scenario, Stage } from "../content/schema.ts";
 import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisition.ts";
-import { auctionPrice, bestAuctionMarket } from "./auction.ts";
+import { auctionPrice, bulkFactor, openAuctionMarkets } from "./auction.ts";
 import { dateOf, harvestsPerSeason, inSeason, toGameDays } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
 import { Inventory, storageDays } from "./inventory.ts";
@@ -153,6 +153,18 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   }));
   let storageDepreciationPerYear = 0;
   /** 이 작물의 제철이 끝날 때까지 남은 게임 일수 (오늘 포함, 제철이 아니면 0) */
+  /** 제철이 끝난 다음 달에 공판장들이 한 농가에서 하루에 받아 주는 단위 수 (한도 없으면 Infinity) */
+  const offCapCache = new Map<string, number>();
+  const offSeasonCapacity = (crop: Crop): number => {
+    if (offCapCache.has(crop.id)) return offCapCache.get(crop.id)!;
+    const last = crop.harvestMonths.filter((mo) => !crop.harvestMonths.includes((mo % 12) + 1));
+    const next = last.length ? (last[0]! % 12) + 1 : 1;
+    const unitKg = crop.farming?.unitKg ?? 1;
+    const v = !s.player.sales.useAuction ? 0 : openAuctionMarkets(m.auctions, crop, next)
+      .reduce((a, mk) => a + (mk.dailyCapKg === undefined ? Infinity : Math.floor(mk.dailyCapKg / unitKg)), 0);
+    offCapCache.set(crop.id, v);
+    return v;
+  };
   const daysToSeasonEnd = (crop: Crop, month: number, dayOfMonth: number): number => {
     if (!inSeason(crop, month)) return 0;
     let d = cal.daysPerMonth - dayOfMonth + 1;
@@ -534,20 +546,27 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     const localCap = new Map<string, number>();
     let localUsed = 0; // 오늘 직매장 전체 판매량
     const retailCap = new Map<string, number>(); // `${buyer}|${crop}` → 오늘 남은 납품 가능량
+    const auctionUsed = new Map<string, number>(); // `${공판장}|${crop}` → 오늘 낸 단위
     const outletsFor = (cropId: string): Outlet[] => {
       const crop = crops.get(cropId)!;
       const ref = market.retailRef(crop, date.month);
       const out: Outlet[] = [];
       // 제철이 아니면 시세 = 기준가 × 제철 외 배수 (저장 물량은 제철 뒤에 더 받음)
       const idx = inSeason(crop, date.month) ? market.index.get(cropId) ?? 1 : eco.outOfSeasonPriceMultiplier;
-      const mk = s.player.sales.useAuction ? bestAuctionMarket(m.auctions, crop, date.month, idx) : undefined;
-      if (mk) {
+      // 공판장: 열려 있는 곳마다 하루 배정량(kg)까지. 많이 낼수록 그날 내 경락가가 깎임
+      for (const mk of s.player.sales.useAuction ? openAuctionMarkets(m.auctions, crop, date.month, idx) : []) {
         const exp = crop.basePrice * idx * m.auctions.priceModel.baseRate;
         const perUnitHandling = mk.handlingPerUnit + m.auctions.transportPerUnitKm * mk.distanceKm;
+        const key = `${mk.id}|${cropId}`;
+        const unitKg = crop.farming?.unitKg ?? 1;
+        const capUnits = mk.dailyCapKg === undefined ? Infinity : Math.floor(mk.dailyCapKg / unitKg);
+        const used = auctionUsed.get(key) ?? 0;
         out.push({
-          name: mk.id, net: exp * (1 - mk.feeRate) - perUnitHandling, cap: Infinity,
+          name: mk.id, net: exp * (1 - mk.feeRate) - perUnitHandling, cap: Math.max(0, capUnits - used),
           sell: (id, qty) => {
-            const price = auctionPrice(m.auctions, crop, idx, rng.auction);
+            const before = auctionUsed.get(key) ?? 0;
+            auctionUsed.set(key, before + qty);
+            const price = Math.round(auctionPrice(m.auctions, crop, idx, rng.auction) * bulkFactor(mk, before, qty, capUnits));
             auctionYesterday.set(id, (auctionYesterday.get(id) ?? 0) + qty);
             for (const part of takeInv(id, qty)) {
               const gross = part.qty * Math.round(price * part.value);
@@ -660,10 +679,20 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const stored = inv.stored(cropId);
       const storedLeft = inv.storedDaysLeft(cropId, day);
       const seasonLeft = daysToSeasonEnd(crop, date.month, date.day);
-      const holding = stored > 0 && seasonLeft > 0 && storedLeft > seasonLeft
-        && (market.index.get(cropId) ?? 1) < s.player.storage.releaseAboveIndex;
-      // 최상 가치가 유지되는 동안 고르게 나눠 팖
-      const release = stored > 0 && !holding ? Math.ceil(stored / Math.max(1, inv.storedPeakDaysLeft(cropId, day))) : 0;
+      const peakLeft = inv.storedPeakDaysLeft(cropId, day);
+      // 제철 뒤 하루에 팔 수 있는 양 (제철 뒤에 여는 공판장 배정량 합). 이걸 넘게 붙잡아 두면 제철 뒤에 산지유통인에게 헐값으로 넘어감
+      const offCap = offSeasonCapacity(crop);
+      const holdable = offCap * Math.max(0, peakLeft - seasonLeft);
+      const priceSpike = (market.index.get(cropId) ?? 1) >= s.player.storage.releaseAboveIndex;
+      let release = 0;
+      if (stored > 0 && seasonLeft > 0 && storedLeft > seasonLeft && !priceSpike) {
+        // 제철 중: 제철 뒤에 다 못 팔 만큼만 지금 나눠 풂
+        const over = stored - holdable;
+        release = over > 0 ? Math.ceil(over / Math.max(1, Math.min(seasonLeft, peakLeft))) : 0;
+      } else if (stored > 0) {
+        // 제철 뒤(또는 값이 뛴 날): 받아 주는 만큼 빨리, 최상 가치가 끝나기 전에
+        release = Math.min(stored, Math.max(Number.isFinite(offCap) ? offCap : 0, Math.ceil(stored / Math.max(1, peakLeft))));
+      }
       const room = inv.stock(cropId) - stored;
       let excess = Math.min(inv.stock(cropId) - reserve, room + release);
       if (excess > 0 && holdToday(cropId)) {

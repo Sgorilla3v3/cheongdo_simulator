@@ -24,8 +24,9 @@
 
 ### 저장 물량 내보내기
 
-- **제철 동안은 잡아 둡니다.** 다만 시세 지수가 `releaseAboveIndex`({{exS.player.storage.releaseAboveIndex}}) 이상으로 뛰면 그날 풀어 팝니다.
-- **제철이 끝나면** 남은 최상품 기간 동안 고르게 나눠 내보냅니다: 하루 = 저장 물량 ÷ 남은 최상품 일수.
+- **제철 뒤에 팔 수 있는 만큼만 잡아 둡니다.** 제철 뒤에 여는 공판장의 하루 배정량 합(반시는 {{market("daegu_bukbu").name}} {{Math.floor(market("daegu_bukbu").dailyCapKg / crop("bansi").farming.unitKg)}}상자) × (최상품 남은 일수 − 남은 제철 일수)가 잡아 둘 수 있는 양입니다. 이를 넘는 물량은 제철 중에 나눠 풉니다. 붙잡아 뒀다가 제철 뒤에 한꺼번에 내놓으면 공판장이 받지 못해 산지유통인에게 헐값으로 넘어가기 때문입니다.
+- 시세 지수가 `releaseAboveIndex`({{exS.player.storage.releaseAboveIndex}}) 이상으로 뛰면 그날 풀어 팝니다.
+- **제철이 끝나면** 받아 주는 만큼(배정량) 빨리, 최상품 기간이 끝나기 전에 내보냅니다.
 - 팔 때는 상하기 가장 가까운 묶음부터 (선입선출이 아니라 **유통기한 우선**).
 - 제철 외 가격: 온라인·직매장·납품 기준가 × {{eco.outOfSeasonPriceMultiplier}}. 공판장 중 1년 내내 여는 **{{market("daegu_bukbu").name}}** ({{market("daegu_bukbu").distanceKm}}km, 수수료 {{pct(market("daegu_bukbu").feeRate)}})이 제철 외 도매 출구입니다. 청도 공판장은 제철에만 엽니다.
 
@@ -65,7 +66,7 @@
 | 전기·유지 | {{man(Y1.cost("storagePower"))}} | {{man(Y2.cost("storagePower"))}} |
 | 감가상각 (전체, 과수원 포함) | {{man(Y1.cost("depreciation"))}} | {{man(Y2.cost("depreciation"))}} |
 
-1년 차는 흉년이라 수확기 시세가 이미 높아(지수 ≥ {{exS.player.storage.fillBelowIndex}}) 저장고를 거의 채우지 않았습니다. 장비는 놀고 감가상각만 나갔습니다. 2년 차 풍년에 값이 떨어지자 저장고가 찼고, 12월에 풀어 01장 연표의 12월 소득이 크게 뛰었습니다. **저장고는 풍년 보험**입니다. 그래서 이 시나리오는 2년을 돌립니다.
+1년 차는 흉년이라 수확기 시세가 높아(지수 ≥ {{exS.player.storage.fillBelowIndex}}인 날이 많아) 저장고를 덜 채웠습니다. 2년 차 풍년에는 값이 떨어져 저장고가 찼습니다. 저장고의 값어치는 풍년에, 그리고 **제철 뒤에 팔 곳이 얼마나 있느냐**에 달려 있습니다. 반시는 제철 뒤 공판장이 대구 한 곳({{Math.floor(market("daegu_bukbu").dailyCapKg / crop("bansi").farming.unitKg)}}상자/일)뿐이라 많이 잡아 둘 수 없습니다.
 
 ### 장비 조합 비교 (예시 농장, 2년)
 
@@ -76,7 +77,7 @@
 `- **현금으로 본전 찾기**: 소득 증가분에 감가상각(현금이 안 나가는 비용)을 더한 것이 저장고가 2년간 벌어 준 현금입니다. 예냉기 + 저온저장고는 보조를 받으면 ${man(sub.cashGain)}을 벌어 자부담 ${man(sub.own)}의 ${pct(sub.cashGain / sub.own)}를 회수했고, 보조가 없으면 자부담 ${man(nos.own)}의 ${pct(nos.cashGain / nos.own)}입니다.`,
 `- 이 2년은 흉년 한 해와 풍년 한 해였습니다. 저장고 이익은 대부분 풍년에서 나오므로, 회수 속도는 풍년이 얼마나 자주 오느냐에 달려 있습니다. 게임에서는 설치 화면에 "몇 해 풍년이면 본전" 같은 회수 기간을 보여 주는 것을 권합니다.`,
 `- CA 저장고는 받는 작물(${Object.keys(eq("ca_storage").days).map(id => crop(id).name).join("·")})이 적고 비쌉니다.`,
-(() => { const list = [["없음", []], ["저온저장고 (보조)", [{ id: "cold_storage", count: 1, installMonth: 1, subsidized: true }]], ["예냉기 + 저온저장고 (보조)", exS.player.storage.equipment], ["CA 저장고 (보조)", [{ id: "ca_storage", count: 1, installMonth: 1, subsidized: true }]], ["저온 + CA (보조)", [{ id: "cold_storage", count: 1, installMonth: 1, subsidized: true }, { id: "ca_storage", count: 1, installMonth: 1, subsidized: true }]]].map(([label, eqs]) => { const r = run(EX, s => { s.player.storage.equipment = eqs; }, `storage:${label}`); return [label, year(r, 1).income + year(r, 2).income]; }).sort((a, b) => b[1] - a[1]); const none = list.find(x => x[0] === "없음")[1]; return `- 이 표에서 2년 소득이 가장 높은 조합은 **${list[0][0]}** 입니다 (저장고 없음보다 ${man(list[0][1] - none)}). 예시 농장의 예냉기 + 저온저장고는 ${(() => { const v = list.find(x => x[0] === "예냉기 + 저온저장고 (보조)")[1] - none; return v > 0 ? `${man(v)} 낫습니다` : `오히려 ${man(-v)} 못합니다`; })()}.`; })(),
+(() => { const list = [["없음", []], ["저온저장고 (보조)", [{ id: "cold_storage", count: 1, installMonth: 1, subsidized: true }]], ["예냉기 + 저온저장고 (보조)", exS.player.storage.equipment], ["CA 저장고 (보조)", [{ id: "ca_storage", count: 1, installMonth: 1, subsidized: true }]], ["저온 + CA (보조)", [{ id: "cold_storage", count: 1, installMonth: 1, subsidized: true }, { id: "ca_storage", count: 1, installMonth: 1, subsidized: true }]]].map(([label, eqs]) => { const r = run(EX, s => { s.player.storage.equipment = eqs; }, `storage:${label}`); return [label, year(r, 1).income + year(r, 2).income]; }).sort((a, b) => b[1] - a[1]); const none = list.find(x => x[0] === "없음")[1]; return `- ${list[0][0] === "없음" ? "이 표에서는 **저장고가 없을 때** 2년 소득이 가장 높습니다." : `이 표에서 2년 소득이 가장 높은 조합은 **${list[0][0]}** 입니다 (저장고 없음보다 ${man(list[0][1] - none)}).`} 예시 농장의 예냉기 + 저온저장고는 ${(() => { const v = list.find(x => x[0] === "예냉기 + 저온저장고 (보조)")[1] - none; return v > 0 ? `${man(v)} 낫습니다` : `오히려 ${man(-v)} 못합니다`; })()}.`; })(),
 ].join("\n"); })()}}
 - 한 시드 결과입니다. 여러 시드 평균은 설계 기록 7-3절에 있습니다.
 

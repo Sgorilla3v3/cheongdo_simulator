@@ -380,6 +380,10 @@ export const AuctionsSchema = z.object({
     crops: z.array(z.string()), openMonths: z.array(Month).min(1),
     feeRate: Unit01, handlingPerUnit: z.number().min(0),
     settlementDays: z.number().int().min(0), distanceKm: z.number().min(0),
+    /** 한 농가가 하루에 작물 하나를 낼 수 있는 양(kg). 출하 예약 배정·경매 처리 능력. 없으면 한도 없음 */
+    dailyCapKg: z.number().min(0).optional(),
+    /** 하루 배정량을 다 채우면 내 경락가가 이 비율만큼 떨어짐 (한 번에 많이 내면 값이 깎임). 채운 비율에 비례 */
+    bulkDiscount: Unit01.default(0),
   })),
 });
 
