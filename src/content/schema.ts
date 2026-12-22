@@ -257,7 +257,14 @@ export const EconomySchema = z.object({
   /** 경영비(노동비·판매비 제외) 구성: 농자재 · 기계 · 기타 */
   costShares: z.record(z.string(), Unit01),
   /** 산지유통인: 모든 작물을 받는 최후의 판매처 (경락 기대가 × priceRate) */
-  collector: z.object({ name: z.string(), priceRate: z.number().positive(), settlementDays: z.number().int().min(0) }),
+  collector: z.object({
+    name: z.string(),
+    /** 산지유통인이 되파는 도매시장 (auctions.json markets id) */
+    resellMarket: z.string().default("daegu_bukbu"),
+    /** 그 시장 순수취가 대비 매입가 비율 (나머지는 산지유통인 마진) */
+    priceRate: Unit01,
+    settlementDays: z.number().int().min(0),
+  }),
   labor: z.object({
     /** 자가(가족) 노동 평가 노임 (최저임금) */
     familyWagePerHour: z.number().min(0),

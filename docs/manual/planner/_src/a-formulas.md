@@ -29,7 +29,7 @@
 경락가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × exp(N(0, {{m.auctions.priceModel.sd}}))
 공판장 순수취가 = 경락가 × (1 − 수수료) − 하차비 − {{m.auctions.transportPerUnitKm}} × 거리(km)
 공판장 하루 한도(단위) = 하루 배정량(kg) ÷ 단위 무게;  내 경락가 × (1 − bulkDiscount × 오늘 채운 비율)
-산지유통인 = 경락 기대가 × {{eco.collector.priceRate}}
+산지유통인 = max(0, {{eco.collector.resellMarket}} 순수취가) × {{eco.collector.priceRate}}      (되파는 시장의 수수료·하차·운송을 뺀 값 기준)
 ```
 
 ## 로컬 판로 (04)

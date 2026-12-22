@@ -60,7 +60,7 @@
   [lm.name, won(base * lm.priceRate * (1 + neg)), `물류 ${won(lm.logisticsPerUnit)}`, won(base * lm.priceRate * (1 + neg) - lm.logisticsPerUnit), `${lm.settlementDays}일`],
   [mk.name, won(base), `수수료 ${pct(mk.feeRate)} + 하차·운송 ${won(mk.handlingPerUnit + m.auctions.transportPerUnitKm * mk.distanceKm)}`, won(auc), `${mk.settlementDays}일`],
   [lk.name, won(base * lk.priceRate * (1 + neg)), `물류 ${won(lk.logisticsPerUnit)}`, won(base * lk.priceRate * (1 + neg) - lk.logisticsPerUnit), "즉시"],
-  ["산지유통인", won(base * eco.collector.priceRate), "없음", won(base * eco.collector.priceRate), "즉시"],
+  ["산지유통인", won(colPrice("peach")), "없음 (운송·수수료는 산지유통인 부담)", won(colPrice("peach")), "즉시"],
 ]); })()}}
 
 여기서 직매장의 "받는 값"은 소매 기준가 기준이라 공판장 경락가보다 훨씬 높습니다. 대신 하루 {{eco.localStore.dailyCapPerCrop}}단위밖에 못 팝니다.

@@ -6,6 +6,7 @@ import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts
 import { validateContent } from "../src/content/validate.ts";
 import { Inventory, roomAgingRate, roomShelfInMonth, storageDays, valueAt } from "../src/sim/inventory.ts";
 import { simulate, type DayRecord } from "../src/sim/simulation.ts";
+import { auctionNet, collectorPrice } from "../src/sim/auction.ts";
 
 const DIR = join(import.meta.dirname, "../content");
 const c = loadContent(DIR);
@@ -200,5 +201,18 @@ describe("계절에 따른 상온 노화", () => {
     expect(inv.discardExpired(0).get("peach")).toBeUndefined();
     inv.startDay(7);
     expect(inv.discardExpired(1).get("peach")).toBe(1);
+  });
+});
+
+describe("산지유통인 매입가", () => {
+  it("되파는 도매시장 순수취가보다 늘 낮고, 값이 떨어지면 더 크게 떨어진다", () => {
+    const dg = m.auctions.markets.find((x) => x.id === c.economy.collector.resellMarket)!;
+    for (const cr of c.crops) for (const idx of [0.7, 1, 1.3]) {
+      const net = auctionNet(m.auctions, dg, cr, idx);
+      expect(collectorPrice(m.auctions, c.economy.collector, cr, idx)).toBeLessThanOrEqual(Math.max(0, net));
+    }
+    const b = crops.get("bansi")!;
+    const drop = 1 - collectorPrice(m.auctions, c.economy.collector, b, 0.8) / collectorPrice(m.auctions, c.economy.collector, b, 1);
+    expect(drop).toBeGreaterThan(0.2);
   });
 });

@@ -12,9 +12,23 @@ export function auctionPrice(a: Auctions, crop: Crop, marketIndex: number, rng: 
 }
 
 /** 오늘 이 작물을 받는 공판장 전부 (순수취가 높은 순) */
+/** 공판장에 1단위를 낼 때 기대 순수취가 = 경락 기대가 × (1 − 수수료) − 하차비 − 운송비 */
+export function auctionNet(a: Auctions, mk: AuctionMarket, crop: Crop, marketIndex = 1): number {
+  return expectedAuctionPrice(a, crop, marketIndex) * (1 - mk.feeRate) - mk.handlingPerUnit - a.transportPerUnitKm * mk.distanceKm;
+}
+
+/**
+ * 산지유통인 매입가 = 산지유통인이 되파는 도매시장(resellMarket)에서 얻을 순수취가 × priceRate.
+ * 운송·수수료를 산지유통인이 떠안으므로, 값이 떨어지면 매입가는 더 크게 떨어지고 늘 그 시장 순수취가보다 낮음.
+ */
+export function collectorPrice(a: Auctions, col: { resellMarket: string; priceRate: number }, crop: Crop, marketIndex = 1): number {
+  const mk = a.markets.find((x) => x.id === col.resellMarket);
+  if (!mk) return 0;
+  return Math.max(0, Math.round(auctionNet(a, mk, crop, marketIndex) * col.priceRate));
+}
+
 export function openAuctionMarkets(a: Auctions, crop: Crop, month: number, marketIndex = 1): AuctionMarket[] {
-  const base = expectedAuctionPrice(a, crop, marketIndex);
-  const net = (mk: AuctionMarket) => base * (1 - mk.feeRate) - mk.handlingPerUnit - a.transportPerUnitKm * mk.distanceKm;
+  const net = (mk: AuctionMarket) => auctionNet(a, mk, crop, marketIndex);
   return a.markets
     .filter((mk) => mk.active && mk.crops.includes(crop.id) && mk.openMonths.includes(month))
     .sort((x, y) => net(y) - net(x));

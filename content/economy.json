@@ -131,9 +131,10 @@
     "overheadPerMonth": 250000
   },
   "collector": {
-    "_note": "산지유통인(수집상): 어떤 작물이든 밭에서 바로 사 가지만 값이 가장 낮습니다. 경락 기대가 × priceRate. 추정치.",
+    "_note": "산지유통인(수집상): 어떤 작물이든 밭에서 바로 사 가서 도매시장(resellMarket)에 되팝니다. 매입가 = 그 시장 순수취가(경락 기대가 × (1 − 수수료) − 하차비 − 운송비) × priceRate. 운송·수수료를 산지유통인이 떠안으므로 풍년에 값이 떨어지면 매입가가 더 크게 떨어지고, 늘 도매시장 직접 출하보다 낮습니다. priceRate 0.85(마진 15%)는 추정치.",
     "name": "산지유통인 (수집상)",
-    "priceRate": 0.75,
+    "resellMarket": "daegu_bukbu",
+    "priceRate": 0.85,
     "settlementDays": 0
   }
 }

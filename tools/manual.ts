@@ -13,6 +13,7 @@ import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts
 import type { Crop, Scenario } from "../src/content/schema.ts";
 import { harvestsPerSeason } from "../src/sim/calendar.ts";
 import { roomAgingRate, roomShelfInMonth, storageDays } from "../src/sim/inventory.ts";
+import { collectorPrice } from "../src/sim/auction.ts";
 import { dailyYieldPerPlot, generateFarms, seasonCurve } from "../src/sim/farms.ts";
 import { MarketIndex } from "../src/sim/marketIndex.ts";
 import { NEUTRAL, surplus, type BuyContext } from "../src/sim/market.ts";
@@ -219,6 +220,8 @@ const exMarket = new MarketIndex(c, generateFarms(c, m, exS.seed), exS.seed);
 const perGameDay = c.calendar.realDaysPerMonth / c.calendar.daysPerMonth;
 const ctx = {
   explainBuy,
+  /** 산지유통인 매입가 (작물, 시세 지수) */
+  colPrice: (id: string, idx = 1) => collectorPrice(m.auctions, c.economy.collector, crop(id), idx),
   perGameDay,
   roomAgingRate: (month: number) => roomAgingRate(c.calendar, month),
   roomShelfInMonth: (id: string, month: number) => roomShelfInMonth(c.calendar, crop(id), month),

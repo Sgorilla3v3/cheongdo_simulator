@@ -199,6 +199,7 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   }
   if (!c.calendar.roomTemperature) warn("calendar.roomTemperature가 없어 상온 노화가 계절과 무관함");
   else if (!c.calendar.roomTemperature.verified) warn("상온 창고 월 기온·q10 미검증");
+  if (!m.auctions.markets.some((mk) => mk.id === c.economy.collector.resellMarket)) err(`산지유통인 resellMarket ${c.economy.collector.resellMarket}: 공판장 목록에 없음`);
   for (const mk of m.auctions.markets) {
     for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);
     if (!mk.verified) warn(`공판장 ${mk.id}: 운영 정보 미검증`);

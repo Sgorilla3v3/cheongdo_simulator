@@ -1,6 +1,6 @@
 import type { Content, FunnelStageId, Marketing, Scenario, Stage } from "../content/schema.ts";
 import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisition.ts";
-import { auctionPrice, bulkFactor, openAuctionMarkets } from "./auction.ts";
+import { auctionPrice, bulkFactor, openAuctionMarkets, collectorPrice } from "./auction.ts";
 import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
 import { Inventory, storageDays } from "./inventory.ts";
@@ -23,6 +23,8 @@ export interface DayRecord {
   /** unharvested: 일손이 모자라 놓친 수확량 */
   units: { online: number; auction: number; local: number; retail: number; collector: number; spoiled: number; produced: number; unharvested: number };
   revenue: { online: number; auction: number; local: number; retail: number; collector: number };
+  /** 작물별 산지유통인 출하 수량 */
+  collectorByCrop: Record<string, number>;
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
    * operating: 자재·기계·기타, seasonalLabor: 계절근로자 임금·숙소·도입 비용, dayLabor: 일용 노임, retailLogistics: 납품 물류·검품비
@@ -225,6 +227,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       day, year: date.year, month: date.month, dayOfMonth: date.day, stage: stage.id,
       units: { online: 0, auction: 0, local: 0, retail: 0, collector: 0, spoiled: 0, produced: 0, unharvested: 0 },
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
+      collectorByCrop: {},
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
         marketing: 0, landRent: 0, depreciation: 0, overhead: 0, subscriptions: 0, storagePower: 0,
@@ -642,13 +645,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         },
       });
       // 산지유통인: 어떤 작물이든 받지만 가장 싸게 (최후의 판매처)
-      const colPrice = Math.round(crop.basePrice * idx * m.auctions.priceModel.baseRate * eco.collector.priceRate);
+      const colPrice = collectorPrice(m.auctions, eco.collector, crop, idx);
       out.push({
         name: "collector", net: colPrice, cap: Infinity,
         sell: (id, qty) => {
           for (const part of takeInv(id, qty)) {
             const gross = part.qty * Math.round(colPrice * part.value);
             rec.units.collector += part.qty;
+            rec.collectorByCrop[id] = (rec.collectorByCrop[id] ?? 0) + part.qty;
             countCrop(id, part.qty, true);
             rec.revenue.collector += gross;
             settle(day + eco.collector.settlementDays, gross);

@@ -92,7 +92,7 @@
 3. 남은 보관 기간이 `localStoreWhenDaysLeft`({{exS.player.sales.localStoreWhenDaysLeft}}일) 이하인 재고는 같은 순서로 처분합니다.
 4. 보관 기간이 지나면 폐기합니다.
 
-산지유통인은 어떤 작물이든, 언제든, 얼마든 사 가지만 경락 기대가의 **{{pct(eco.collector.priceRate)}}** 만 줍니다 (정산 즉시). 다른 판로가 다 찼을 때의 마지막 출구입니다.
+산지유통인은 어떤 작물이든, 언제든, 얼마든 사 가지만 값이 가장 낮습니다 (정산 즉시). 산지유통인은 사 간 물량을 {{market(eco.collector.resellMarket).name}}에 되팔기 때문에, **그 시장 순수취가 × {{eco.collector.priceRate}}** 만 줍니다. 운송비·하차비·수수료를 산지유통인이 떠안으므로 풍년에 값이 떨어지면 매입가는 더 크게 떨어지고, 늘 그 시장에 직접 내는 것보다 쌉니다. 다른 판로가 다 찼을 때의 마지막 출구입니다.
 
 ## 예시 계산
 
@@ -108,7 +108,7 @@
 {{(() => { const d = day(44); const idx = d.marketIndex["peach"]; const p = crop("peach"); const exp = p.basePrice * idx * m.auctions.priceModel.baseRate; const mk = market(d.auctionSales.find(a => a.crop === "peach")?.market ?? "saecheongdo"); const net = exp * (1 - mk.feeRate) - mk.handlingPerUnit - m.auctions.transportPerUnitKm * mk.distanceKm; const lines = [
 `- 복숭아 시세 지수 **${f(idx)}** → 경락 기대가 ${won(p.basePrice)} × ${f(idx)} × ${m.auctions.priceModel.baseRate} = **${won(exp)}**`,
 `- 그날 순수취가가 가장 높은 공판장 ${mk.name}: 수수료 ${pct(mk.feeRate)}, 하차 ${won(mk.handlingPerUnit)}, 운송 ${won(m.auctions.transportPerUnitKm * mk.distanceKm)} → 순수취가 **${won(net)}**`,
-`- 산지유통인: ${won(exp)} × ${eco.collector.priceRate} = ${won(exp * eco.collector.priceRate)}`,
+`- 산지유통인: ${market(eco.collector.resellMarket).name} 순수취가 × ${eco.collector.priceRate} = ${won(colPrice("peach", idx))}`,
 `- 이날 실제 공판장 출하: ${d.auctionSales.map(a => `${crop(a.crop).name} ${a.qty}단위 @ ${won(a.price)} (${market(a.market).name})`).join(", ") || "없음"}`,
 `- 이날 납품: ${d.retailSales.map(a => `${crop(a.crop).name} ${a.qty}단위 @ ${won(a.price)} (${c.sellerTypes.find(x => x.id === a.buyer).name})`).join(", ") || "없음"}`,
 `- 일손: 필요 ${f(d.labor.required, 1)}시간 = 가족 ${f(d.labor.family, 1)} + 일용 ${f(d.labor.day, 1)} + 못 함 ${f(d.labor.shortage, 1)}`,
@@ -136,14 +136,14 @@
 | `farms.json` `market.dailyNoiseSd` · `smoothingDays` | {{c.farms.market.dailyNoiseSd}} · {{c.farms.market.smoothingDays}}일 | 하루 변동, 소매 기준가 이동 평균 |
 | `auctions.json` `priceModel` | 비율 {{m.auctions.priceModel.baseRate}}, 변동 {{m.auctions.priceModel.sd}} | 경락가 |
 | `auctions.json` `markets[]` | 위 표 | 운영 달, 수수료, 하차비, 거리, 정산, 하루 배정량 `dailyCapKg`, 다 채울 때 값 하락 `bulkDiscount` |
-| `economy.json` `collector.priceRate` | {{eco.collector.priceRate}} | 산지유통인 값 |
+| `economy.json` `collector.priceRate`, `resellMarket` | {{eco.collector.priceRate}}, {{eco.collector.resellMarket}} | 산지유통인 값 (되파는 시장 순수취가 대비) |
 | `economy.json` `labor.dayLabor[]` · `peakMonths` | 위 표 | 하루 단위 인력 |
 | 시나리오 `sales` | 예비 {{exS.player.sales.onlineReserveDays}}일, 공판장 {{exS.player.sales.useAuction ? "씀" : "안 씀"}}, 납품 {{exS.player.sales.useRetail ? "씀" : "안 씀"}} | 출하 봇 설정 |
 
 ## 선택과 손익
 
 - **온라인 예비 일수**를 늘리면 품절로 놓치는 주문이 줄지만, 오래 둔 재고의 신선도가 떨어지고 일부는 직매장·산지유통인으로 헐값에 나갑니다.
-- **풍년에는 공판장 배정량이 막힙니다.** 배정량을 넘은 물량은 산지유통인으로 가서 값이 {{pct(1 - eco.collector.priceRate)}} 깎입니다. 공판장을 여러 곳 쓰고, 납품처·직거래를 늘리는 것이 대책입니다.
+- **풍년에는 공판장 배정량이 막힙니다.** 배정량을 넘은 물량은 산지유통인으로 갑니다. 반시 매입가는 평년(지수 1) {{won(colPrice("bansi", 1))}}, 지수 0.8이면 {{won(colPrice("bansi", 0.8))}}으로, 시세보다 더 크게 떨어집니다. 공판장을 여러 곳 쓰고, 납품처·직거래를 늘리는 것이 대책입니다.
 - **공판장을 끄면** 물량이 납품·직매장 한도에 막혀 산지유통인으로 몰립니다. 소규모 직거래 농가가 아니면 손해입니다.
 - **풍년**에는 수량이 늘어도 값이 떨어져 매출이 생각만큼 늘지 않습니다. 이때 저장고가 값을 합니다 (09장).
 
