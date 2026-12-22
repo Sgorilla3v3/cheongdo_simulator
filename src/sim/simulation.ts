@@ -20,19 +20,23 @@ export interface DayRecord {
   month: number;
   dayOfMonth: number;
   stage: string;
-  units: { online: number; auction: number; local: number; retail: number; collector: number; spoiled: number; produced: number };
+  /** unharvested: 일손이 모자라 놓친 수확량 */
+  units: { online: number; auction: number; local: number; retail: number; collector: number; spoiled: number; produced: number; unharvested: number };
   revenue: { online: number; auction: number; local: number; retail: number; collector: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
-   * operating: 자재·기계·기타, hiredLabor: 고용 노동비, retailLogistics: 납품 물류·검품비
+   * operating: 자재·기계·기타, seasonalLabor: 계절근로자 임금·숙소·도입 비용, dayLabor: 일용 노임, retailLogistics: 납품 물류·검품비
    */
   cost: {
-    operating: number; hiredLabor: number;
+    operating: number; seasonalLabor: number; dayLabor: number;
     platformFee: number; packaging: number; shipping: number; auctionFee: number; handling: number; localFee: number; retailLogistics: number;
     marketing: number; landRent: number; depreciation: number; overhead: number;
   };
-  /** 노동 시간: 필요한 작업 = 내가 한 시간 + 고용한 시간 */
-  labor: { required: number; self: number; hired: number };
+  /**
+   * 노동 시간: 필요한 작업 = 내가 + 계절근로자 + 일용 + 못 한 작업(shortage).
+   * seasonalIdle은 계약했지만 일이 없던 시간
+   */
+  labor: { required: number; self: number; seasonal: number; day: number; shortage: number; seasonalIdle: number };
   /** 자가노동비 (내 노동 시간 × 평가 노임). 현금이 나가지 않음 */
   selfLaborCost: number;
   retailSales: { buyer: string; crop: string; qty: number; price: number }[];
@@ -124,6 +128,19 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const onlineOrder = m.stages.find((x) => x.id === "online_seller")!.order;
   const stageOrder = new Map(m.stages.map((x) => [x.id, x.order]));
   const daysPerYear = 12 * cal.daysPerMonth;
+  /** 이번 달(달력 월)에 계약 중인 계절근로자 수 */
+  const seasonalWorkersIn = (month: number) => s.player.labor.seasonalWorkers.reduce((a, w) => {
+    const offset = (month - w.startMonth + 12) % 12;
+    return a + (offset < w.months ? w.count : 0);
+  }, 0);
+  /** 이번 달 쓸 수 있는 일용 인력 (노임이 싼 순서) */
+  const dayLaborFor = (month: number, peak: boolean) => eco.labor.dayLabor
+    .filter((x) => !x.months || x.months.includes(month))
+    .map((x) => ({ wage: peak ? x.peakWagePerHour : x.wagePerHour, hours: peak ? x.peakAvailableHoursPerMonth : x.availableHoursPerMonth }))
+    .sort((a, b) => a.wage - b.wage);
+  /** 오늘 도착하는 계절근로자 수 (계약 첫날, 도입 비용 발생) */
+  const seasonalWorkersArriving = (month: number, dayOfMonth: number) => dayOfMonth !== 1 ? 0
+    : s.player.labor.seasonalWorkers.reduce((a, w) => a + (w.startMonth === month ? w.count : 0), 0);
   const totalPlots = Object.values(s.player.plots).reduce((a, b) => a + (b ?? 0), 0);
   const QIp = c.factors.findIndex((f) => f.id === "quality");
   const playerQuality = QIp >= 0 ? player.attributes[QIp]! : 0.5;
@@ -147,13 +164,13 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     player.channels = stage.order >= onlineOrder ? ["online"] : [];
     const rec: DayRecord = {
       day, year: date.year, month: date.month, dayOfMonth: date.day, stage: stage.id,
-      units: { online: 0, auction: 0, local: 0, retail: 0, collector: 0, spoiled: 0, produced: 0 },
+      units: { online: 0, auction: 0, local: 0, retail: 0, collector: 0, spoiled: 0, produced: 0, unharvested: 0 },
       revenue: { online: 0, auction: 0, local: 0, retail: 0, collector: 0 },
       cost: {
-        operating: 0, hiredLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
+        operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
         marketing: 0, landRent: 0, depreciation: 0, overhead: 0,
       },
-      labor: { required: 0, self: 0, hired: 0 }, selfLaborCost: 0, retailSales: [],
+      labor: { required: 0, self: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0 }, selfLaborCost: 0, retailSales: [],
       cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, crmJoins: {}, auctionSales: [],
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
@@ -217,32 +234,63 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
 
     // 1) 생산: 생산 계획 봇 (게임에서는 농장 생육 모듈이 수확 묶음을 넘겨줌)
     //    경영비·노동 시간 = 1년 내내 드는 관리분 + 수확량에 비례하는 수확분 (harvestShare)
+    const harvested: [string, number][] = [];
     for (const [cropId, plots] of Object.entries(s.player.plots)) {
       const crop = crops.get(cropId)!;
       if (!plots) continue;
       const hs = crop.harvestShare;
       const costMul = support.costMultiplier(crop);
-      rec.cost.operating += (plots * crop.operatingCostPerPlot * (1 - hs) * costMul) / daysPerYear;
-      rec.labor.required += (plots * crop.laborHoursPerPlot * (1 - hs)) / daysPerYear;
+      const care = crop.careShare[date.month - 1]! / cal.daysPerMonth;
+      rec.cost.operating += plots * crop.operatingCostPerPlot * (1 - hs) * costMul * care;
+      rec.labor.required += plots * crop.laborHoursPerPlot * (1 - hs) * care;
       if (!inSeason(crop, date.month)) continue;
       // 여러해살이: 나무가 첫 수확 나이에 이르기 전에는 수확 없음 (관리 비용은 듦)
       if (crop.kind === "perennial" && s.player.orchardAgeYears + (year - 1) < crop.yearsToFirstHarvest) continue;
       const acc = (carry.get(cropId) ?? 0) + market.produced(crop, plots, date.month, year);
       const units = Math.floor(acc);
       carry.set(cropId, acc - units);
-      inv.add(cropId, units, day);
-      rec.units.produced += units;
+      harvested.push([cropId, units]);
       const perPlotYear = crop.yieldPerPlot * harvestsPerSeason(cal, crop);
       if (perPlotYear > 0) {
         rec.cost.operating += (units * crop.operatingCostPerPlot * hs * costMul) / perPlotYear;
         rec.labor.required += (units * crop.laborHoursPerPlot * hs) / perPlotYear;
       }
     }
-    // 내 노동으로 못 하는 작업은 고용
-    rec.labor.self = Math.min(rec.labor.required, s.player.profile.workHoursPerYear / daysPerYear);
-    rec.labor.hired = rec.labor.required - rec.labor.self;
-    rec.cost.hiredLabor = rec.labor.hired * eco.labor.hiredWagePerHour;
-    rec.selfLaborCost = rec.labor.self * eco.labor.selfWagePerHour;
+    // 노동 배분: 내가 → 계약한 계절근로자 → 구할 수 있는 만큼 일용 인력 → 나머지는 못 함
+    {
+      const L = eco.labor, sw = L.seasonalWorker;
+      let left = rec.labor.required;
+      rec.labor.self = Math.min(left, s.player.profile.maxHoursPerMonth / cal.daysPerMonth);
+      left -= rec.labor.self;
+      const workers = seasonalWorkersIn(date.month);
+      if (workers > 0) {
+        const cap = (workers * sw.contractHoursPerMonth) / cal.daysPerMonth;
+        rec.labor.seasonal = Math.min(left, cap);
+        rec.labor.seasonalIdle = cap - rec.labor.seasonal;
+        left -= rec.labor.seasonal;
+        // 일이 없어도 계약 시간만큼 임금, 숙소비
+        rec.cost.seasonalLabor = cap * sw.wagePerHour + (workers * sw.housingPerMonth) / cal.daysPerMonth;
+      }
+      rec.cost.seasonalLabor += seasonalWorkersArriving(date.month, date.day) * sw.setupCostPerWorker;
+      const peak = L.peakMonths.includes(date.month);
+      for (const src of dayLaborFor(date.month, peak)) {
+        const h = Math.min(left, src.hours / cal.daysPerMonth);
+        if (h <= 0) break;
+        rec.labor.day += h;
+        rec.cost.dayLabor += h * src.wage;
+        left -= h;
+      }
+      rec.labor.shortage = left;
+      rec.selfLaborCost = rec.labor.self * L.selfWagePerHour;
+    }
+    // 일손이 모자란 비율만큼 오늘 수확을 놓침 (밭에서 물러지거나 떨어짐)
+    const lostRate = rec.labor.required > 0 ? rec.labor.shortage / rec.labor.required : 0;
+    for (const [cropId, units] of harvested) {
+      const lost = Math.round(units * lostRate);
+      rec.units.unharvested += lost;
+      rec.units.produced += units - lost;
+      inv.add(cropId, units - lost, day);
+    }
     // 고정비: 임차료(내 땅 비율만큼 제외), 감가상각, 차량·통신·보험 등
     rec.cost.landRent = (totalPlots / 10) * eco.fixedCosts.landRentPer10aYear * (1 - s.player.profile.ownedLandShare) / daysPerYear;
     rec.cost.depreciation = (totalPlots / 10) * eco.fixedCosts.depreciationPer10aYear / daysPerYear;
@@ -480,7 +528,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 수수료·물류비는 정산액에서 빠지고, 감가상각과 자가노동비는 현금이 나가지 않음
     const k = rec.cost;
     cash += rec.cashIn + sp.stipend + sp.subsidies + sp.loanIn
-      - (k.operating + k.hiredLabor + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
+      - (k.operating + k.seasonalLabor + k.dayLabor + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
     rec.cash = cash;
     if (cash < minCash.cash) minCash = { cash, day };
     days.push(rec);

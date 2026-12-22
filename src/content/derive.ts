@@ -28,5 +28,13 @@ export function deriveCrop(crop: Crop, cal: Calendar): Crop {
     operatingCostPerPlot,
     laborHoursPerPlot: f.laborHoursPer10a / 10,
     harvestShare: f.harvestShare,
+    careShare: f.careWeights ? careShare(f.careWeights) : crop.careShare,
   };
+}
+
+/** 달별 비중 → 12개월 몫 (합계 1) */
+function careShare(w: Partial<Record<string, number>>): number[] {
+  const arr = Array.from({ length: 12 }, (_, i) => w[String(i + 1)] ?? 0);
+  const total = arr.reduce((a, b) => a + b, 0);
+  return arr.map((x) => x / total);
 }

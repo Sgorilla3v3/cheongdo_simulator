@@ -61,6 +61,8 @@ export const CropSchema = z.object({
     laborHoursPer10a: z.number().min(0),
     /** 노동·경영비 중 수확 작업 비중 (나머지는 1년 동안 고르게) */
     harvestShare: Unit01,
+    /** 수확 외 작업(전정·적과·봉지 씌우기·방제·정식 등)의 달별 비중 ("5": 3 → 5월에 많음). 관리 비용·노동이 이 비중대로 나뉨 */
+    careWeights: z.partialRecord(z.enum(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]), z.number().positive()).optional(),
     verified: z.boolean().default(false),
   }).optional(),
   /** 밭 1칸(1a)의 수확 1회 수량. farming이 있으면 자동 계산 */
@@ -72,6 +74,8 @@ export const CropSchema = z.object({
   operatingCostPerPlot: z.number().min(0).default(0),
   laborHoursPerPlot: z.number().min(0).default(0),
   harvestShare: Unit01.default(0.4),
+  /** 관리 작업의 달별 몫 (index 0 = 1월, 합계 1). 자동 계산, 기본은 12개월 고르게 */
+  careShare: z.array(z.number().min(0)).length(12).default(Array.from({ length: 12 }, () => 1 / 12)),
   shelfLifeDays: z.number().int().positive(),
   /** 실제 일수: 수확 후 최상 가치 유지 기간. 이후 shelfLifeDays까지 minValue로 하락 */
   peakDays: z.number().int().min(0).optional(),
@@ -233,7 +237,36 @@ export const EconomySchema = z.object({
   costShares: z.record(z.string(), Unit01),
   /** 산지유통인: 모든 작물을 받는 최후의 판매처 (경락 기대가 × priceRate) */
   collector: z.object({ name: z.string(), priceRate: z.number().positive(), settlementDays: z.number().int().min(0) }),
-  labor: z.object({ hiredWagePerHour: z.number().min(0), selfWagePerHour: z.number().min(0) }),
+  labor: z.object({
+    /** 자가노동 평가 노임 (최저임금) */
+    selfWagePerHour: z.number().min(0),
+    /** 농번기: 일용 노임이 오르고 구할 수 있는 시간이 줄어드는 달 */
+    peakMonths: z.array(z.number().int().min(1).max(12)),
+    /** 하루 단위로 부르는 인력. 그 달 노임이 싼 곳부터 구할 수 있는 만큼 씀 */
+    dayLabor: z.array(z.object({
+      id: z.string(),
+      name: z.string(),
+      wagePerHour: z.number().min(0),
+      peakWagePerHour: z.number().min(0),
+      availableHoursPerMonth: z.number().min(0),
+      peakAvailableHoursPerMonth: z.number().min(0),
+      /** 운영하는 달 (없으면 연중) */
+      months: z.array(z.number().int().min(1).max(12)).optional(),
+    })).min(1),
+    /** 외국인 계절근로자(E-8): 계약 기간 동안 일이 없어도 계약 시간만큼 임금 + 숙소 */
+    seasonalWorker: z.object({
+      name: z.string(),
+      wagePerHour: z.number().min(0),
+      contractHoursPerMonth: z.number().min(0),
+      housingPerMonth: z.number().min(0),
+      setupCostPerWorker: z.number().min(0),
+      minMonths: z.number().int().min(1),
+      maxMonths: z.number().int().min(1),
+      maxWorkers: z.number().int().min(0),
+      requires: z.array(z.string()).default([]),
+    }),
+    verified: z.boolean().default(false),
+  }),
   fixedCosts: z.object({
     landRentPer10aYear: z.number().min(0),
     depreciationPer10aYear: z.number().min(0),
@@ -264,11 +297,20 @@ export const ScenarioSchema = z.object({
       /** 농업경영체 등록 개월 (없으면 미등록) */
       farmerRegisteredMonth: z.number().int().min(1).optional(),
       startingCash: z.number(),
-      /** 내가 1년에 일할 수 있는 시간. 넘는 작업은 고용 */
-      workHoursPerYear: z.number().min(0).default(2000),
+      /** 내가 한 달에 일할 수 있는 최대 시간 (농번기 기준). 넘는 작업은 고용 */
+      maxHoursPerMonth: z.number().min(0).default(250),
       /** 내 땅 비율 (나머지는 임차료) */
       ownedLandShare: Unit01.default(0),
     }),
+    /** 외국인 계절근로자 계약 (달력 월 기준, 매년 반복) */
+    labor: z.object({
+      _note: z.string().optional(),
+    seasonalWorkers: z.array(z.object({
+        count: z.number().int().min(1),
+        startMonth: z.number().int().min(1).max(12),
+        months: z.number().int().min(1),
+      })).default([]),
+    }).prefault({}),
     /** 신청할 지원사업 */
     programs: z.array(z.object({
       id: z.string(),

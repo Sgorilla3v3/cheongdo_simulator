@@ -28,8 +28,8 @@
       "educationHours": 120,
       "farmerRegisteredMonth": 1,
       "startingCash": 20000000,
-      "workHoursPerYear": 2000,
-      "ownedLandShare": 0
+      "ownedLandShare": 0,
+      "maxHoursPerMonth": 250
     },
     "programs": [
       {
@@ -118,6 +118,10 @@
     "pricing": {
       "mode": "followMarket",
       "reviewEveryDays": 7
+    },
+    "labor": {
+      "seasonalWorkers": [],
+      "_note": "1.85ha 규모에서는 계절근로자 직접 고용(1명 월 약 240만 원, 일이 없어도 지급)보다 공공형·일용이 유리합니다. 리포트의 비교 표 참고"
     }
   }
 }

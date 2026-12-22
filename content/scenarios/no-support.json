@@ -28,8 +28,8 @@
       "educationHours": 120,
       "farmerRegisteredMonth": 1,
       "startingCash": 20000000,
-      "workHoursPerYear": 2000,
-      "ownedLandShare": 0
+      "ownedLandShare": 0,
+      "maxHoursPerMonth": 250
     },
     "programs": [],
     "stages": [
@@ -88,6 +88,9 @@
     "pricing": {
       "mode": "followMarket",
       "reviewEveryDays": 7
+    },
+    "labor": {
+      "seasonalWorkers": []
     }
   }
 }

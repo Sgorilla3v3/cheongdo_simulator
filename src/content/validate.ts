@@ -69,6 +69,14 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
   if (scenario) {
     for (const id of Object.keys(scenario.player.plots)) if (!crops.has(id)) err(`시나리오: 없는 작물 '${id}'`);
     for (const f of Object.keys(scenario.player.attributes)) if (!factors.has(f)) err(`시나리오: 없는 결정 요인 '${f}'`);
+    const sw = c.economy.labor.seasonalWorker;
+    const swMonths = Array.from({ length: 12 }, () => 0);
+    for (const w of scenario.player.labor.seasonalWorkers) {
+      if (w.months < sw.minMonths || w.months > sw.maxMonths) err(`시나리오: 계절근로 계약 ${w.months}개월은 ${sw.minMonths}~${sw.maxMonths}개월 범위 밖`);
+      for (let i = 0; i < Math.min(w.months, 12); i++) swMonths[(w.startMonth - 1 + i) % 12]! += w.count;
+    }
+    const peak = Math.max(...swMonths);
+    if (peak > sw.maxWorkers) err(`시나리오: 계절근로자 동시 ${peak}명 (고용주당 최대 ${sw.maxWorkers}명)`);
     if (m) {
       const stages = new Set(m.stages.map((x) => x.id));
       const chans = new Map(m.ads.channels.map((x) => [x.id, x]));
