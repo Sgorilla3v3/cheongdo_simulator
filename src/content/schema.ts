@@ -62,6 +62,8 @@ export const CropSchema = z.object({
     /** 노동·경영비 중 수확 작업 비중 (나머지는 1년 동안 고르게) */
     harvestShare: Unit01,
     /** 수확 외 작업(전정·적과·봉지 씌우기·방제·정식 등)의 달별 비중 ("5": 3 → 5월에 많음). 관리 비용·노동이 이 비중대로 나뉨 */
+    /** 수치의 근거 (자료명·연도, 2차 자료 여부) */
+    source: z.string().optional(),
     careWeights: z.partialRecord(z.enum(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]), z.number().positive()).optional(),
     verified: z.boolean().default(false),
   }).optional(),

@@ -144,7 +144,8 @@ describe("도매 시세", () => {
     };
     const fixed = paidPrices("fixed");
     // 수확기가 끝난 뒤 남은 재고는 제철 외 가격(× outOfSeasonPriceMultiplier)
-    for (const p of fixed) expect([35000, 35000 * c.economy.outOfSeasonPriceMultiplier]).toContain(p);
+    const base = c.crops.find((x) => x.id === "peach")!.basePrice;
+    for (const p of fixed) expect([base, base * c.economy.outOfSeasonPriceMultiplier]).toContain(p);
     expect(paidPrices("followMarket").size).toBeGreaterThan(1);
   });
 });

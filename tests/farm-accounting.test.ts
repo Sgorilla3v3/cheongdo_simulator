@@ -65,8 +65,12 @@ describe("손익 구조 (조수입 − 경영비 = 농업소득, − 자가노�
     const may = sum(r2.days.filter((d) => d.month === 5), (d) => d.labor.required);
     const feb = sum(r2.days.filter((d) => d.month === 2), (d) => d.labor.required);
     expect(may).toBeGreaterThan(feb * 2); // 적과·봉지 씌우기
-    const winterHired = sum(days.filter((d) => d.month === 12 || d.month === 1), (d) => d.labor.day + d.labor.seasonal);
-    const peakHired = sum(days.filter((d) => [5, 6, 10].includes(d.month)), (d) => d.labor.day + d.labor.seasonal);
+    // 혼자 하는 과수원: 고용은 겨울에는 거의 없고 적과·수확철에 몰림
+    const solo = scenario("orchard-solo");
+    const sd = simulate(c, m, solo).days;
+    const winterHired = sum(sd.filter((d) => d.month === 12 || d.month === 1), (d) => d.labor.day + d.labor.seasonal);
+    const peakHired = sum(sd.filter((d) => [5, 6, 10].includes(d.month)), (d) => d.labor.day + d.labor.seasonal);
+    expect(peakHired).toBeGreaterThan(0);
     expect(winterHired).toBeLessThan(peakHired * 0.1);
   });
 

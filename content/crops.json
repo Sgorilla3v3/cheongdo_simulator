@@ -1,5 +1,5 @@
 {
-  "_note": "작물 데이터. 밭 1칸 = 1a(100㎡, 약 30평). farming은 10a(1,000㎡, 약 300평) 기준 연 수량·경영비(자재·기계·기타, 노동비와 판매비 제외)·노동 시간이며 모두 추정치입니다. 확인처: 농촌진흥청 농축산물소득자료집. farming.careWeights는 수확 외 작업(전정·적과·봉지 씌우기·방제·정식 등)의 달별 비중입니다. supply.typicalPlots는 경쟁 농가 한 곳의 평균 재배 면적(a)입니다.",
+  "_note": "작물 데이터. 밭 1칸 = 1a(100㎡, 약 30평). farming은 10a(1,000㎡, 약 300평) 기준 연 수량·경영비(자재·기계·기타, 노동비와 판매비 제외)·노동 시간이며 모두 추정치입니다. 확인처: 농촌진흥청 농축산물소득자료집. farming.careWeights는 수확 외 작업(전정·적과·봉지 씌우기·방제·정식 등)의 달별 비중입니다. supply.typicalPlots는 경쟁 농가 한 곳의 평균 재배 면적(a)입니다. 경영비는 소득조사 경영비의 약 80%로 환산합니다 (소득조사 경영비에는 고용노동비·임차료·감가상각이 들어 있지만 게임은 따로 계산). farming.source에 근거를 적었고, 공식 원문을 직접 확인한 값은 아니어서 verified는 모두 false입니다.",
   "crops": [
     {
       "id": "bansi",
@@ -39,9 +39,9 @@
       },
       "farming": {
         "unitKg": 5,
-        "yieldKgPer10a": 1800,
+        "yieldKgPer10a": 1830,
         "operatingCostPer10a": 1300000,
-        "laborHoursPer10a": 160,
+        "laborHoursPer10a": 120,
         "harvestShare": 0.4,
         "careWeights": {
           "1": 1,
@@ -52,6 +52,7 @@
           "7": 0.5,
           "8": 0.5
         },
+        "source": "수량: 청도 감 2025년 2만8,143t ÷ 1,541ha ≈ 1,826kg/10a (경북일보). 경영비·노동은 추정 (복숭아보다 봉지 작업이 없어 적게)",
         "verified": false
       }
     },
@@ -74,7 +75,7 @@
       "yearsToFirstHarvest": 3,
       "regrowDays": 0,
       "unit": "4.5kg 박스",
-      "basePrice": 35000,
+      "basePrice": 30000,
       "shelfLifeDays": 7,
       "note": "품종별로 6~9월 순차 출하",
       "verified": false,
@@ -95,8 +96,8 @@
       "farming": {
         "unitKg": 4.5,
         "yieldKgPer10a": 1700,
-        "operatingCostPer10a": 2400000,
-        "laborHoursPer10a": 250,
+        "operatingCostPer10a": 2280000,
+        "laborHoursPer10a": 151,
         "harvestShare": 0.45,
         "careWeights": {
           "1": 1,
@@ -106,6 +107,7 @@
           "5": 3,
           "6": 2
         },
+        "source": "2025 농산물소득자료집 인용 2차 자료: 총수입 588만, 소득 303만(경영비 285만 × 0.8), 노동 151시간. 수량은 추정",
         "verified": false
       }
     },
@@ -146,8 +148,8 @@
       },
       "farming": {
         "unitKg": 2,
-        "yieldKgPer10a": 700,
-        "operatingCostPer10a": 2000000,
+        "yieldKgPer10a": 790,
+        "operatingCostPer10a": 2330000,
         "laborHoursPer10a": 220,
         "harvestShare": 0.5,
         "careWeights": {
@@ -158,6 +160,7 @@
           "7": 1,
           "8": 0.5
         },
+        "source": "충북농업기술원 경영모형: 수량 790kg, 경영비 291만(× 0.8). 노동은 추정",
         "verified": false
       }
     },
@@ -179,7 +182,7 @@
       "yearsToFirstHarvest": 3,
       "regrowDays": 0,
       "unit": "3kg 박스",
-      "basePrice": 24000,
+      "basePrice": 20000,
       "shelfLifeDays": 7,
       "note": "조생종은 복숭아와 함께 초여름 첫 출하",
       "verified": false,
@@ -198,8 +201,8 @@
       "farming": {
         "unitKg": 3,
         "yieldKgPer10a": 1500,
-        "operatingCostPer10a": 1800000,
-        "laborHoursPer10a": 200,
+        "operatingCostPer10a": 1600000,
+        "laborHoursPer10a": 122,
         "harvestShare": 0.45,
         "careWeights": {
           "1": 1,
@@ -208,6 +211,7 @@
           "4": 2,
           "5": 2
         },
+        "source": "2025 농산물소득자료집 인용 2차 자료: 총수입 510만, 소득 310만(경영비 200만 × 0.8), 노동 122시간. 수량은 추정",
         "verified": false
       }
     },
@@ -256,6 +260,7 @@
           "4": 2,
           "5": 1.5
         },
+        "source": "추정 (공식 자료 미확인)",
         "verified": false
       }
     },
@@ -305,6 +310,7 @@
           "3": 1,
           "4": 1
         },
+        "source": "추정 (공식 자료 미확인)",
         "verified": false
       }
     },
@@ -356,6 +362,7 @@
           "7": 0.5,
           "8": 0.5
         },
+        "source": "추정 (공식 자료 미확인)",
         "verified": false
       }
     },
@@ -410,6 +417,7 @@
           "6": 2,
           "7": 1
         },
+        "source": "추정 (공식 자료 미확인)",
         "verified": false
       }
     },
@@ -461,6 +469,7 @@
           "11": 1,
           "12": 1
         },
+        "source": "참고: 소면적 작목 경영실태 조사(약 10년 전, 일반 미나리) 수량 5,939kg·경영비 497만. 한재미나리는 봄 한철 수확이라 수량을 낮게 둠. 추정",
         "verified": false
       }
     },
@@ -510,6 +519,7 @@
           "11": 1,
           "12": 0.5
         },
+        "source": "추정 (공식 자료 미확인)",
         "verified": false
       }
     },
@@ -583,6 +593,7 @@
           "11": 1,
           "12": 1
         },
+        "source": "추정 (공식 자료 미확인)",
         "verified": false
       }
     },
@@ -604,7 +615,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "10kg 포대",
-      "basePrice": 35000,
+      "basePrice": 40000,
       "shelfLifeDays": 365,
       "note": "보관 기간이 길어 연중 판매 가능",
       "verified": false,
@@ -626,8 +637,8 @@
       },
       "farming": {
         "unitKg": 10,
-        "yieldKgPer10a": 520,
-        "operatingCostPer10a": 600000,
+        "yieldKgPer10a": 514,
+        "operatingCostPer10a": 460000,
         "laborHoursPer10a": 12,
         "harvestShare": 0.3,
         "careWeights": {
@@ -637,6 +648,7 @@
           "7": 0.5,
           "8": 0.5
         },
+        "source": "통계청 2024년산 논벼 생산비: 쌀 514kg/10a, 총수입 115.3만, 경영비 약 58만(생산비 − 내급비, × 0.8). 노동은 추정",
         "verified": false
       }
     },
@@ -660,7 +672,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 15,
       "unit": "2kg 박스(풋고추)",
-      "basePrice": 10000,
+      "basePrice": 9000,
       "shelfLifeDays": 10,
       "note": "여러 번 따는 작물. 건고추 가공 연계",
       "verified": false,
@@ -682,7 +694,7 @@
         "unitKg": 2,
         "yieldKgPer10a": 2500,
         "operatingCostPer10a": 1800000,
-        "laborHoursPer10a": 300,
+        "laborHoursPer10a": 150,
         "harvestShare": 0.6,
         "careWeights": {
           "3": 1,
@@ -691,6 +703,7 @@
           "6": 1,
           "7": 1
         },
+        "source": "노동 141.5시간(통계청 인용 보도). 게임은 생고추(풋·홍고추) 기준이라 건고추 단수 232kg/10a와 다름. 총수입 576만(원예원 표). 수량·경영비는 추정",
         "verified": false
       }
     },
@@ -710,7 +723,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "10kg 박스",
-      "basePrice": 25000,
+      "basePrice": 20000,
       "shelfLifeDays": 90,
       "note": "봄감자 기준",
       "verified": false,
@@ -728,7 +741,7 @@
       "farming": {
         "unitKg": 10,
         "yieldKgPer10a": 2800,
-        "operatingCostPer10a": 1100000,
+        "operatingCostPer10a": 1150000,
         "laborHoursPer10a": 70,
         "harvestShare": 0.4,
         "careWeights": {
@@ -736,6 +749,7 @@
           "4": 1,
           "5": 1
         },
+        "source": "2024 소득조사 봄감자: 총수입 269만, 경영비 144만(× 0.8). 수량·노동은 추정",
         "verified": false
       }
     },
@@ -783,6 +797,7 @@
           "9": 1,
           "10": 1
         },
+        "source": "가을배추 총수입 414만(원예원 표, 생산비 기준). 수량·경영비·노동은 추정",
         "verified": false
       }
     },
@@ -802,7 +817,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "3kg 망",
-      "basePrice": 30000,
+      "basePrice": 22000,
       "shelfLifeDays": 180,
       "note": "가을에 심어 겨울을 나는 작물",
       "verified": false,
@@ -822,7 +837,7 @@
       },
       "farming": {
         "unitKg": 3,
-        "yieldKgPer10a": 1300,
+        "yieldKgPer10a": 1220,
         "operatingCostPer10a": 2000000,
         "laborHoursPer10a": 160,
         "harvestShare": 0.4,
@@ -833,6 +848,7 @@
           "10": 2,
           "11": 1
         },
+        "source": "통계청 2024년산 마늘 단수 1,223kg/10a. 총수입 473만(원예원 표). 경영비·노동은 추정",
         "verified": false
       }
     },
@@ -853,7 +869,7 @@
       "yearsToFirstHarvest": 0,
       "regrowDays": 0,
       "unit": "10kg 망",
-      "basePrice": 18000,
+      "basePrice": 12000,
       "shelfLifeDays": 150,
       "note": "가을 정식, 초여름 수확",
       "verified": false,
@@ -871,7 +887,7 @@
       },
       "farming": {
         "unitKg": 10,
-        "yieldKgPer10a": 6500,
+        "yieldKgPer10a": 6650,
         "operatingCostPer10a": 1700000,
         "laborHoursPer10a": 110,
         "harvestShare": 0.4,
@@ -883,6 +899,7 @@
           "11": 2,
           "12": 0.5
         },
+        "source": "2024년산 양파 단수 6,651kg/10a (농촌경제연구원). 총수입 426만(원예원 표). 경영비·노동은 추정",
         "verified": false
       }
     },
@@ -926,8 +943,8 @@
       "farming": {
         "unitKg": 1,
         "yieldKgPer10a": 3500,
-        "operatingCostPer10a": 9000000,
-        "laborHoursPer10a": 900,
+        "operatingCostPer10a": 14560000,
+        "laborHoursPer10a": 736,
         "harvestShare": 0.5,
         "careWeights": {
           "1": 1,
@@ -940,6 +957,7 @@
           "11": 1,
           "12": 1
         },
+        "source": "2025 농산물소득자료집 인용 2차 자료(시설 토경): 총수입 3,082만, 소득 1,260만(경영비 1,820만 × 0.8), 노동 736시간. 수량은 추정",
         "verified": false
       }
     }
