@@ -65,6 +65,8 @@ export interface CampaignResult {
  */
 export function runCampaign(
   c: Content, m: Marketing, pool: LatentPool, channelId: string, budget: number, stage: Stage, rng: Rng,
+  /** 브랜드 신뢰 등으로 전환율을 높이는 배수 */
+  conversionMultiplier = 1,
 ): CampaignResult {
   const ch = m.ads.channels.find((x) => x.id === channelId);
   if (!ch) throw new Error(`없는 광고 채널: ${channelId}`);
@@ -110,7 +112,7 @@ export function runCampaign(
       const saturation = pot > 0 ? latent / pot : 0; // 남은 잠재 고객이 적을수록 효율 하락
       const cellReach = (reach * w) / total; // 실제 사람 기준 도달
       // 실제 광고 퍼널: 도달 × 클릭률 × 전환율 → 첫 구매. 구매자는 모두 잠재 고객 풀에서 나옴
-      const expBuy = cellReach * ch.clickRate * ch.conversionRate * stage.trustMultiplier * eff * saturation;
+      const expBuy = cellReach * ch.clickRate * ch.conversionRate * conversionMultiplier * stage.trustMultiplier * eff * saturation;
       const reached = Math.min(latent, toInt(cellReach * ch.targeting, rng, sd, rounding));
       const customers = Math.min(reached, toInt(expBuy, rng, sd, rounding));
       const interested = Math.min(reached, Math.max(customers, toInt(expBuy / m.ads.interestToPurchase, rng, sd, rounding)));

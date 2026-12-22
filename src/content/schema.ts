@@ -505,6 +505,15 @@ export const PricingSchema = z.object({
     hoursPerReviewPerCrop: z.number().min(0),
     monthlyCost: z.number().min(0),
     minStage: z.string(),
+    /**
+     * 출하 시기 판단: 도매 시세를 매일 보는 수준만. 오늘 시세가 최근 7일 평균 × holdBelow보다 낮으면
+     * 남은 보관 기간이 minDaysLeft일 이상인 물량의 공판장 출하를 미룸. 없으면 매일 그냥 출하
+     */
+    /** 추정 시세의 치우침. 초보는 팔릴까 걱정해 싸게 매김 (−0.08 = 8% 낮게) */
+    bias: z.number().default(0),
+    /** 유통업체 납품가 협상: 시세를 모르면 깎이고 잘 알면 더 받음 (납품가 × (1 + negotiation)) */
+    negotiation: z.number().default(0),
+    shipTiming: z.object({ holdBelow: z.number().positive(), minDaysLeft: z.number().int().min(0) }).optional(),
     note: z.string().default(""),
   })).min(1),
   brandStrategies: z.array(z.object({
@@ -516,6 +525,10 @@ export const PricingSchema = z.object({
     attributeBonus: z.record(z.string(), z.number()).default({}),
     /** 이벤트 종류별 추가 점수 (× 브랜드 신뢰). 예: 선물 브랜드는 명절 선물 고객에게 { "gift": 0.3 } */
     eventBonus: z.partialRecord(z.enum(["gift", "seasonal", "festival"]), z.number()).default({}),
+    /** 재구매·추천 고객의 가격 민감도를 (1 − loyalty × 브랜드 신뢰)배로 낮춤 */
+    loyalty: Unit01.default(0),
+    /** 광고 전환율을 (1 + adLift × 브랜드 신뢰)배로 높임 */
+    adLift: z.number().min(0).default(0),
     packagingExtraPerUnit: z.number().min(0),
     monthlyCost: z.number().min(0),
     /** 이 품질보다 낮으면 브랜드 약속을 못 지켜 실망 주문이 늘어남 (검증 경고) */
@@ -527,6 +540,11 @@ export const PricingSchema = z.object({
     satisfiedAbove: Unit01, disappointedBelow: Unit01, decayPerDay: z.number().min(0), max: Unit01,
   }),
   referenceMemory: z.object({ weight: Unit01, lossAversion: z.number().min(0) }),
+  priceComparison: z.object({
+    sensitivity: z.number().min(0), min: z.number().min(0), max: z.number().positive(),
+    /** 직매장 하루 판매 한도의 가격 탄력성 */
+    localElasticity: z.number().min(0),
+  }),
 });
 export type Pricing = z.infer<typeof PricingSchema>;
 

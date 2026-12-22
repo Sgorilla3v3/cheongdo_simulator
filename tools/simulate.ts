@@ -106,7 +106,7 @@ const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
   for (const d of all) if (d.pricing.intel) intelUsed.set(d.pricing.intel, (intelUsed.get(d.pricing.intel) ?? 0) + 1);
   const brand = P.brandStrategies.find((x) => x.id === s.player.pricing.brand)!;
   const intelTxt = [...intelUsed].map(([id, n]) => `${P.intelLevels.find((x) => x.id === id)?.name ?? id} ${n}일`).join(" → ");
-  console.log(`\n[가격 전략] ${s.player.pricing.mode === "fixed" ? "가격 고정 (시세 무시)" : `정보 수준: ${intelTxt}`} · 브랜드: ${brand.name} (시세 × ${brand.priceIndex}) · 브랜드 신뢰 ${P.brandEquity.initial} → ${last.pricing.brandEquity.toFixed(2)} · 가격 조사 ${h((d) => d.labor.research).toLocaleString()}시간`);
+  console.log(`\n[가격 전략] ${s.player.pricing.mode === "fixed" ? "가격 고정 (시세 무시)" : `정보 수준: ${intelTxt}`} · 브랜드: ${brand.name} (시세 × ${brand.priceIndex}) · 브랜드 신뢰 ${P.brandEquity.initial} → ${last.pricing.brandEquity.toFixed(2)} · 가격 조사 ${h((d) => d.labor.research).toLocaleString()}시간 · 시세가 낮아 출하를 미룬 물량 ${h((d) => d.pricing.heldUnits).toLocaleString()}단위`);
   const rows: Record<string, Record<string, string>> = {};
   const acc = new Map<string, { p: number; e: number; mk: number; n: number }>();
   for (const d of all) for (const [id, v] of Object.entries(d.pricing.prices)) {

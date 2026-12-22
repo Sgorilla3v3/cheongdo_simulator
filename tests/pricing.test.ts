@@ -120,6 +120,57 @@ describe("브랜드 전략", () => {
   });
 });
 
+describe("가격 효과 확대", () => {
+  it("시세를 모르면 납품가 협상에서 깎인다", () => {
+    const retailPrice = (intel: string) => {
+      const days = run(intel, "market");
+      const sales = days.flatMap((d) => d.retailSales);
+      return sales.reduce((a, x) => a + x.price * x.qty, 0) / sales.reduce((a, x) => a + x.qty, 0);
+    };
+    const neg = (id: string) => m.pricing.intelLevels.find((x) => x.id === id)!.negotiation;
+    expect(neg("gut")).toBeLessThan(0);
+    expect(retailPrice("gut")).toBeLessThan(retailPrice("auction_watch"));
+  });
+
+  it("초보는 시세보다 싸게 매긴다 (bias)", () => {
+    const ratio = (days: DayRecord[]) => {
+      let r = 0, n = 0;
+      for (const d of days) for (const p of Object.values(d.pricing.prices)) { r += p.price / p.market; n++; }
+      return r / n;
+    };
+    expect(ratio(run("gut", "market"))).toBeLessThan(ratio(run("auction_watch", "market")));
+  });
+
+  it("도매 시세를 매일 보는 수준만 시세가 낮은 날 출하를 미룬다", () => {
+    expect(sum(run("manual", "market"), (d) => d.pricing.heldUnits)).toBe(0);
+    expect(sum(run("data_api", "market", (s) => { s.player.plots = { ...s.player.plots, potato: 30 }; }), (d) => d.pricing.heldUnits)).toBeGreaterThan(0);
+  });
+
+  it("가격 비교 노출: 30% 비싸게 올리면 온라인 판매가 20% 넘게 준다", () => {
+    const online = (mult: number) => sum(run("auction_watch", "market", (s) => { s.player.priceMultiplier = mult; }), (d) => d.units.online);
+    expect(online(1.3)).toBeLessThan(online(1.0) * 0.8);
+  });
+
+  it("직매장 가격도 내가 정한다: 비싸면 단가는 오르고 판매량은 준다", () => {
+    const local = (mult: number) => {
+      const days = run("auction_watch", "market", (s) => { s.player.priceMultiplier = mult; s.player.sales.useAuction = false; s.player.sales.useRetail = false; });
+      return { units: sum(days, (d) => d.units.local), unit: sum(days, (d) => d.revenue.local) / sum(days, (d) => d.units.local) };
+    };
+    const cheap = local(0.9), dear = local(1.3);
+    expect(dear.unit).toBeGreaterThan(cheap.unit);
+    expect(dear.units).toBeLessThan(cheap.units);
+  });
+
+  it("브랜드 신뢰가 광고 전환율과 단골 가격 민감도에 반영된다", () => {
+    const b = m.pricing.brandStrategies.find((x) => x.id === "origin_story")!;
+    expect(b.adLift).toBeGreaterThan(0);
+    expect(b.loyalty).toBeGreaterThan(0);
+    const first = (brand: string) => run("auction_watch", brand, (s) => { s.player.priceMultiplier = 1 / m.pricing.brandStrategies.find((x) => x.id === brand)!.priceIndex; })
+      .reduce((a, d) => a + Object.values(d.newCustomers).reduce((x, y) => x + y, 0), 0);
+    expect(first("origin_story")).toBeGreaterThanOrEqual(first("market"));
+  });
+});
+
 describe("고객 기준가 기억", () => {
   const crop = c.crops.find((x) => x.id === "peach")!;
   const buyer = representative(c, 0);
