@@ -9,7 +9,8 @@
     "campaign": "tsx tools/campaign.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "manual": "tsx tools/manual.ts"
+    "manual": "tsx tools/manual.ts",
+    "fetch-auction": "tsx tools/fetch-auction.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

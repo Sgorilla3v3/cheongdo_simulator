@@ -89,6 +89,40 @@ npm run typecheck && npm test && npm run validate
 | `npm run crops` | `docs/crop-calendar.md` 다시 만들기 |
 | `npm run manual` | 기획자 노트 숫자 다시 채우기 (`-- --check`는 바뀐 게 있으면 실패) |
 
+## 5-1. 공판장 경락 자료 받기 (내 컴퓨터에서)
+
+aT 전국 공영도매시장 정산정보(공공데이터포털 15141809)를 받아 `data/auction/`에 저장합니다. 이 API는 클라우드 서버 IP를 받지 않는 경우가 있어 **내 컴퓨터에서** 실행합니다.
+
+1. 공공데이터포털에서 "한국농수산식품유통공사_전국 공영도매시장 정산정보" 활용신청 → 마이페이지에서 **일반 인증키(Decoding)** 복사.
+2. 인증키는 파일이나 채팅에 적지 말고, 명령을 실행할 때만 환경변수로 넣습니다.
+
+macOS·Linux (터미널):
+
+```bash
+export DATA_GO_KR_KEY='여기에 인증키'
+npm run fetch-auction -- discover 2025-10-15
+```
+
+Windows (PowerShell):
+
+```powershell
+$env:DATA_GO_KR_KEY = '여기에 인증키'
+npm run fetch-auction -- discover 2025-10-15
+```
+
+3. `discover`는 그날 전국 시장·품목 코드표(`data/auction/codes-2025-10-15.csv`)를 만들고, 감·복숭아·대추·미나리가 든 줄을 화면에 보여 줍니다. 품목 코드(대분류+중분류 4자리)와 시장 코드를 확인합니다.
+4. 기간을 정해 받습니다 (시장을 안 주면 전국):
+
+```bash
+npm run fetch-auction -- fetch --items 0602,0603 --from 2023-01-01 --to 2025-12-31
+```
+
+5. 받은 파일을 커밋하고 push하면 클라우드 세션에서 시뮬레이터 값(경락 비율, 물량에 따른 값 변화, 등급별 값 차이)을 맞춥니다.
+
+```bash
+git add data/auction && git commit -m "공판장 경락 자료" && git push
+```
+
 ## 6. 폴더 구조
 
 | 폴더 | 내용 |
