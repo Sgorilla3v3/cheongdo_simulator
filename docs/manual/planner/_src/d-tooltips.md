@@ -40,6 +40,7 @@
 | 15 | 선물 브랜드·선물 세트를 처음 고를 때 | 선물 세트는 상자만 바꿔서는 못 만들어요. 브랜드 개발({{man(m.pricing.developmentProjects[0].cost)}}, {{m.pricing.developmentProjects[0].months}}개월)이 끝나야 포장 개발({{man(m.pricing.developmentProjects[1].cost)}}, {{m.pricing.developmentProjects[1].months}}개월)을 시작할 수 있어요. 추석에 팔려면 봄에는 시작하세요. | 07장, 10-10 |
 | 16 | 선물 상자를 처음 주문할 때 | 상자는 {{n(m.pricing.giftSet.lotSize)}}개 단위로 인쇄해요({{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}). 포장재 지원사업으로 절반을 돌려받을 수 있어요. | 07장 |
 | 17 | 반시 선물 세트가 있고 12월이 될 때 | 설 선물 반시는 저장해 둔 것뿐이에요. 저온저장고({{storageDays(eq("cold_storage"), crop("bansi"))}}일)로는 설까지 못 가고, CA 저장고({{storageDays(eq("ca_storage"), crop("bansi"))}}일)가 있어야 해요. 설에 팔 만큼은 미리 남겨 두세요. | 07장, 09장, 10-10 |
+| 18 | 선물 시즌 {{m.pricing.giftSet.preorder.leadDays}}일 전 | 명절 예약을 받을 때예요. 선물 고객의 {{pct(m.pricing.giftSet.preorder.demandShare)}}는 미리 주문해요. 안 받으면 그 손님은 다른 농가에서 삽니다. 예약한 물건은 출하일까지 꼭 남겨 두세요. 못 보내면 그 손님은 돌아오지 않아요. | 07장, 10-11 |
 
 ## 사람과 돈
 

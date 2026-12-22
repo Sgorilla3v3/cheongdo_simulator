@@ -64,6 +64,13 @@
 - 첫 시즌을 준비하는 총비용은 개발 {{won(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0))}} + 상자 {{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}} = **{{won(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}**입니다.
 - **설 선물과 저장고**: 반시 제철은 10~11월이라 설(1월)에 팔려면 저장해야 합니다. 저온저장고({{storageDays(eq("cold_storage"), crop("bansi"))}}일)로는 설까지 못 버티고, CA 저장고({{storageDays(eq("ca_storage"), crop("bansi"))}}일)가 있어야 합니다. `giftSets[].reserveUnits`만큼은 다음 선물 시즌까지 공판장·일반 상품으로 풀지 않고 선물 세트용으로 남깁니다.
 
+**명절 예약 판매** (`giftSet.preorder`, 시나리오 `giftSets[].preorder`)
+- 선물 시즌 첫날이 **출하일**입니다. 그 {{m.pricing.giftSet.preorder.leadDays}}일 전(실제 약 한 달)부터 예약을 받습니다. 예약가는 선물 세트 값에서 {{pct(m.pricing.giftSet.preorder.discount)}} 할인합니다.
+- 선물 고객 수요의 {{pct(m.pricing.giftSet.preorder.demandShare)}}는 예약 기간으로 앞당겨 생기고, 그만큼 시즌 당일 수요가 줄어듭니다. **예약을 안 받으면 앞당겨진 수요는 경쟁 농가로 갑니다.**
+- 예약은 출하일까지 버틸 재고(그 전에 상할 물량과 이미 받은 예약 제외)만큼만 받습니다. 예약분은 공판장·일반 상품으로 풀지 않습니다.
+- 매출·포장·택배비는 **출하일**에 잡습니다. 출하일에 재고가 모자라면 예약을 취소하고, 그 고객은 떠나며 브랜드 신뢰가 깎입니다.
+- 출하일은 명절 택배 물량이 몰리는 날이라 사고 확률도 높습니다 (05장).
+
 ## 예시 계산
 
 ### 2년 뒤 예시 농장의 고객
@@ -99,12 +106,14 @@ table(["브랜드", "판매가", "점수", "지불의사", "이득"], rows),
 | `pricing.json` `brandStrategies[]` · `brandEquity` | 위 표 | 브랜드 전략, 신뢰, 필요한 개발 (`requires`) |
 | `pricing.json` `developmentProjects[]` | 위 표 | 브랜드·포장 개발 비용·기간·선행 사업 |
 | `pricing.json` `giftSet` | 값 × {{m.pricing.giftSet.priceMultiplier}}, 상자 {{n(m.pricing.giftSet.lotSize)}}개 × {{won(m.pricing.giftSet.boxCost)}} | 선물 세트 가격·기준가·상자 주문 단위 |
+| `pricing.json` `giftSet.preorder` | {{m.pricing.giftSet.preorder.leadDays}}일 전, {{pct(m.pricing.giftSet.preorder.discount)}} 할인, 수요 {{pct(m.pricing.giftSet.preorder.demandShare)}} | 명절 예약 기간·할인·앞당겨지는 수요 |
 
 ## 선택과 손익
 
 - **고객 관리 채널을 일찍 열면** (인스타그램은 개인 단계부터) 첫해 고객을 붙잡아 둘 수 있습니다. 비용은 없지만, 게임에서는 게시물 작성 시간(가족 노동)을 붙일 예정입니다.
 - **브랜드 전략은 품질과 맞아야** 합니다. 예시 농장(품질 {{exS.player.attributes.quality}})이 프리미엄·선물을 고르면 권장 품질({{brand("premium").minQuality}})에 못 미쳐, 비싸게 받고 실망시키는 쪽으로 기웁니다 (06장 표에서 브랜드 신뢰가 0.6~0.7로 떨어짐).
 - **선물 세트**는 첫해에 개발비·상자값 {{man(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}이 먼저 나갑니다. 예시(`orchard-gift`)에서는 추석에 선물 세트가 가장 많이 나가고, 2년 합계 농업소득이 선물 세트 없을 때보다 높습니다 (`DESIGN.md` 10-10).
+- **명절 예약**은 선물 세트를 50~70% 더 팔고(특히 설), 고객 이탈이 조금 줄지만, {{pct(m.pricing.giftSet.preorder.discount)}} 할인과 상자 추가 주문 때문에 3년 농업소득은 비슷합니다 (`DESIGN.md` 10-11). 물량·고객을 늘리는 선택이지 마진을 늘리는 선택은 아닙니다.
 - **산지 스토리**는 원산지를 중시하는 페르소나(특산물 마니아, 건강식)와 축제 이벤트에 강하고 광고 효과가 커서, 품질이 평범한 농가에 맞는 전략입니다.
 
 ## 확인 상태

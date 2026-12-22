@@ -14,6 +14,8 @@ export interface Listing {
   attributes: Float64Array;
   /** 선물 세트 (선물 시즌의 선물 고객만 봄) */
   gift?: boolean;
+  /** 명절 예약 상품: 이 날(게임 일) 출하 */
+  preorderDay?: number;
 }
 
 export interface BuyContext {

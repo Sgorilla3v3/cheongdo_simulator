@@ -11,7 +11,7 @@ import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from ".
 import { Rng, hashSeed, median } from "./rng.ts";
 import { generateFarms, type Farm } from "./farms.ts";
 import { MarketIndex } from "./marketIndex.ts";
-import type { Crop } from "../content/schema.ts";
+import type { Crop, GameEvent } from "../content/schema.ts";
 import { createPlayerSeller, generateNpcSellers, type Channel, type Seller } from "./sellers.ts";
 
 /** 하루 정산 기록 (게임의 밤 정산 화면과 같은 단위) */
@@ -32,7 +32,7 @@ export interface DayRecord {
   /** 브랜드·포장 개발 사업: 오늘 낸 비용, 시작·끝난 사업 */
   development: { investment: number; started: string[]; finished: string[] };
   /** 선물 세트: 판 세트 수, 매출, 인쇄 주문한 상자 수, 남은 상자 */
-  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number };
+  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number };
   parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number; /** 나눠 담고 남아 버린 양 (kg) */ trimKg: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
@@ -194,6 +194,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   for (const [k, v] of Object.entries(GS?.attributeBonus ?? {})) { const i = c.factors.findIndex((f) => f.id === k); if (i >= 0) giftBonus[i] = v; }
   const giftCrops = new Map(s.player.giftSets.map((g) => [g.crop, g.priceMultiplier ?? GS!.priceMultiplier]));
   const giftReserve = new Map(s.player.giftSets.map((g) => [g.crop, g.reserveUnits]));
+  // 명절 예약 판매: 예약(고객, 상품, 지불의사 이득, 출하일)과 작물별 예약 수량
+  const PRE = GS?.preorder;
+  const preorderCrops = new Set(s.player.giftSets.filter((g) => g.preorder).map((g) => g.crop));
+  if (preorderCrops.size && !PRE) fail("pricing.json giftSet.preorder가 없음");
+  const giftEvents = c.calendar.events.filter((e) => e.kind === "gift");
+  const reservations: { cu: Customer; l: Listing; v: number; shipDay: number }[] = [];
+  const reserved = new Map<string, number>();
+  const reservedOf = (id: string) => reserved.get(id) ?? 0;
   /** 선물 세트용으로 붙잡아 둔 저장 물량: 다음 선물 시즌이 저장 기간 안에 오면 공판장·일반 상품으로 풀지 않음 */
   let giftHoldOf = (_cropId: string) => 0;
   /** 이 작물이 나가는 다음 선물 시즌까지 남은 게임 일수 (시즌 중이면 0, 1년 안에 없으면 Infinity) */
@@ -287,7 +295,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       collectorByCrop: {},
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
       development: { investment: 0, started: [], finished: [] },
-      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0 },
+      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, preorders: 0, preorderShipped: 0, cancelled: 0 },
       parcel: { boxes: 0, cold: 0, tiers: {}, trimKg: 0, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0,
@@ -412,7 +420,16 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       rec.support.interest = pay.interest;
       rec.support.principal = pay.principal;
     }
-    const todays = activeEvents(c, date.month, date.day);
+    // 명절 예약 기간: 선물 시즌 첫날(출하일) 전 leadDays일. 그 기간엔 선물 수요의 일부가 앞당겨 생김 (예약 이벤트)
+    const preorderWindows: { e: GameEvent; shipDay: number }[] = [];
+    if (PRE) for (const e of giftEvents) for (let k = 1; k <= PRE.leadDays; k++) {
+      const d = dateOf(cal, day + k);
+      if (d.month === e.month && d.day === e.days[0]) { preorderWindows.push({ e, shipDay: day + k }); break; }
+    }
+    // 예약 기간으로 앞당긴 만큼 선물 시즌 당일 수요는 줄어듦 (전체 선물 수요는 그대로)
+    const todays = [...activeEvents(c, date.month, date.day).map((e) => e.kind === "gift" && PRE ? { ...e, needMultiplier: 1 + (e.needMultiplier - 1) * (1 - PRE.demandShare) } : e), ...preorderWindows.map(({ e }) => ({
+      ...e, id: `${e.id}_preorder`, month: date.month, days: [date.day], needMultiplier: 1 + (e.needMultiplier - 1) * PRE!.demandShare,
+    }))];
     rec.events = todays.map((e) => e.id);
     const fxCache = new Map<number, EventEffect>();
     const fxOf = (pi: number) => {
@@ -548,7 +565,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
     const playerListings = new Map<number, Listing[]>(); // category → 플레이어 온라인 상품
     /** 플레이어 온라인 상품을 지금 재고·신선도로 다시 만듦 (회차마다) */
-    const giftSeasonToday = todays.some((e) => e.kind === "gift");
+    const giftSeasonToday = activeEvents(c, date.month, date.day).some((e) => e.kind === "gift");
     giftHoldOf = (cropId: string) => {
       const gr = giftReserve.get(cropId) ?? 0;
       if (gr <= 0 || !GS || !ready(GS.requires)) return 0;
@@ -571,18 +588,41 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           price: Math.round(playerPrice(crop, ci) * ratio), stock: Math.floor((inv.stock(cropId) + (openUnit.get(cropId)?.kg ?? 0) / (crop.farming?.unitKg ?? 5)) / ratio), attributes: attrs,
         };
         const allStock = listing.stock;
-        listing.stock = Math.max(0, allStock - Math.ceil(giftHoldOf(cropId) / ratio));
+        listing.stock = Math.max(0, allStock - Math.ceil((giftHoldOf(cropId) + reservedOf(cropId)) / ratio));
         playerListings.get(ci)!.push(listing);
         // 선물 세트: 선물 포장 개발이 끝났고 오늘이 선물 시즌이면 같은 재고로 선물 세트도 올림 (선물 고객만 봄)
         const gm = giftCrops.get(cropId);
         if (gm && GS && ready(GS.requires) && giftSeasonToday) {
           const ga = Float64Array.from(attrs);
           for (let f = 0; f < ga.length; f++) ga[f] = Math.min(1, ga[f]! + giftBonus[f]!);
-          playerListings.get(ci)!.push({ ...listing, stock: allStock, ref: ref * GS.refMultiplier, price: Math.round(listing.price * gm), attributes: ga, gift: true });
+          playerListings.get(ci)!.push({ ...listing, stock: Math.max(0, allStock - Math.ceil(reservedOf(cropId) / ratio)), ref: ref * GS.refMultiplier, price: Math.round(listing.price * gm), attributes: ga, gift: true });
+        }
+        // 명절 예약: 출하일까지 버틸 재고(예약분 제외)만큼 예약을 받음. 예약가는 할인
+        if (gm && GS && PRE && preorderCrops.has(cropId) && ready(GS.requires)) {
+          for (const w of preorderWindows) {
+            if (!(w.e.crops.includes(cropId) || w.e.categories.includes(crop.category))) continue;
+            const lasting = inv.stock(cropId) - inv.expiring(cropId, day, w.shipDay - day) - reservedOf(cropId);
+            const ga = Float64Array.from(attrs);
+            for (let f = 0; f < ga.length; f++) ga[f] = Math.min(1, ga[f]! + giftBonus[f]!);
+            playerListings.get(ci)!.push({ ...listing, stock: Math.max(0, Math.floor(lasting / ratio)), ref: ref * GS.refMultiplier,
+              price: Math.round(listing.price * gm * (1 - PRE.discount)), attributes: ga, gift: true, preorderDay: w.shipDay });
+          }
         }
       }
     }
     };
+    // 출하일: 예약을 한꺼번에 보냄. 재고가 모자라면 예약 취소 (고객은 실망해 떠나고 브랜드 신뢰가 깎임)
+    for (const r of reservations.filter((x) => x.shipDay === day)) {
+      reserved.set(r.l.crop.id, Math.max(0, reservedOf(r.l.crop.id) - packRatio(r.l.crop)));
+      const have = inv.stock(r.l.crop.id) + (openUnit.get(r.l.crop.id)?.kg ?? 0) / (r.l.crop.farming?.unitKg ?? 5);
+      if (have >= packRatio(r.l.crop) - 1e-9) { buy(r.cu, r.l, r.v); rec.gift.preorderShipped++; }
+      else {
+        rec.gift.cancelled++;
+        r.cu.stage = "churned";
+        brandEquity = Math.max(0, brandEquity + P.brandEquity.perDisappointedOrder);
+      }
+    }
+    for (let k = reservations.length - 1; k >= 0; k--) if (reservations[k]!.shipDay <= day) reservations.splice(k, 1);
     buildPlayerListings();
 
     // 3) 홍보·광고 캠페인 → 새 고객 (관심 이상은 개인 고객으로 생성)
@@ -789,11 +829,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     for (const cropId of inv.cropIds()) {
       const hist = recentOnline.get(cropId) ?? [];
       const avg = hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : 0;
-      const reserve = player.channels.includes("online") ? Math.ceil(avg * s.player.sales.onlineReserveDays) : 0;
+      const reserve = (player.channels.includes("online") ? Math.ceil(avg * s.player.sales.onlineReserveDays) : 0) + Math.ceil(reservedOf(cropId));
       // 저장 물량: 제철 뒤까지 버틸 수 있고 시세가 아주 높지 않으면 붙잡아 둠. 아니면 상하기 전에 나눠서 풂
       const crop = crops.get(cropId)!;
       const storedLeft = inv.storedDaysLeft(cropId, day);
-      const stored = inv.stored(cropId) - giftHoldOf(cropId);
+      const stored = inv.stored(cropId) - Math.max(giftHoldOf(cropId), Math.ceil(reservedOf(cropId)));
       const seasonLeft = daysToSeasonEnd(crop, date.month, date.day);
       const peakLeft = inv.storedPeakDaysLeft(cropId, day);
       // 제철 뒤 하루에 팔 수 있는 양 (제철 뒤에 여는 공판장 배정량 합). 이걸 넘게 붙잡아 두면 제철 뒤에 산지유통인에게 헐값으로 넘어감
@@ -925,7 +965,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       for (const [ci, ls] of playerListings) {
         if (cu.needRate[ci] === 0) continue;
         for (const l of ls) {
-          if (l.stock <= 0) continue;
+          if (l.stock <= 0 || (l.gift && !fxOf(cu.personaIndex).kinds.has("gift"))) continue;
           const v = surplus(c, cu, l, ctxFor(cu, player, l.crop.id), FI);
           if (v > -Infinity && (!best || v > best.v)) best = { l, v };
         }
@@ -939,6 +979,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     function buy(cu: Customer, l: Listing, v: number) {
       const sel = l.seller;
       l.stock -= 1;
+      if (l.preorderDay !== undefined) {
+        // 명절 예약: 지금은 예약만 받고 출하일에 보냄 (매출·비용·만족도는 출하일에)
+        reservations.push({ cu, l: { ...l, preorderDay: undefined, stock: 1 }, v, shipDay: l.preorderDay });
+        reserved.set(l.crop.id, reservedOf(l.crop.id) + packRatio(l.crop));
+        rec.gift.preorders++;
+        cu.lastOrderDay = day;
+        return;
+      }
       const region = pool.regions[cu.regionIndex]!;
       const paid = l.price + sel.customerShippingFee + region.extraShipping;
       // 받은 상품의 신선도: 택배로 오는 동안(지역 배송 일수, 그달 기온) 상한 만큼 떨어짐.

@@ -73,10 +73,43 @@ describe("선물 세트", () => {
 
   it("없는 작물·개발 사업은 검증 오류", () => {
     const s = scenario();
-    s.player.giftSets = [{ crop: "durian", reserveUnits: 0 }];
+    s.player.giftSets = [{ crop: "durian", reserveUnits: 0, preorder: false }];
     s.player.projects = [{ id: "nothing", startMonth: 1 }];
     const errs = validateContent(c, s, m).filter((x) => x.level === "error").map((x) => x.msg).join("\n");
     expect(errs).toContain("durian");
     expect(errs).toContain("nothing");
+  });
+});
+
+describe("명절 예약 판매", () => {
+  const withPre = () => {
+    const s = { ...scenario(), years: 3 };
+    s.player.giftSets = s.player.giftSets.map((g) => ({ ...g, preorder: true }));
+    return s;
+  };
+  const days = simulate(c, m, withPre()).days;
+  const pre = P.giftSet!.preorder!;
+  const shipDays = new Set(c.calendar.events.filter((e) => e.kind === "gift").map((e) => `${e.month}-${e.days[0]}`));
+
+  it("예약은 출하일 전에 받고, 출하일(선물 시즌 첫날)에 한꺼번에 보낸다", () => {
+    const booked = days.filter((d) => d.gift.preorders > 0);
+    const shipped = days.filter((d) => d.gift.preorderShipped > 0);
+    expect(booked.length).toBeGreaterThan(0);
+    expect(shipped.every((d) => shipDays.has(`${d.month}-${d.dayOfMonth}`))).toBe(true);
+  });
+
+  it("받은 예약은 보내거나 취소하고, 남는 것은 시뮬레이션 끝 뒤에 출하할 예약뿐이다", () => {
+    const sum3 = (f: (d: (typeof days)[number]) => number) => days.reduce((a, d) => a + f(d), 0);
+    const lastWindow = days.filter((d) => d.day >= days.length - pre.leadDays);
+    const pending = sum3((d) => d.gift.preorders) - sum3((d) => d.gift.preorderShipped) - sum3((d) => d.gift.cancelled);
+    expect(pending).toBeGreaterThanOrEqual(0);
+    expect(pending).toBeLessThanOrEqual(lastWindow.reduce((a, d) => a + d.gift.preorders, 0));
+    expect(sum3((d) => d.gift.cancelled)).toBeLessThan(sum3((d) => d.gift.preorders) * 0.05);
+  });
+
+  it("예약을 받으면 설 선물 세트가 늘어난다 (12월 재고를 설 출하용으로 묶어 둠)", () => {
+    const base = simulate(c, m, { ...scenario(), years: 3 }).days;
+    const jan = (ds: typeof days) => ds.filter((d) => d.month === 1).reduce((a, d) => a + d.gift.sets, 0);
+    expect(jan(days)).toBeGreaterThan(jan(base));
   });
 });

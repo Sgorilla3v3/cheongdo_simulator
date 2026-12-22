@@ -376,6 +376,8 @@ export const ScenarioSchema = z.object({
       crop: z.string(), priceMultiplier: z.number().positive().optional(),
       /** 저장고 물량 중 이만큼은 다음 선물 시즌까지 공판장에 풀지 않고 붙잡아 둠 (저장 기간 안에 시즌이 오면) */
       reserveUnits: z.number().int().min(0).default(0),
+      /** 명절 예약 판매를 받음 (pricing.json giftSet.preorder) */
+      preorder: z.boolean().default(false),
     })).default([]),
     customerShippingFee: z.number().min(0),
     /** 여러해살이(과수) 나무 나이(년). 첫 수확 햇수보다 어리면 수확 없음 */
@@ -700,6 +702,11 @@ export const PricingSchema = z.object({
     /** 선물 상자는 한 번에 lotSize개씩 인쇄 주문 (최소 주문 수량). 상자가 떨어지면 다시 주문 */
     lotSize: z.number().int().min(1),
     boxCost: z.number().min(0),
+    /**
+     * 명절 예약 판매: 선물 시즌 첫날(출하일) leadDays일 전부터 예약을 받고 출하일에 한꺼번에 보냄.
+     * 예약가 = 선물 세트 값 × (1 − discount). 선물 고객 수요의 demandShare만큼이 예약 기간에 앞당겨 생김
+     */
+    preorder: z.object({ leadDays: z.number().int().min(1), discount: Unit01, demandShare: Unit01, _note: z.string().optional() }).optional(),
     _note: z.string().optional(),
   }).optional(),
   brandEquity: z.object({
