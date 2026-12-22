@@ -1,0 +1,230 @@
+/**
+ * 설명서 생성기: docs/manual/<문서>/_src/*.md 템플릿의 {{ 식 }}을 실제 데이터와 시뮬레이션 결과로 채워
+ * docs/manual/<문서>/*.md를 만듭니다. 밸런스를 바꾸면 이 명령으로 예시 숫자를 다시 맞춥니다.
+ *
+ *   npm run manual            # 다시 만들기
+ *   npm run manual -- --check # 만든 결과가 저장된 파일과 다르면 실패 (설명서가 낡았는지 확인)
+ *
+ * 템플릿 안에서 쓸 수 있는 이름은 아래 `ctx`를 보세요. 식은 이 저장소의 템플릿에서만 읽습니다.
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
+import type { Crop, Scenario } from "../src/content/schema.ts";
+import { harvestsPerSeason } from "../src/sim/calendar.ts";
+import { storageDays } from "../src/sim/inventory.ts";
+import { simulate, type DayRecord, type SimResult } from "../src/sim/simulation.ts";
+import { CONTENT as CONTENT_DIR, ROOT } from "./paths.ts";
+
+const check = process.argv.includes("--check");
+const c = loadContent(CONTENT_DIR);
+const m = loadMarketing(CONTENT_DIR);
+const scenario = (name: string): Scenario => loadScenario(join(CONTENT_DIR, `scenarios/${name}.json`));
+
+// ---- 숫자 표기 ----
+const n = (x: number, d = 0) => x.toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const won = (x: number) => `${n(Math.round(x))}원`;
+/** 만 원 단위 (1억 이상은 "1억 2,345만 원") */
+const man = (x: number) => {
+  const v = Math.round(x / 1e4);
+  const sign = v < 0 ? "−" : "";
+  const a = Math.abs(v);
+  if (a >= 10000) return `${sign}${Math.floor(a / 10000)}억${a % 10000 ? ` ${n(a % 10000)}만` : ""} 원`;
+  return `${sign}${n(a)}만 원`;
+};
+const pct = (x: number, d = 0) => `${n(x * 100, d)}%`;
+const f = (x: number, d = 2) => n(x, d);
+
+// ---- 시뮬레이션 (이름별로 한 번만) ----
+const runs = new Map<string, SimResult>();
+function run(name: string, mutate?: (s: Scenario) => void, key = name): SimResult {
+  if (!runs.has(key)) {
+    const s = scenario(name);
+    mutate?.(s);
+    runs.set(key, simulate(c, m, s));
+  }
+  return runs.get(key)!;
+}
+const sum = (ds: DayRecord[], g: (d: DayRecord) => number) => ds.reduce((a, d) => a + g(d), 0);
+const revenueOf = (d: DayRecord) => Object.values(d.revenue).reduce((a, b) => a + b, 0);
+const costOf = (d: DayRecord) => Object.values(d.cost).reduce((a, b) => a + b, 0) + d.support.interest;
+
+/** 한 해(또는 기간) 요약 */
+function summary(days: DayRecord[]) {
+  const cost = (k: keyof DayRecord["cost"]) => sum(days, (d) => d.cost[k]);
+  const revenue = sum(days, revenueOf);
+  const expenses = sum(days, costOf);
+  return {
+    days,
+    revenue, expenses, income: revenue - expenses, incomeRate: revenue ? (revenue - expenses) / revenue : 0,
+    rev: {
+      online: sum(days, (d) => d.revenue.online), auction: sum(days, (d) => d.revenue.auction), retail: sum(days, (d) => d.revenue.retail),
+      local: sum(days, (d) => d.revenue.local), collector: sum(days, (d) => d.revenue.collector),
+    },
+    units: {
+      produced: sum(days, (d) => d.units.produced), online: sum(days, (d) => d.units.online), auction: sum(days, (d) => d.units.auction),
+      retail: sum(days, (d) => d.units.retail), local: sum(days, (d) => d.units.local), collector: sum(days, (d) => d.units.collector),
+      spoiled: sum(days, (d) => d.units.spoiled), unharvested: sum(days, (d) => d.units.unharvested),
+    },
+    cost,
+    sellCost: cost("platformFee") + cost("packaging") + cost("shipping") + cost("auctionFee") + cost("handling") + cost("localFee") + cost("retailLogistics"),
+    labor: {
+      required: sum(days, (d) => d.labor.required), family: sum(days, (d) => d.labor.family), seasonal: sum(days, (d) => d.labor.seasonal),
+      day: sum(days, (d) => d.labor.day), shortage: sum(days, (d) => d.labor.shortage), research: sum(days, (d) => d.labor.research),
+    },
+    familyLaborCost: sum(days, (d) => d.familyLaborCost),
+    transfers: sum(days, (d) => d.support.stipend + d.support.subsidies),
+    newCustomers: sum(days, (d) => Object.values(d.newCustomers).reduce((a, b) => a + b, 0)),
+    lostAdOrders: sum(days, (d) => d.lostAdOrders),
+    storage: {
+      investment: sum(days, (d) => d.storage.investment), placed: sum(days, (d) => d.storage.placed),
+      soldFromStorage: sum(days, (d) => d.storage.soldFromStorage), offSeason: sum(days, (d) => d.storage.offSeasonUnits),
+    },
+    held: sum(days, (d) => d.pricing.heldUnits),
+    cashMin: Math.min(...days.map((d) => d.cash)),
+    cashEnd: days.at(-1)?.cash ?? 0,
+    equityEnd: days.at(-1)?.pricing.brandEquity ?? 0,
+  };
+}
+const year = (r: SimResult, y: number) => summary(r.days.filter((d) => d.year === r.days[0]!.year + y - 1));
+const month = (r: SimResult, monthNo: number) => summary(r.days.slice((monthNo - 1) * c.calendar.daysPerMonth, monthNo * c.calendar.daysPerMonth));
+
+// ---- 예시 농장 ----
+const EX = "orchard-storage";
+const exS = scenario(EX);
+const exR = run(EX);
+
+// ---- 표 ----
+const table = (head: string[], rows: (string | number)[][]) =>
+  [`| ${head.join(" | ")} |`, `|${head.map(() => "---").join("|")}|`, ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n");
+const cropById = new Map(c.crops.map((x) => [x.id, x]));
+const crop = (id: string): Crop => cropById.get(id) ?? (() => { throw new Error(`없는 작물 ${id}`); })();
+const months = (ms: number[]) => ms.join("·") + "월";
+
+const T = {
+  /** 작물 10a 경제 수치 */
+  crops10a: () => table(
+    ["작물", "수확 달", "10a 수량", "단위", "기준가", "경영비/10a", "노동/10a", "수확 작업 비중", "근거"],
+    c.crops.filter((x) => x.farming).map((x) => {
+      const fm = x.farming!;
+      return [x.name, months(x.harvestMonths), `${n(fm.yieldKgPer10a)}kg`, `${fm.unitKg}kg`, won(x.basePrice), man(fm.operatingCostPer10a),
+        `${n(fm.laborHoursPer10a)}시간`, pct(fm.harvestShare), fm.verified ? "자료집 원장" : "추정"];
+    })),
+  /** 예시 농장 밭 구성 */
+  plots: (s: Scenario = exS) => table(["작물", "밭 칸 (a)", "면적", "연 수량 (단위)", "연 경영비"],
+    Object.entries(s.player.plots).filter(([, v]) => v).map(([id, v]) => {
+      const x = crop(id);
+      return [x.name, n(v!), `${n(v! * 30.25)}평`, n(x.yieldPerPlot * harvestsPerSeason(c.calendar, x) * v!), man(x.operatingCostPerPlot * v!)];
+    })),
+  stages: () => table(["단계", "필요 절차", "광고 신뢰 배수"], m.stages.map((x) => [x.name, x.requires.join(", ") || "없음", `× ${x.trustMultiplier}`])),
+  support: () => table(["사업", "자격", "신청 달", "선정률", "효과"], m.support.map((p) => [
+    p.name,
+    [`${p.eligibility.minAge}~${p.eligibility.maxAge}세`, p.eligibility.maxFarmingYears < 99 ? `영농 ${p.eligibility.maxFarmingYears}년 이내` : "", p.eligibility.requiresFarmerRegistration ? "농업경영체 등록" : "", p.eligibility.requiresEducationHours ? `교육 ${p.eligibility.requiresEducationHours}시간` : "", `${m.stages.find((s) => s.id === p.eligibility.minStage)!.name} 이상`].filter(Boolean).join(", "),
+    p.applyMonths.length === 12 ? "연중" : months(p.applyMonths), pct(p.selectionRate),
+    p.effects.map((e) => e.type === "stipend" ? `월 ${e.monthlyByYear.map((v) => man(v)).join(" → ")}`
+      : e.type === "loan" ? `대출 최대 ${man(e.maxPrincipal)}, 연 ${pct(e.annualRate, 1)}, 거치 ${e.graceYears}년·상환 ${e.repayYears}년`
+      : e.type === "costReduction" ? `${({ materials: "자재", machinery: "기계", other: "기타" } as Record<string, string>)[e.component] ?? e.component}비 ${pct(e.rate)} 절감`
+      : e.type === "reimburse" ? `${e.target} 비용 ${pct(e.rate)} 환급 (연 ${man(e.annualCap)} 한도)`
+      : `${e.target} 단위당 ${won(e.amount)} (연 ${man(e.annualCap)} 한도)`).join(" + "),
+  ])),
+  auctions: () => table(["판매처", "운영 달", "수수료", "하차비/단위", "거리", "정산"], m.auctions.markets.filter((x) => x.active).map((x) => [
+    x.name, x.openMonths.length === 12 ? "연중" : months(x.openMonths), pct(x.feeRate), won(x.handlingPerUnit), `${x.distanceKm}km`, `${x.settlementDays}일`])),
+  buyers: () => table(["납품처", "가능 단계", "납품가 (경락 기대가 ×)", "최소 품질", "하루 작물당", "물류비/단위", "정산"],
+    c.sellerTypes.filter((x) => x.buyer).map((x) => {
+      const b = x.buyer!;
+      return [b.name ?? x.name, m.stages.find((s) => s.id === b.minStage)!.name, `× ${b.priceRate}`, b.minQuality, `${b.dailyCapPerCrop}단위`, won(b.logisticsPerUnit), `${b.settlementDays}일`];
+    })),
+  ads: () => table(["채널", "가능 단계", "과금", "단가", "클릭률", "전환율", "거리", "기간"], m.ads.channels.map((x) => [
+    x.name, m.stages.find((s) => s.id === x.minStage)!.name, ({ fixed: "회당", cpm: "노출 1,000회당", cpc: "클릭당" } as Record<string, string>)[x.pricing]!,
+    won(x.unitCost), pct(x.clickRate, 1), pct(x.conversionRate, 1), x.maxDistanceKm < 0 ? "전국" : `${x.maxDistanceKm}km`, `${x.campaignDays}일`])),
+  crm: () => table(["채널", "가능 단계", "가입률", "관계 +", "이탈 유예", "가격 민감도"], c.economy.crm.channels.map((x) => [
+    x.name, m.stages.find((s) => s.id === x.minStage)!.name, `× ${x.joinRate}`, x.relation, `+${x.churnDaysBonus}일`, `× ${x.priceSensitivityMultiplier}`])),
+  personas: () => table(["페르소나", "비율", "온라인 선호", "가격 민감도", "품질 가중치", "원산지 가중치", "태그"], c.personas.map((p) => [
+    p.name, pct(p.share), f(p.onlinePreference.mean), f(p.priceSensitivity.mean), f(p.weights["quality"]?.mean ?? 0), f(p.weights["origin"]?.mean ?? 0), (p.tags ?? []).join(", ")])),
+  events: () => table(["이벤트", "달", "대상", "필요도", "예산", "가격 민감도"], c.calendar.events.map((e) => [
+    e.name, `${e.month}월`, e.tags.length ? e.tags.join(", ") : "모두", `× ${e.needMultiplier}`, `× ${e.budgetMultiplier}`, `× ${e.priceSensitivityMultiplier}`])),
+  intel: () => table(["수준", "보는 것", "오차", "치우침", "주기", "납품 협상", "출하 미루기", "비용", "사업 단계"], m.pricing.intelLevels.map((x) => [
+    `${x.level} ${x.name}`, ({ none: "기준가만", competitors: `경쟁 상품 ${x.sampleSize || "전부"}`, wholesale: "도매 시세", both: `경쟁 상품 ${x.sampleSize || "전부"} + 도매` } as Record<string, string>)[x.source]!,
+    `±${pct(x.noiseSd, 1)}`, pct(x.bias), `${x.reviewEveryDays}일`, `${x.negotiation >= 0 ? "+" : ""}${pct(x.negotiation)}`,
+    x.shipTiming ? `평균의 ${pct(x.shipTiming.holdBelow)} 아래` : "안 함",
+    x.monthlyCost ? `월 ${man(x.monthlyCost)}` : x.hoursPerReviewPerCrop ? `작물당 ${x.hoursPerReviewPerCrop}시간` : "없음",
+    m.stages.find((s) => s.id === x.minStage)!.name])),
+  brands: () => table(["전략", "가격", "요인 보너스", "이벤트 점수", "단골 가격 민감도", "광고 전환", "추가 포장비", "월 비용", "권장 품질"], m.pricing.brandStrategies.map((b) => [
+    b.name, `× ${b.priceIndex}`, Object.entries(b.attributeBonus).map(([k, v]) => `${c.factors.find((x) => x.id === k)?.name ?? k} +${v}`).join(", ") || "없음",
+    Object.entries(b.eventBonus).map(([k, v]) => `${({ gift: "선물", seasonal: "계절", festival: "축제" } as Record<string, string>)[k]} +${v}`).join(", ") || "없음",
+    b.loyalty ? `−${pct(b.loyalty)}` : "—", b.adLift ? `+${pct(b.adLift)}` : "—", won(b.packagingExtraPerUnit), b.monthlyCost ? man(b.monthlyCost) : "0", b.minQuality || "—"])),
+  storage: () => table(["장비", "보관 기간 (실제 일수)", "용량", "설치비", "보조", "내용연수", "전기·유지"], c.storage.map((e) => [
+    e.name, e.kind === "precool" ? `상온 × ${e.defaultMultiplier}, 저장고 × ${e.storedBonus}` : Object.entries(e.days).map(([id, d]) => `${crop(id).name} ${d}`).join(", ") + (e.defaultMultiplier ? ` (그 밖 상온 × ${e.defaultMultiplier})` : " (그 밖 불가)"),
+    e.capacityKg ? `${n(e.capacityKg / 1000)}톤` : "제한 없음", man(e.capex), pct(e.subsidyRate), `${e.usefulLifeYears}년`, `월 ${man(e.powerPerMonth)}`])),
+  dayLabor: () => table(["인력", "시급 (농번기)", "월 구할 수 있는 시간 (농번기)", "운영 달"], c.economy.labor.dayLabor.map((x) => [
+    x.name, `${won(x.wagePerHour)} (${won(x.peakWagePerHour)})`, `${n(x.availableHoursPerMonth)}시간 (${n(x.peakAvailableHoursPerMonth)})`, x.months ? months(x.months) : "연중"])),
+  /** 손익표 (예시 농장 한 해) */
+  pnl: (y: ReturnType<typeof summary>) => table(["항목", "금액", "설명"], [
+    ["**조수입**", `**${man(y.revenue)}**`, "판매처별 매출 합계 (지원금 제외)"],
+    ["　온라인", man(y.rev.online), "고객 결제액 (택배비 포함)"],
+    ["　공판장·도매시장", man(y.rev.auction), "경락가 × 수량"],
+    ["　유통업체 납품", man(y.rev.retail), "납품가 × 수량"],
+    ["　로컬푸드 직매장", man(y.rev.local), ""],
+    ["　산지유통인", man(y.rev.collector), ""],
+    ["**경영비**", `**${man(y.expenses)}**`, "현금이 나가지 않는 감가상각 포함, 가족 노동 제외"],
+    ["　자재·기계·기타", man(y.cost("operating")), "작물 경영비 (관리분 + 수확분)"],
+    ["　고용 노동비", man(y.cost("seasonalLabor") + y.cost("dayLabor")), "계절근로자 + 일용"],
+    ["　판매비", man(y.sellCost), "수수료·포장·택배·운송·물류"],
+    ["　광고·홍보", man(y.cost("marketing")), ""],
+    ["　가격 정보·브랜드", man(y.cost("subscriptions")), ""],
+    ["　저장 전기·유지", man(y.cost("storagePower")), ""],
+    ["　토지 임차료", man(y.cost("landRent")), ""],
+    ["　감가상각", man(y.cost("depreciation")), "과수원·시설·저장고 (현금 아님)"],
+    ["　차량·통신·보험", man(y.cost("overhead")), ""],
+    ["**농업소득**", `**${man(y.income)}** (소득률 ${pct(y.incomeRate, 1)})`, "조수입 − 경영비"],
+    ["자가노동비", man(y.familyLaborCost), `가족 노동 ${n(y.labor.family)}시간 × 최저임금`],
+    ["순수익", man(y.income - y.familyLaborCost), "농업소득 − 자가노동비"],
+    ["지원금 (이전소득)", man(y.transfers), "손익과 따로 봄"],
+  ]),
+};
+
+const ctx = {
+  c, m, eco: c.economy, cal: c.calendar, crop, exS, exR, EX, run, year, month, summary, sum, scenario,
+  Y1: year(exR, 1), Y2: year(exR, 2), storageDays,
+  n, won, man, pct, f, T, table, months, harvestsPerSeason,
+  stage: (id: string) => m.stages.find((x) => x.id === id)!,
+  intel: (id: string) => m.pricing.intelLevels.find((x) => x.id === id)!,
+  brand: (id: string) => m.pricing.brandStrategies.find((x) => x.id === id)!,
+  eq: (id: string) => c.storage.find((x) => x.id === id)!,
+  ad: (id: string) => m.ads.channels.find((x) => x.id === id)!,
+  persona: (id: string) => c.personas.find((x) => x.id === id)!,
+  market: (id: string) => m.auctions.markets.find((x) => x.id === id)!,
+  buyer: (id: string) => c.sellerTypes.find((x) => x.id === id)!.buyer!,
+  program: (id: string) => m.support.find((x) => x.id === id)!,
+};
+
+function render(src: string, file: string): string {
+  return src.replace(/\{\{([\s\S]+?)\}\}/g, (_, expr: string) => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval
+      const v = new Function(...Object.keys(ctx), `return (${expr});`)(...Object.values(ctx));
+      return String(v);
+    } catch (e) {
+      throw new Error(`${file}: {{${expr.trim()}}} 계산 실패 — ${(e as Error).message}`);
+    }
+  });
+}
+
+let stale = 0;
+for (const doc of ["planner"]) {
+  const srcDir = join(ROOT, "docs/manual", doc, "_src");
+  if (!existsSync(srcDir)) continue;
+  const outDir = join(ROOT, "docs/manual", doc);
+  mkdirSync(outDir, { recursive: true });
+  for (const file of readdirSync(srcDir).filter((x) => x.endsWith(".md")).sort()) {
+    const out = `<!-- 자동 생성: docs/manual/${doc}/_src/${file}을 고치고 npm run manual 을 실행하세요. 숫자는 예시 농장(${EX}, 시드 ${exS.seed}) 결과입니다. -->\n\n`
+      + render(readFileSync(join(srcDir, file), "utf8"), file);
+    const path = join(outDir, file);
+    const old = existsSync(path) ? readFileSync(path, "utf8") : "";
+    if (old === out) continue;
+    if (check) { console.error(`낡음: docs/manual/${doc}/${file}`); stale++; continue; }
+    writeFileSync(path, out);
+    console.log(`만듦: docs/manual/${doc}/${file}`);
+  }
+}
+if (check && stale) { console.error(`설명서 ${stale}개가 데이터와 맞지 않습니다. npm run manual 을 실행하세요.`); process.exit(1); }
