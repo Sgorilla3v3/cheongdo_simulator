@@ -100,7 +100,11 @@ const hallName = (r: Row) => String(r.trhl_nm ?? Object.entries(r).find(([k]) =>
  */
 const CHEONGDO_HALLS: Record<string, string> = { "1108230054": "청도농협", "6158201146": "청도농협경매식집하장", "5158200978": "대구경북능금농협청도지소" };
 /** 관심 품목 (상품 대분류+중분류): 복숭아·단감·떫은감(과실)·대추·떫은감(특용)·미나리 */
-const ITEM_CODES = new Set(["0604", "0605", "0606", "0702", "0712", "1009"]);
+const DEFAULT_ITEMS = ["0604", "0605", "0606", "0702", "0712", "1009"];
+// --items 0608,0603 처럼 다른 품목을 받을 수 있음 (받은 기록은 품목 묶음별로 따로)
+const ITEMS_ARG = (() => { const i = process.argv.indexOf("--items"); return i >= 0 ? process.argv[i + 1]?.split(",").filter(Boolean) : undefined; })();
+const ITEM_CODES = new Set(ITEMS_ARG ?? DEFAULT_ITEMS);
+const doneKey = (day: string, hall: string) => (ITEMS_ARG ? `${day}|${hall}|${[...ITEM_CODES].sort().join("+")}` : `${day}|${hall}`);
 const wanted = (r: Row) => ITEM_CODES.has(`${r.gds_lclsf_cd ?? ""}${r.gds_mclsf_cd ?? ""}`);
 
 const csvCell = (v: unknown) => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -167,7 +171,7 @@ async function fetchRange(api: Api, halls: string[], from: string, to: string) {
     const path = join(OUT, `${hall}.csv`);
     let header: string[] | undefined = existsSync(path) ? readFileSync(path, "utf8").split("\n", 1)[0]!.split(",") : undefined;
     for (const day of days(from, to)) {
-      if (done.has(`${day}|${hall}`)) continue;
+      if (done.has(doneKey(day, hall))) continue;
       const rows = await all(api.op, { "clcln_ymd::EQ": fmt(day, api.dateFmt), "trhl_cd::EQ": hall });
       got += rows.length;
       const keep = rows.filter(wanted);
@@ -176,7 +180,7 @@ async function fetchRange(api: Api, halls: string[], from: string, to: string) {
         appendFileSync(path, keep.map((r) => header!.map((h) => csvCell(r[h])).join(",")).join("\n") + "\n");
         kept += keep.length;
       }
-      appendFileSync(donePath, `${day}|${hall}\n`);
+      appendFileSync(donePath, `${doneKey(day, hall)}\n`);
       if (day.endsWith("-01") || day.endsWith("-15")) console.log(`  ${hall} ${day}까지 · 받은 행 ${got.toLocaleString()}, 관심 품목 ${kept.toLocaleString()} · 호출 ${calls}`);
     }
   }
