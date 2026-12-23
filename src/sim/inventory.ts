@@ -15,6 +15,8 @@ export interface Batch {
   peakShare?: number;
   /** 냉장 단기 보관 (며칠 신선하게 두고 평소처럼 팜). false면 제철 뒤를 노린 저장 */
   hold?: boolean;
+  /** 크기 등급 구성의 값 배수 (같은 날 평균 경락가 대비, 없으면 1). content/grades.json */
+  grade?: number;
 }
 
 /**
@@ -55,7 +57,7 @@ export function roomShelfInMonth(cal: Calendar, crop: Crop, month: number): numb
 interface Unit { eq: StorageEquipment; capacityKg: number }
 
 /** 창고에서 꺼낸 묶음 조각 */
-export interface TakenPart { qty: number; value: number; store: string; wear: number; shelf: number; peakShare?: number; harvestDay: number }
+export interface TakenPart { qty: number; value: number; store: string; wear: number; shelf: number; peakShare?: number; harvestDay: number; grade: number }
 
 /**
  * 택배로 받는 순간의 가치. 상자는 창고에서 나와 상온 택배로 transitDays(실제 일) 동안 감.
@@ -139,17 +141,17 @@ export class Inventory {
    * toStorage이면 보관 기간이 가장 긴 장비부터 남은 용량만큼 저장(제철 뒤 판매용), coldHold이면 남은 자리에 냉장 단기 보관, 나머지는 상온.
    * 돌려주는 값: 장비별로 저장한 수량 (냉장 단기 보관 제외)
    */
-  add(cropId: string, qty: number, day: number, toStorage = false, coldHold = false): Record<string, number> {
+  add(cropId: string, qty: number, day: number, toStorage = false, coldHold = false, grade = 1): Record<string, number> {
     const placed: Record<string, number> = {};
     if (qty <= 0) return placed;
     const unitKg = this.crops.get(cropId)!.farming?.unitKg ?? 5;
     const pre = this.precool ? Math.min(qty, Math.floor(this.precoolLeftKg / unitKg)) : 0;
     if (this.precool) { this.precoolLeftKg -= pre * unitKg; this.notPrecooledKg += (qty - pre) * unitKg; }
-    this.addPart(cropId, pre, day, toStorage, coldHold, true, placed);
-    this.addPart(cropId, qty - pre, day, toStorage, coldHold, false, placed);
+    this.addPart(cropId, pre, day, toStorage, coldHold, true, placed, grade);
+    this.addPart(cropId, qty - pre, day, toStorage, coldHold, false, placed, grade);
     return placed;
   }
-  private addPart(cropId: string, qty: number, day: number, toStorage: boolean, coldHold: boolean, precooled: boolean, placed: Record<string, number>): void {
+  private addPart(cropId: string, qty: number, day: number, toStorage: boolean, coldHold: boolean, precooled: boolean, placed: Record<string, number>, grade = 1): void {
     if (qty <= 0) return;
     const crop = this.crops.get(cropId)!;
     if (!this.batches.has(cropId)) this.batches.set(cropId, []);
@@ -166,7 +168,7 @@ export class Inventory {
         const free = Math.floor((u.capacityKg - this.usedKg(u.eq.id)) / unitKg);
         const k = Math.min(left, free);
         if (k <= 0) continue;
-        list.push({ cropId, qty: k, harvestDay: day, store: u.eq.id, shelf: days, wear: 0, peakShare: u.eq.peakShare, hold });
+        list.push({ cropId, qty: k, harvestDay: day, store: u.eq.id, shelf: days, wear: 0, peakShare: u.eq.peakShare, hold, grade });
         if (!hold) placed[u.eq.id] = (placed[u.eq.id] ?? 0) + k;
         else this.lastHeld += k;
         left -= k;
@@ -176,7 +178,7 @@ export class Inventory {
     if (toStorage) put([...options].sort((a, b) => b.days - a.days), false);
     // 냉장 단기 보관: 남은 용량에, 짧게 가도 되는 장비부터 (CA는 저장용으로 아껴 둠)
     if (coldHold) put([...options].sort((a, b) => a.days - b.days), true);
-    if (left > 0) list.push({ cropId, qty: left, harvestDay: day, store: "room", shelf: this.roomShelf(crop, precooled), wear: 0 });
+    if (left > 0) list.push({ cropId, qty: left, harvestDay: day, store: "room", shelf: this.roomShelf(crop, precooled), wear: 0, grade });
   }
   /** 마지막 add()들에서 냉장 단기 보관으로 넣은 수량 (읽으면 0으로) */
   private lastHeld = 0;
@@ -231,7 +233,7 @@ export class Inventory {
     for (const b of list) {
       if (n <= 0) break;
       const k = Math.min(n, b.qty);
-      out.push({ qty: k, value: valueAt(this.crops.get(cropId)!, b.wear, b.shelf, b.peakShare), store: b.store, wear: b.wear, shelf: b.shelf, peakShare: b.peakShare, harvestDay: b.harvestDay });
+      out.push({ qty: k, value: valueAt(this.crops.get(cropId)!, b.wear, b.shelf, b.peakShare), store: b.store, wear: b.wear, shelf: b.shelf, peakShare: b.peakShare, harvestDay: b.harvestDay, grade: b.grade ?? 1 });
       b.qty -= k; n -= k;
     }
     this.batches.set(cropId, (this.batches.get(cropId) ?? []).filter((b) => b.qty > 0));

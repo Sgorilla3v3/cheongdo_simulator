@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   CalendarSchema, CategorySchema, CropSchema, EconomySchema, FactorSchema,
-  PersonaSchema, ScenarioSchema, FarmerPersonaSchema, FarmsSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema, SupportProgramsSchema,
+  PersonaSchema, ScenarioSchema, FarmerPersonaSchema, FarmsSchema, SellerTypeSchema, RegionsSchema, StagesSchema, AdChannelsSchema, AuctionsSchema, FunnelSchema, SupportProgramsSchema, GradesSchema,
   type Content, type Scenario, type Marketing,
   PricingSchema, StorageEquipmentSchema, VariationSchema, ChannelsSchema,
 } from "./schema.ts";
@@ -93,6 +93,7 @@ export function loadMarketing(dir: string): Marketing {
   pricing.brandStrategies.push(...parseItems(PricingSchema.shape.brandStrategies.element, extras(dir, "brandStrategies", "brandStrategies"), "브랜드 전략"));
   return {
     pricing,
+    grades: GradesSchema.parse(readJson(join(dir, "grades.json"))),
     regions: RegionsSchema.parse(readJson(join(dir, "regions.json"))),
     stages: StagesSchema.parse(readJson(join(dir, "businessStages.json"))).stages.sort((a, b) => a.order - b.order),
     ads,

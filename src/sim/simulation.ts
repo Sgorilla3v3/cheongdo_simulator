@@ -3,6 +3,7 @@ import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisi
 import { auctionPrice, auctionRate, expectedAuctionPrice, bulkFactor, openAuctionMarkets, collectorPrice } from "./auction.ts";
 import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
+import { dailyGradeFactor } from "./grades.ts";
 import { Inventory, storageDays, arrivalValue, type TakenPart } from "./inventory.ts";
 import { chooseMethod, parcelQuote, volumeBase } from "./parcel.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
@@ -74,7 +75,8 @@ export interface DayRecord {
   firstOrders: Record<string, number>; // 획득 경로별 첫 구매
   lostAdOrders: number; // 광고로 사려던 고객이 재고가 없어 못 산 수
   crmJoins: Record<string, number>; // 고객 관리 채널별 새 가입
-  auctionSales: { market: string; crop: string; qty: number; price: number }[];
+  /** grade: 낸 상자들의 크기 등급 값 배수 평균 (price에는 안 들어감) */
+  auctionSales: { market: string; crop: string; qty: number; price: number; grade: number }[];
   events: string[];
   /** 수확기 작물의 도매 시세 지수 (1 = 평년) */
   marketIndex: Record<string, number>;
@@ -113,7 +115,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const rng = {
     market: stream("market"), support: stream("support"), campaign: stream("campaign"),
     demand: stream("demand"), auction: stream("auction"), crm: stream("crm"), pricing: stream("pricing"),
-    parcel: stream("parcel"), corporate: stream("corporate"), variation: stream("variation"),
+    parcel: stream("parcel"), corporate: stream("corporate"), variation: stream("variation"), grade: stream("grade"),
   };
   const eco = c.economy;
   /** 온라인 상품 무게: 수확 단위보다 작게 담을 수 있음 (작물별) */
@@ -590,7 +592,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       // 저장고에 넣을지: 넣어서 제철 뒤까지 버틸 수 있을 때만. 시세를 매일 보면 시세가 낮은 날만 넣음
       const left = daysToSeasonEnd(crop, date.month, date.day);
       const cheapToday = !intel.shipTiming || (market.index.get(cropId) ?? 1) <= s.player.storage.fillBelowIndex;
-      const placed = inv.add(cropId, units - lost, day, cheapToday && storageReaches(crop, left), s.player.storage.coldHold);
+      const placed = inv.add(cropId, units - lost, day, cheapToday && storageReaches(crop, left), s.player.storage.coldHold, dailyGradeFactor(m.grades, cropId, rng.grade));
       rec.storage.placed += Object.values(placed).reduce((a, b) => a + b, 0);
       rec.storage.coldHeld += inv.takeHeldCount();
     }
@@ -892,8 +894,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
             auctionUsed.set(key, before + qty);
             const price = Math.round(auctionPrice(m.auctions, crop, idx, rng.auction, mk) * bulkFactor(mk, before, qty, capUnits));
             auctionYesterday.set(id, (auctionYesterday.get(id) ?? 0) + qty);
+            let gradeSum = 0, partQty = 0;
             for (const part of takeInv(id, qty)) {
-              const gross = part.qty * Math.round(price * part.value);
+              // 크기 등급 구성만큼 값이 달라짐 (같은 날 평균 대비, content/grades.json)
+              const gross = part.qty * Math.round(price * part.value * part.grade);
+              gradeSum += part.grade * part.qty; partQty += part.qty;
               rec.units.auction += part.qty;
               countCrop(id, part.qty, true);
               rec.revenue.auction += gross;
@@ -901,7 +906,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
               rec.cost.handling += part.qty * perUnitHandling;
               settle(day + mk.settlementDays, gross * (1 - mk.feeRate) - part.qty * perUnitHandling);
             }
-            rec.auctionSales.push({ market: mk.id, crop: id, qty, price });
+            rec.auctionSales.push({ market: mk.id, crop: id, qty, price, grade: partQty ? gradeSum / partQty : 1 });
           },
         });
       }

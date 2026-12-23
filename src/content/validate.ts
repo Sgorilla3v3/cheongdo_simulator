@@ -236,6 +236,15 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     if (!cropIds.has(id)) err(`경락 비율 cropRates: 없는 작물 '${id}'`);
     if (!r.verified) warn(`경락 비율 ${id}: 미검증 (${r.rate})`);
   }
+  for (const [id, g] of Object.entries(m.grades.crops)) {
+    if (!cropIds.has(id)) err(`크기 등급: 없는 작물 '${id}'`);
+    const share = g.grades.reduce((a, x) => a + x.share, 0);
+    const mean = g.grades.reduce((a, x) => a + x.share * x.priceFactor, 0) / share;
+    if (Math.abs(share - 1) > 0.01) err(`크기 등급 ${id}: 물량 비중 합 ${share.toFixed(3)} (1이어야 함)`);
+    if (Math.abs(mean - 1) > 0.02) err(`크기 등급 ${id}: 비중 가중 값 배수 평균 ${mean.toFixed(3)} (1이어야 함)`);
+    for (let i = 1; i < g.grades.length; i++) if (g.grades[i]!.priceFactor > g.grades[i - 1]!.priceFactor) warn(`크기 등급 ${id}: ${g.grades[i]!.id}가 더 큰 등급보다 값이 높음`);
+    if (!g.verified) warn(`크기 등급 ${id}: 미검증`);
+  }
   for (const mk of m.auctions.markets) {
     for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);
     if (!mk.verified) warn(`공판장 ${mk.id}: 운영 정보 미검증`);

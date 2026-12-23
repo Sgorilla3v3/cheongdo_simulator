@@ -816,8 +816,22 @@ export const PricingSchema = z.object({
 });
 export type Pricing = z.infer<typeof PricingSchema>;
 
+export const GradesSchema = z.object({
+  /** 하루 수확 묶음의 크기 점수 표준편차 (등급 구성을 큰 쪽·작은 쪽으로 옮김) */
+  dailyScoreSd: z.number().min(0),
+  crops: z.record(z.string(), z.object({
+    verified: z.boolean().default(false),
+    source: z.string(),
+    /** 큰 등급부터. share 합 1, share 가중 priceFactor 평균 1 */
+    grades: z.array(z.object({ id: z.string(), name: z.string(), share: Unit01, priceFactor: z.number().positive() })).min(2),
+  })).default({}),
+});
+export type Grades = z.infer<typeof GradesSchema>;
+
 export interface Marketing {
   pricing: Pricing;
+  /** 크기 등급 (content/grades.json) */
+  grades: Grades;
   regions: Regions;
   stages: Stage[];
   ads: AdChannels;

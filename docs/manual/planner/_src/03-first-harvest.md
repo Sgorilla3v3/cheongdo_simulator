@@ -32,8 +32,19 @@
 경락 기대가 = 기준가 × 시세 지수 × 경락 비율 (작물별, 복숭아 {{arate("peach")}} · 반시 {{arate("bansi")}} · 그 밖 {{m.auctions.priceModel.baseRate}}) × 시장 값 배수 (산지 공판장 1, 대구 북부 {{market("daegu_bukbu").priceMultiplier}})
 오늘 경락가 = 경락 기대가 × 하루 변동 (표준편차 {{m.auctions.priceModel.sd}}, 품위·경매 분위기)
 내 손에 남는 값 = 경락가 × (1 − 수수료) − 하차비 − 운송비(단위당 {{m.auctions.transportPerUnitKm}}원 × 거리)
+내 상자의 값 = 오늘 경락가 × 신선도 가치 × 크기 등급 배수
 ```
 경락 비율은 소비자 기준가 대비 산지 공판장 낙찰가 비율입니다. 반시·복숭아·대추·미나리는 aT 공판장 경락 자료(2024)로 맞췄고 (`auctions.json` `priceModel.cropRates`, `docs/api/analysis-2024.md`), 나머지 작물은 추정치 {{m.auctions.priceModel.baseRate}}입니다.
+
+### 크기 등급
+
+같은 날 같은 공판장에서도 큰 과일이 훨씬 비쌉니다. 청도농협 2024년 복숭아 4kg 상자 (`content/grades.json`, 같은 날 평균 대비 값):
+
+{{table(["등급", "물량 비중", "값 배수"], m.grades.crops.peach.grades.map((g) => [g.name, pct(g.share), f(g.priceFactor)]))}}
+
+하루 수확한 상자의 등급 구성은 날마다 달라집니다 (크기 점수 표준편차 {{m.grades.dailyScoreSd}}). 그래서 같은 농가라도 공판장에 낸 묶음 값이 평균보다 20% 안팎 오르내립니다. 평균은 1이라 오래 보면 소득은 같습니다. 풍년·흉년은 모든 농가의 과일 크기를 함께 바꾸므로 등급 배수가 아니라 시세 지수에 들어갑니다. 반시도 등급표가 있지만 크기 표시가 물량의 11%뿐이라 미검증입니다. 등급표가 없는 작물은 배수 1입니다.
+
+지금은 등급을 섞어서 냅니다. 등급별로 골라 좋은 것은 직판, 나머지는 공판장으로 보내는 선별과 관리 수준 선택은 다음 단계입니다 (`docs/plans/quality.md` Q2·Q3).
 
 ### 공판장 하루 배정량
 
