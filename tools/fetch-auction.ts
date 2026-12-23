@@ -57,12 +57,14 @@ async function askHidden(question: string): Promise<string> {
     process.stdin.on("data", onData);
   });
 }
-// 저장소 폴더의 .env 파일 (DATA_GO_KR_KEY=인증키 한 줄). .gitignore에 있어 GitHub에 올라가지 않음
+// 저장소 폴더의 .env 파일. .gitignore에 있어 GitHub에 올라가지 않음 (.env.example 참고)
+//   DATA_GO_KR_KEY=        공영도매시장 정산정보 (katSale)
+//   DATA_GO_KR_ORIGIN_KEY= 산지공판장 거래정보 (originTrialHall). 비우면 DATA_GO_KR_KEY를 씀
 const ENV_FILE = join(import.meta.dirname, "..", ".env");
-if (!process.env.DATA_GO_KR_KEY && existsSync(ENV_FILE)) {
+if (existsSync(ENV_FILE)) {
   for (const line of readFileSync(ENV_FILE, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/)) {
-    const m = line.match(/^\s*DATA_GO_KR_KEY\s*=\s*["']?([^"'\s]+)["']?\s*$/);
-    if (m) process.env.DATA_GO_KR_KEY = m[1];
+    const m = line.match(/^\s*(DATA_GO_KR_[A-Z_]*KEY)\s*=\s*["']?([^"'\s]+)["']?\s*$/);
+    if (m && !process.env[m[1]!]) process.env[m[1]!] = m[2];
   }
   if (!process.env.DATA_GO_KR_KEY) console.warn(`${ENV_FILE}에 DATA_GO_KR_KEY=... 줄이 없습니다.`);
 }
