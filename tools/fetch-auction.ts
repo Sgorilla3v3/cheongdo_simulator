@@ -4,18 +4,22 @@
  * 내 컴퓨터에서 실행합니다. 이 API는 해외 IP(클라우드 서버)를 받지 않는 경우가 있어 클라우드 세션에서는 연결이 끊깁니다.
  * 인증키는 공공데이터포털 마이페이지의 "일반 인증키(Decoding)"를 환경변수로 넣습니다. 채팅·파일에 적지 않습니다.
  *
- *   # 1) 코드 찾기: 하루치 전체를 받아 시장·품목 코드표를 만듦 (반시·복숭아·대추·미나리가 든 줄을 화면에 보여 줌)
- *   DATA_GO_KR_KEY=... npm run fetch-auction -- discover 2025-10-15
+ * API 규격(명세서 xlsx): 도매시장코드(whsl_mrkt_cd)와 거래정산일자(trd_clcln_ymd, 하루)는 필수, 기간 검색은 없음.
+ * 그래서 시장 × 하루씩 부릅니다.
  *
- *   # 2) 받기: 품목 코드(대분류+중분류 4자리)와 기간. 시장을 안 주면 전국 시장을 다 받음
- *   DATA_GO_KR_KEY=... npm run fetch-auction -- fetch --items 0602,0603 --from 2023-01-01 --to 2025-12-31
- *   DATA_GO_KR_KEY=... npm run fetch-auction -- fetch --items 0602 --markets 220001 --from 2024-09-01 --to 2024-12-31
+ *   # 1) 코드 찾기: 후보 시장 코드마다 그날 자료를 받아, 자료가 있는 시장과 품목 코드표를 만듦 (감·복숭아·대추·미나리 줄을 보여 줌)
+ *   DATA_GO_KR_KEY=... npm run fetch-auction -- discover 2025-10-15
+ *   DATA_GO_KR_KEY=... npm run fetch-auction -- discover 2025-10-15 --markets 110001,220001
+ *
+ *   # 2) 받기: 시장 코드, 품목 코드(대분류+중분류 4자리), 기간
+ *   DATA_GO_KR_KEY=... npm run fetch-auction -- fetch --markets 110001,220001 --items 0602,0603 --from 2023-01-01 --to 2025-12-31
  *
  * 결과
  * - data/auction/codes-<날짜>.csv : 시장·법인·품목 코드표 (discover)
  * - data/auction/<품목코드>.csv  : 날짜 × 시장 × 품목 × 등급별 거래량(kg)·금액·kg당 평균·최저·최고가 (fetch). 같은 날짜를 다시 받으면 덮어씀
  *
- * 하루 호출 한도는 개발계정 10,000건입니다. 한 달 × 한 품목 × 전국이 보통 1~10건입니다.
+ * 하루 호출 한도는 개발계정 10,000건입니다. 시장 하나 × 하루 × 품목 하나가 보통 1건이라, 3년 × 시장 2곳 × 품목 2개는 약 4,000건입니다.
+ * 한도에 닿으면 멈추고, 같은 명령을 다음 날 다시 실행하면 받은 날짜는 건너뜁니다.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,6 +28,11 @@ const URL = "https://apis.data.go.kr/B552845/katSale/trades";
 const OUT = join(import.meta.dirname, "..", "data", "auction");
 const PAGE = 1000;
 const TARGETS = ["감", "반시", "복숭아", "대추", "미나리", "사과", "배"];
+/**
+ * 후보 도매시장 코드 (확인 안 됨, discover로 자료가 있는지 확인). 대구·경북권과 서울 가락이 청도 출하의 주 판로.
+ * 공식 코드는 aT 농축수산물 표준코드 API(공공데이터포털 15141818)에 있음
+ */
+const CANDIDATE_MARKETS = ["110001", "110008", "210001", "210009", "220001", "220002", "230001", "230003", "240001", "250001", "250003", "260101", "310101", "310401", "330101", "340101", "350101", "350301", "360301", "370101", "370401", "380101", "380201"];
 
 const key = process.env.DATA_GO_KR_KEY;
 if (!key) {
@@ -88,60 +97,65 @@ function readCsv(path: string): string[][] {
   });
 }
 
-/** 하루치 전체로 코드표 만들기. 응답 필드 이름도 화면에 보여 줌 */
-async function discover(day: string) {
-  console.log(`${day} 하루치 전국 정산 자료를 받습니다...`);
-  const rows = await all({ "trd_clcln_ymd::EQ": day });
-  if (!rows.length) { console.log("자료가 없습니다. 경매가 있었던 평일 날짜로 다시 해 보세요."); return; }
+/** 후보 시장마다 하루치를 받아 코드표 만들기. 응답 필드 이름도 화면에 보여 줌 */
+async function discover(day: string, markets: string[]) {
+  const rows: Row[] = [];
+  for (const mk of markets) {
+    const got = await all({ "whsl_mrkt_cd::EQ": mk, "trd_clcln_ymd::EQ": day });
+    console.log(`  시장 ${mk}: ${got.length ? `${got[0]!.whsl_mrkt_nm ?? ""} ${got.length.toLocaleString()}행` : "자료 없음"}`);
+    rows.push(...got);
+  }
+  if (!rows.length) { console.log("자료가 없습니다. 경매가 있었던 평일 날짜로 다시 해 보세요. 인증키·IP 문제면 위에 오류가 나옵니다."); return; }
   console.log(`받은 행 ${rows.length.toLocaleString()} · 호출 ${calls}건`);
   console.log("응답 필드:", Object.keys(rows[0]!).join(", "));
-  const nameFields = Object.keys(rows[0]!).filter((k) => k.endsWith("_nm") || k.endsWith("_cd"));
+  const cols = ["whsl_mrkt_cd", "whsl_mrkt_nm", "corp_cd", "corp_nm", "gds_lclsf_cd", "gds_lclsf_nm", "gds_mclsf_cd", "gds_mclsf_nm", "gds_sclsf_cd", "gds_sclsf_nm"];
   const groups = new Map<string, { row: Row; n: number; kg: number }>();
   for (const r of rows) {
-    const k = nameFields.filter((f) => /mrkt|corp|lclsf|mclsf|sclsf/.test(f)).map((f) => r[f]).join("|");
+    const k = cols.map((f) => r[f]).join("|");
     const g = groups.get(k) ?? { row: r, n: 0, kg: 0 };
-    g.n++; g.kg += Number(r.unit_tot_qty) || 0;
+    g.n++; if (r.unit_nm === "kg") g.kg += Number(r.unit_tot_qty) || 0;
     groups.set(k, g);
   }
-  const cols = nameFields.filter((f) => /mrkt|corp|lclsf|mclsf|sclsf/.test(f));
   mkdirSync(OUT, { recursive: true });
   const path = join(OUT, `codes-${day}.csv`);
-  writeCsv(path, [...cols, "행 수", "거래량"], [...groups.values()].map((g) => [...cols.map((f) => g.row[f]), g.n, Math.round(g.kg)]));
+  writeCsv(path, [...cols, "행 수", "거래량kg"], [...groups.values()].map((g) => [...cols.map((f) => g.row[f]), g.n, Math.round(g.kg)]));
   console.log(`코드표: ${path}`);
-  const hits = [...groups.values()].filter((g) => cols.some((f) => f.endsWith("_nm") && TARGETS.some((t) => (g.row[f] ?? "").includes(t))));
+  const hits = [...groups.values()].filter((g) => ["gds_mclsf_nm", "gds_sclsf_nm"].some((f) => TARGETS.some((x) => (g.row[f] ?? "").includes(x))));
   console.log(`\n관심 품목이 든 줄 (${TARGETS.join("·")}):`);
-  for (const g of hits.slice(0, 80)) console.log("  " + cols.map((f) => `${f}=${g.row[f]}`).join(" ") + ` (${g.n}행, ${Math.round(g.kg).toLocaleString()}kg)`);
-  const markets = new Map<string, string>();
-  for (const g of groups.values()) markets.set(g.row.whsl_mrkt_cd ?? "?", g.row.whsl_mrkt_nm ?? g.row.corp_nm ?? "");
-  console.log(`\n시장 ${markets.size}곳:`, [...markets].map(([c, n]) => `${c} ${n}`).join(" · "));
+  for (const g of hits.slice(0, 80)) console.log(`  시장 ${g.row.whsl_mrkt_cd} ${g.row.whsl_mrkt_nm} · ${g.row.corp_nm} · 품목코드 ${g.row.gds_lclsf_cd}${g.row.gds_mclsf_cd} ${g.row.gds_mclsf_nm} / ${g.row.gds_sclsf_nm} (${g.n}행, ${Math.round(g.kg).toLocaleString()}kg)`);
 }
 
 const HEADER = ["날짜", "시장코드", "시장", "품목코드", "품목", "품종", "등급", "거래량kg", "금액원", "kg당평균", "kg당최저", "kg당최고", "건수"];
 
-/** 기간·품목(·시장)별로 받아 날짜 × 시장 × 품목 × 품종 × 등급으로 묶음. kg 단위 거래만 씀 (정정 거래 제외) */
+/** 시장 × 하루씩 받아 날짜 × 시장 × 품목 × 품종 × 등급으로 묶음. kg 단위 거래만 씀 (정정 거래 제외). 이미 받은 (날짜, 시장)은 건너뜀 */
 async function fetchRange(items: string[], markets: string[], from: string, to: string) {
   mkdirSync(OUT, { recursive: true });
-  for (const item of items) {
-    const path = join(OUT, `${item}.csv`);
+  const files = new Map(items.map((item) => {
     const keep = new Map<string, string[]>();
-    for (const r of readCsv(path)) keep.set(r.slice(0, 7).join("|"), r);
-    let skipped = 0, added = 0;
-    for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1, 1)) {
-      const start = d.toISOString().slice(0, 10);
-      const endD = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
-      const end = (endD > new Date(`${to}T00:00:00Z`) ? new Date(`${to}T00:00:00Z`) : endD).toISOString().slice(0, 10);
-      for (const mk of markets.length ? markets : [""]) {
-        const cond: Record<string, string> = {
-          "trd_clcln_ymd::GTE": start, "trd_clcln_ymd::LTE": end,
-          "gds_lclsf_cd::EQ": item.slice(0, 2), "gds_mclsf_cd::EQ": item.slice(2, 4),
-        };
-        if (mk) cond["whsl_mrkt_cd::EQ"] = mk;
-        const rows = await all(cond);
+    for (const r of readCsv(join(OUT, `${item}.csv`))) keep.set(r.slice(0, 7).join("|"), r);
+    return [item, keep] as const;
+  }));
+  // 받은 (날짜|시장|품목) 기록: 자료가 없던 날도 다시 부르지 않게
+  const donePath = join(OUT, "fetched.csv");
+  const done = new Set(readCsv(donePath).map((r) => r.join("|")));
+  const save = () => {
+    for (const [item, keep] of files) writeCsv(join(OUT, `${item}.csv`), HEADER, [...keep.values()].sort((a, b) => a.join("|").localeCompare(b.join("|"))));
+    writeCsv(donePath, ["날짜", "시장코드", "품목코드"], [...done].sort().map((x) => x.split("|")));
+  };
+  let skipped = 0, days = 0;
+  try {
+    for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
+      const day = d.toISOString().slice(0, 10);
+      if (d.getUTCDay() === 0) continue; // 일요일은 경매 없음
+      for (const mk of markets) for (const item of items) {
+        if (done.has(`${day}|${mk}|${item}`)) continue;
+        const rows = await all({ "whsl_mrkt_cd::EQ": mk, "trd_clcln_ymd::EQ": day, "gds_lclsf_cd::EQ": item.slice(0, 2), "gds_mclsf_cd::EQ": item.slice(2, 4) });
+        const keep = files.get(item)!;
         const agg = new Map<string, { k: string[]; kg: number; won: number; lo: number; hi: number; n: number }>();
         for (const r of rows) {
           const qty = Number(r.unit_tot_qty), tot = Number(r.totprc), unit = Number(r.unit_qty);
           if (r.unit_nm !== "kg" || !(qty > 0) || !(tot > 0) || !(unit > 0)) { skipped++; continue; }
-          const k = [r.trd_clcln_ymd!, r.whsl_mrkt_cd!, r.whsl_mrkt_nm ?? "", item, r.gds_mclsf_nm ?? "", r.gds_sclsf_nm ?? "", (r.grd_nm ?? "").trim() || "."];
+          const k = [day, mk, r.whsl_mrkt_nm ?? "", item, r.gds_mclsf_nm ?? "", r.gds_sclsf_nm ?? "", (r.grd_nm ?? "").trim() || "."];
           const id = k.join("|");
           const a = agg.get(id) ?? { k, kg: 0, won: 0, lo: Infinity, hi: 0, n: 0 };
           a.kg += qty; a.won += tot; a.n++;
@@ -150,27 +164,28 @@ async function fetchRange(items: string[], markets: string[], from: string, to: 
           if (hi > 0) a.hi = Math.max(a.hi, hi);
           agg.set(id, a);
         }
-        for (const [id, a] of agg) {
-          keep.set(id, [...a.k, Math.round(a.kg), Math.round(a.won), Math.round(a.won / a.kg), Number.isFinite(a.lo) ? Math.round(a.lo) : "", a.hi ? Math.round(a.hi) : "", a.n].map(String));
-          added++;
-        }
-        console.log(`  ${item} ${start}~${end}${mk ? ` 시장 ${mk}` : ""}: 원본 ${rows.length.toLocaleString()}행 → ${agg.size}줄 (누적 호출 ${calls})`);
+        for (const [id, a] of agg) keep.set(id, [...a.k, Math.round(a.kg), Math.round(a.won), Math.round(a.won / a.kg), Number.isFinite(a.lo) ? Math.round(a.lo) : "", a.hi ? Math.round(a.hi) : "", a.n].map(String));
+        done.add(`${day}|${mk}|${item}`);
+        days++;
       }
-      writeCsv(path, HEADER, [...keep.values()].sort((a, b) => a.join("|").localeCompare(b.join("|"))));
+      if (d.getUTCDate() === 1 || d.getUTCDay() === 6) { save(); console.log(`  ${day}까지 (호출 ${calls}건)`); }
     }
-    console.log(`${path}: ${keep.size.toLocaleString()}줄 (이번에 ${added} 추가·갱신, kg 아님·정정 거래 ${skipped}행 제외)`);
+  } finally {
+    save();
   }
+  for (const [item, keep] of files) console.log(`${join(OUT, `${item}.csv`)}: ${keep.size.toLocaleString()}줄`);
+  console.log(`이번에 받은 (날짜·시장·품목) ${days}건, kg 아님·정정 거래 ${skipped}행 제외`);
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
 const opt = (name: string) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined; };
-if (cmd === "discover") await discover(rest[0] ?? "2025-10-15");
+const list = (name: string) => (opt(name) ?? "").split(",").filter(Boolean);
+if (cmd === "discover") await discover(rest[0] && !rest[0].startsWith("--") ? rest[0] : "2025-10-15", list("markets").length ? list("markets") : CANDIDATE_MARKETS);
 else if (cmd === "fetch") {
-  const items = (opt("items") ?? "").split(",").filter(Boolean);
-  if (!items.length || !opt("from") || !opt("to")) { console.error("예: npm run fetch-auction -- fetch --items 0602 --from 2024-01-01 --to 2024-12-31 [--markets 110001,220001]"); process.exit(1); }
-  await fetchRange(items, (opt("markets") ?? "").split(",").filter(Boolean), opt("from")!, opt("to")!);
+  if (!list("items").length || !list("markets").length || !opt("from") || !opt("to")) { console.error("예: npm run fetch-auction -- fetch --markets 110001,220001 --items 0602 --from 2024-01-01 --to 2024-12-31"); process.exit(1); }
+  await fetchRange(list("items"), list("markets"), opt("from")!, opt("to")!);
 } else {
-  console.error("명령: discover <날짜> | fetch --items <코드,...> --from <날짜> --to <날짜> [--markets <코드,...>]");
+  console.error("명령: discover <날짜> [--markets <코드,...>] | fetch --markets <코드,...> --items <코드,...> --from <날짜> --to <날짜>");
   process.exit(1);
 }
 console.log(`호출 ${calls}건`);
