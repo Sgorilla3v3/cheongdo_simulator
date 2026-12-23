@@ -8,14 +8,13 @@
  *   npm run fetch-origin -- auto --from 2025-01-01 --to 2025-12-31 --push
  *   npm run fetch-origin -- auto --halls 6228200903,... --push   # 공판장 코드를 직접 줄 때
  *
- * 공개 페이지에는 기본 주소와 요청 변수만 있고, 기능 경로(/trades 등)·응답 필드 영문명·공판장 코드표는 첨부 명세서에만 있습니다.
- * 그래서 처음 실행할 때 기능 경로와 날짜 형식을 몇 가지 시도해 맞는 것을 찾고 data/origin/api.json에 적어 둡니다.
- * 공판장 코드 없이 부를 수 있으면 그날 전국 자료에서 이름에 "청도"가 든 공판장을 고릅니다.
+ * 명세서(첨부 xlsx): 서비스 URL .../originTrialHall/dealings, 정산일자(YYYYMMDD)와 공판장코드 필수.
+ * 기본 공판장은 청도 3곳(청도농협, 청도농협경매식집하장, 대구경북능금농협청도지소). 다른 곳은 data/origin/halls.csv에서 코드를 찾아 --halls로.
  *
  * 결과
  * - data/origin/api.json        : 찾은 기능 경로·날짜 형식·응답 필드·고른 공판장
  * - data/origin/halls.csv       : 공판장 코드표 (코드 없이 부를 수 있을 때)
- * - data/origin/<공판장코드>.csv : 관심 품목(감·반시·복숭아·대추·미나리) 경매 원본 행
+ * - data/origin/<공판장코드>.csv : 관심 품목(복숭아·단감·떫은감·대추·미나리) 경매 원본 행 (경매 한 건 = 한 행)
  * - data/origin/fetched.csv     : 받은 (날짜·공판장). 다시 실행하면 건너뜀
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
@@ -25,10 +24,10 @@ import { execFileSync } from "node:child_process";
 const ROOT = join(import.meta.dirname, "..");
 // --url 로 요청 주소 전체를 주면 그 주소를 씀 (마이페이지 활용신청 현황·명세서에 있는 주소, ? 앞까지)
 const URL_ARG = (() => { const i = process.argv.indexOf("--url"); return i >= 0 ? process.argv[i + 1]?.split("?")[0]?.replace(/\/+$/, "") : undefined; })();
-let BASE = URL_ARG ?? "https://apis.data.go.kr/B552845/originTrialHall";
+let BASE = URL_ARG ?? "https://apis.data.go.kr/B552845/originTrialHall/dealings"; // 명세서 서비스 URL
 const OUT = join(ROOT, "data", "origin");
 const PAGE = 1000;
-const OPS = ["trades", "trade", "list", "info", "getTrades", "originTrialHall", ""];
+const OPS = ["", "trades"];
 
 // .env 읽기 (DATA_GO_KR_*KEY=값)
 const ENV_FILE = join(ROOT, ".env");
@@ -95,12 +94,14 @@ async function all(op: string, cond: Record<string, string>, maxPages = 200): Pr
 const hallCode = (r: Row) => String(r.trhl_cd ?? Object.entries(r).find(([k]) => /trhl.*cd|hall.*cd/i.test(k))?.[1] ?? "");
 const hallName = (r: Row) => String(r.trhl_nm ?? Object.entries(r).find(([k]) => /(trhl|hall|whsl_mrkt|mrkt).*nm/i.test(k))?.[1] ?? "");
 
-const KEEP = /반시|떫은감|단감|대봉|홍시|연시|복숭아|천도|대추|미나리|^감$/;
-const DROP = /감귤|대추방울|방울토마토|양미나리|향미나리|셀러리|파세리|감자|고구마/;
-const wanted = (r: Row) => {
-  const vals = Object.values(r).filter((v) => typeof v === "string") as string[];
-  return vals.some((v) => KEEP.test(v.trim())) && !vals.some((v) => DROP.test(v));
-};
+/**
+ * 청도 공판장 (명세서 첨부 코드표, data/origin/halls.csv)
+ * 경북 청도 주변: 경산농협공판장 5158200100, 대구경북원예농협 5048201400, 밀양농협공판장지점 6158204838
+ */
+const CHEONGDO_HALLS: Record<string, string> = { "1108230054": "청도농협", "6158201146": "청도농협경매식집하장", "5158200978": "대구경북능금농협청도지소" };
+/** 관심 품목 (상품 대분류+중분류): 복숭아·단감·떫은감(과실)·대추·떫은감(특용)·미나리 */
+const ITEM_CODES = new Set(["0604", "0605", "0606", "0702", "0712", "1009"]);
+const wanted = (r: Row) => ITEM_CODES.has(`${r.gds_lclsf_cd ?? ""}${r.gds_mclsf_cd ?? ""}`);
 
 const csvCell = (v: unknown) => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
@@ -110,13 +111,12 @@ async function probe(day: string, halls: string[]): Promise<Api> {
   if (existsSync(apiPath) && !URL_ARG) { const saved: Api = JSON.parse(readFileSync(apiPath, "utf8")); if (saved.base) BASE = saved.base; return saved; }
   console.log(`[1/3] 기능 경로 찾기 (${BASE})`);
   for (const op of URL_ARG ? [""] : OPS) {
-    for (const dateFmt of ["compact", "dash"] as const) {
+    for (const dateFmt of ["compact"] as const) { // 명세서: YYYYMMDD
       const cond: Record<string, string> = { "clcln_ymd::EQ": fmt(day, dateFmt) };
       if (halls[0]) cond["trhl_cd::EQ"] = halls[0];
       try {
         const { rows, total } = await call(op, cond, 1, 10);
         console.log(`  /${op} (날짜 ${fmt(day, dateFmt)}): 응답 있음, ${total}행`);
-        if (!rows.length && dateFmt === "compact") continue; // 다른 날짜 형식도 해 봄
         return { base: BASE, op, dateFmt, fields: rows[0] ? Object.keys(rows[0]) : undefined };
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
@@ -205,10 +205,10 @@ let halls = (opt("halls") ?? "").split(",").filter(Boolean);
 mkdirSync(OUT, { recursive: true });
 let api: Api | undefined;
 try {
-  api = await probe("2024-10-15", halls);
+  api = await probe("2024-10-15", halls.length ? halls : Object.keys(CHEONGDO_HALLS));
   writeFileSync(join(OUT, "api.json"), JSON.stringify(api, null, 2));
   console.log(`  기능 경로 /${api.op}, 날짜 형식 ${api.dateFmt === "compact" ? "YYYYMMDD" : "YYYY-MM-DD"}`);
-  if (!halls.length) halls = api.halls ?? [];
+  if (!halls.length) halls = api.halls ?? Object.keys(CHEONGDO_HALLS);
   if (!halls.length) {
     const found = await findHalls(api, ["2024-10-15", "2024-03-14", "2024-07-25"]);
     halls = found.codes; api.halls = halls; api.hallNames = found.names;
