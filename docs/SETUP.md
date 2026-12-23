@@ -1,8 +1,8 @@
-# 개발 환경 구성 (외장 디스크)
+# 개발 환경 구성 (내 컴퓨터 · 외장 디스크)
 
 저장소: https://github.com/Sgorilla3v3/cheongdo_simulator (비공개)
 
-외장 디스크에는 GitHub에서 clone합니다. GitHub 없이 옮길 때는 **git 번들 파일**(`cheongdo-farm.bundle`)을 씁니다. 번들은 커밋 기록이 모두 들어 있는 저장소 파일이고, 그대로 `git clone` 할 수 있습니다 (7절).
+저장소는 **아무 폴더에나** GitHub에서 clone해 씁니다. 내 컴퓨터 내장 디스크(예: `C:\work`, `~/work`)든 외장 디스크든 같습니다. 여러 곳에 받아 둬도 되고, 모두 GitHub와 pull·push로 맞춥니다. GitHub 없이 옮길 때는 **git 번들 파일**(`cheongdo-farm.bundle`)을 씁니다. 번들은 커밋 기록이 모두 들어 있는 저장소 파일이고, 그대로 `git clone` 할 수 있습니다 (7절).
 
 ## 1. 준비물
 
@@ -13,21 +13,39 @@
 
 **외장 디스크 형식:** macOS는 APFS, Windows는 NTFS를 권장합니다. exFAT·FAT32는 심볼릭 링크를 지원하지 않아 `npm install`이 `node_modules/.bin`을 만들지 못하고 실패할 수 있습니다. Git 자체는 exFAT에서도 동작합니다.
 
-## 2. 저장소 받기
+## 2. 저장소 받기 (처음 한 번)
 
-외장 디스크 이름이 macOS에서 `/Volumes/WORK`, Windows에서 `E:`라고 가정합니다.
+`git pull`은 **이미 받아 둔 저장소 폴더 안에서** 실행하는 명령입니다. 어느 저장소에서 받아 올지는 그 폴더에 저장된 주소(`origin`)가 정하므로 따로 고를 필요가 없습니다. 그 컴퓨터에 아직 저장소 폴더가 없으면 먼저 clone 합니다.
 
-macOS / Linux:
+작업할 상위 폴더로 갑니다. 아래 중 하나:
+
+내 컴퓨터, Windows (명령 프롬프트·PowerShell):
+
+```bash
+mkdir C:\work
+```
+
+```bash
+cd C:\work
+```
+
+내 컴퓨터, macOS:
+
+```bash
+mkdir -p ~/work && cd ~/work
+```
+
+외장 디스크 (macOS `/Volumes/WORK`, Windows `E:`라고 가정):
 
 ```bash
 cd /Volumes/WORK
 ```
 
-Windows (PowerShell):
-
 ```bash
 E:
 ```
+
+받습니다. 비공개 저장소라 처음에 GitHub 로그인을 물어봅니다 (Windows는 브라우저 로그인 창이 뜸, macOS는 GitHub 아이디와 개인 접근 토큰 또는 `gh auth login`):
 
 ```bash
 git clone https://github.com/Sgorilla3v3/cheongdo_simulator.git
@@ -39,15 +57,21 @@ GitHub 대신 번들 파일로 받을 때는 위 명령 대신 이렇게 합니�
 git clone ~/Downloads/cheongdo-farm.bundle cheongdo_simulator
 ```
 
-확인:
+확인: 저장소 폴더로 들어가서 주소와 최근 커밋을 봅니다. `origin`이 `github.com/Sgorilla3v3/cheongdo_simulator`이면 맞습니다.
 
 ```bash
 cd cheongdo_simulator
 ```
 
 ```bash
+git remote -v
+```
+
+```bash
 git log --oneline -5
 ```
+
+**다음부터는** 이 폴더에 들어가서 `git pull`만 하면 됩니다 (예: `cd C:\work\cheongdo_simulator` 뒤 `git pull`). 외장 디스크에도 받아 두었다면 그 폴더는 그 폴더대로 pull 합니다. 한쪽에서 push한 것을 다른 쪽에서 pull로 받습니다.
 
 ## 3. 내 이름으로 커밋하도록 설정
 
@@ -77,7 +101,7 @@ npm install
 npm run typecheck && npm test && npm run validate
 ```
 
-모두 통과하면 테스트 106개 통과, 검증 "오류 없음"이 나옵니다.
+모두 통과하면 테스트가 전부 통과하고 검증 "오류 없음"이 나옵니다.
 
 ## 5. 자주 쓰는 명령
 
