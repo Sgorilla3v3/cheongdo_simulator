@@ -7,6 +7,9 @@
  * API 규격(명세서 xlsx): 도매시장코드(whsl_mrkt_cd)와 거래정산일자(trd_clcln_ymd, 하루)는 필수, 기간 검색은 없음.
  * 그래서 시장 × 하루씩 부릅니다.
  *
+ *   # 한 번에 (추천): 인증키를 물어보고, 시장·품목 코드를 찾아 2024~2025년을 받고, GitHub에 올림
+ *   npm run fetch-auction -- auto --push
+ *
  *   # 1) 코드 찾기: 후보 시장 코드마다 그날 자료를 받아, 자료가 있는 시장과 품목 코드표를 만듦 (감·복숭아·대추·미나리 줄을 보여 줌)
  *   DATA_GO_KR_KEY=... npm run fetch-auction -- discover 2025-10-15
  *   DATA_GO_KR_KEY=... npm run fetch-auction -- discover 2025-10-15 --markets 110001,220001
@@ -23,6 +26,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 
 const URL = "https://apis.data.go.kr/B552845/katSale/trades";
 const OUT = join(import.meta.dirname, "..", "data", "auction");
@@ -34,9 +38,28 @@ const TARGETS = ["감", "반시", "복숭아", "대추", "미나리", "사과", 
  */
 const CANDIDATE_MARKETS = ["110001", "110008", "210001", "210009", "220001", "220002", "230001", "230003", "240001", "250001", "250003", "260101", "310101", "310401", "330101", "340101", "350101", "350301", "360301", "370101", "370401", "380101", "380201"];
 
-const key = process.env.DATA_GO_KR_KEY;
+/** 인증키: 환경변수가 없으면 화면에 안 보이게 물어봄 (파일에 저장하지 않음) */
+async function askHidden(question: string): Promise<string> {
+  if (!process.stdin.isTTY) return "";
+  process.stdout.write(question);
+  process.stdin.setRawMode(true);
+  process.stdin.resume();
+  process.stdin.setEncoding("utf8");
+  return new Promise((done) => {
+    let s = "";
+    const onData = (ch: string) => {
+      for (const c of ch) {
+        if (c === "\r" || c === "\n") { process.stdin.setRawMode(false); process.stdin.pause(); process.stdin.off("data", onData); process.stdout.write("\n"); done(s.trim()); return; }
+        if (c === "\u0003") process.exit(130);
+        if (c === "\u007f" || c === "\b") s = s.slice(0, -1); else s += c;
+      }
+    };
+    process.stdin.on("data", onData);
+  });
+}
+const key = process.env.DATA_GO_KR_KEY || await askHidden("공공데이터포털 인증키(Decoding)를 붙여 넣고 Enter (화면에 안 보임): ");
 if (!key) {
-  console.error("환경변수 DATA_GO_KR_KEY에 공공데이터포털 인증키(Decoding)를 넣어 주세요. 예: DATA_GO_KR_KEY=... npm run fetch-auction -- discover 2025-10-15");
+  console.error("인증키가 없습니다. 환경변수 DATA_GO_KR_KEY로 넣거나, 터미널에서 실행해 물어볼 때 붙여 넣어 주세요.");
   process.exit(1);
 }
 
@@ -97,15 +120,15 @@ function readCsv(path: string): string[][] {
   });
 }
 
-/** 후보 시장마다 하루치를 받아 코드표 만들기. 응답 필드 이름도 화면에 보여 줌 */
-async function discover(day: string, markets: string[]) {
+/** 후보 시장마다 하루치를 받아 코드표 만들기. 응답 필드 이름도 화면에 보여 줌. 받은 원본 행을 돌려줌 */
+async function discover(day: string, markets: string[]): Promise<Row[]> {
   const rows: Row[] = [];
   for (const mk of markets) {
     const got = await all({ "whsl_mrkt_cd::EQ": mk, "trd_clcln_ymd::EQ": day });
     console.log(`  시장 ${mk}: ${got.length ? `${got[0]!.whsl_mrkt_nm ?? ""} ${got.length.toLocaleString()}행` : "자료 없음"}`);
     rows.push(...got);
   }
-  if (!rows.length) { console.log("자료가 없습니다. 경매가 있었던 평일 날짜로 다시 해 보세요. 인증키·IP 문제면 위에 오류가 나옵니다."); return; }
+  if (!rows.length) { console.log("자료가 없습니다. 경매가 있었던 평일 날짜로 다시 해 보세요. 인증키·IP 문제면 위에 오류가 나옵니다."); return rows; }
   console.log(`받은 행 ${rows.length.toLocaleString()} · 호출 ${calls}건`);
   console.log("응답 필드:", Object.keys(rows[0]!).join(", "));
   const cols = ["whsl_mrkt_cd", "whsl_mrkt_nm", "corp_cd", "corp_nm", "gds_lclsf_cd", "gds_lclsf_nm", "gds_mclsf_cd", "gds_mclsf_nm", "gds_sclsf_cd", "gds_sclsf_nm"];
@@ -123,6 +146,65 @@ async function discover(day: string, markets: string[]) {
   const hits = [...groups.values()].filter((g) => ["gds_mclsf_nm", "gds_sclsf_nm"].some((f) => TARGETS.some((x) => (g.row[f] ?? "").includes(x))));
   console.log(`\n관심 품목이 든 줄 (${TARGETS.join("·")}):`);
   for (const g of hits.slice(0, 80)) console.log(`  시장 ${g.row.whsl_mrkt_cd} ${g.row.whsl_mrkt_nm} · ${g.row.corp_nm} · 품목코드 ${g.row.gds_lclsf_cd}${g.row.gds_mclsf_cd} ${g.row.gds_mclsf_nm} / ${g.row.gds_sclsf_nm} (${g.n}행, ${Math.round(g.kg).toLocaleString()}kg)`);
+  return rows;
+}
+
+/** 관심 품목 → 품목 중분류·소분류 이름이 이 중 하나와 같거나, contains 중 하나를 포함하면 그 품목 코드를 받음 ("감귤"이 "감"에 걸리지 않게) */
+const AUTO_ITEMS: Record<string, { exact: string[]; contains: string[] }> = {
+  "감(반시)": { exact: ["감", "단감", "떫은감"], contains: ["반시", "홍시", "연시", "대봉"] },
+  복숭아: { exact: [], contains: ["복숭아", "천도"] },
+  대추: { exact: [], contains: ["대추"] },
+  미나리: { exact: [], contains: ["미나리"] },
+};
+const matchItem = (r: Row) => Object.entries(AUTO_ITEMS).find(([, w]) => [r.gds_mclsf_nm ?? "", r.gds_sclsf_nm ?? ""].some((nm) =>
+  w.exact.includes(nm.trim()) || w.contains.some((x) => nm.includes(x))));
+/** 품목마다 거래가 많은 날 (코드 찾기용) */
+const SAMPLE_DAYS = ["2025-10-15", "2025-07-25", "2025-03-14"];
+
+/** 한 번에: 시장·품목 코드를 찾고 기간 자료를 받은 뒤 (원하면) GitHub에 올림 */
+async function auto(from: string, to: string, topMarkets: number, push: boolean) {
+  console.log(`[1/3] 자료가 있는 시장 찾기 (${SAMPLE_DAYS[0]})`);
+  const first = await discover(SAMPLE_DAYS[0]!, CANDIDATE_MARKETS);
+  const live = [...new Set(first.map((r) => r.whsl_mrkt_cd!))];
+  if (!live.length) { console.error("자료가 있는 시장이 없습니다. 위 오류(인증키·접속)를 확인해 주세요."); process.exit(1); }
+  const rows = [...first];
+  for (const day of SAMPLE_DAYS.slice(1)) { console.log(`  ${day} 품목 확인`); rows.push(...await discover(day, live)); }
+  console.log(`\n[2/3] 품목 코드와 시장 고르기`);
+  const items = new Map<string, string>(); // 코드 → 이름
+  const volume = new Map<string, number>(); // 시장 → 관심 품목 거래량
+  const names = new Map<string, string>();
+  for (const r of rows) {
+    const nm = `${r.gds_mclsf_nm ?? ""} ${r.gds_sclsf_nm ?? ""}`;
+    const hit = matchItem(r);
+    if (!hit) continue;
+    items.set(`${r.gds_lclsf_cd}${r.gds_mclsf_cd}`, `${hit[0]}: ${nm.trim()}`);
+    if (r.unit_nm === "kg") volume.set(r.whsl_mrkt_cd!, (volume.get(r.whsl_mrkt_cd!) ?? 0) + (Number(r.unit_tot_qty) || 0));
+    names.set(r.whsl_mrkt_cd!, r.whsl_mrkt_nm ?? "");
+  }
+  // 품목 코드는 중분류 단위: 같은 코드에 여러 소분류(품종)가 있으면 한 번만 받음
+  const codes = [...new Set([...items.keys()])];
+  const markets = [...volume].sort((a, b) => b[1] - a[1]).slice(0, topMarkets).map(([m]) => m);
+  for (const c of codes) console.log(`  품목 ${c} ${[...items].filter(([k]) => k === c).map(([, v]) => v).join(", ")}`);
+  console.log(`  시장 (관심 품목 거래량 상위 ${topMarkets}곳): ${markets.map((m) => `${m} ${names.get(m)}`).join(" · ")}`);
+  writeFileSync(join(OUT, "auto-choice.txt"), `품목: ${codes.join(",")}\n시장: ${markets.join(",")}\n기간: ${from} ~ ${to}\n${[...items].map(([k, v]) => `${k} ${v}`).join("\n")}\n${markets.map((m) => `${m} ${names.get(m)}`).join("\n")}\n`);
+  if (!codes.length) { console.error("관심 품목 코드를 못 찾았습니다. 코드표(data/auction/codes-*.csv)를 보고 fetch 명령으로 직접 받아 주세요."); process.exit(1); }
+  console.log(`\n[3/3] ${from} ~ ${to} 받기 (예상 호출 약 ${Math.round(daysBetween(from, to) * 6 / 7 * markets.length * codes.length).toLocaleString()}건, 하루 한도 10,000건. 한도에 닿으면 내일 같은 명령으로 이어 받음)`);
+  await fetchRange(codes, markets, from, to);
+  if (push) gitPush();
+  else console.log("\nGitHub에 올리려면: git add data/auction && git commit -m \"공판장 경락 자료\" && git push");
+}
+const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000 + 1;
+
+function gitPush() {
+  const git = (...a: string[]) => execFileSync("git", a, { stdio: "inherit", cwd: join(import.meta.dirname, "..") });
+  try {
+    git("add", "data/auction");
+    git("commit", "-m", "공판장 경락 자료 (npm run fetch-auction -- auto)");
+    git("push");
+    console.log("GitHub에 올렸습니다. 클라우드 세션에서 git pull 하면 이어서 쓸 수 있습니다.");
+  } catch {
+    console.error("git 커밋·push에 실패했습니다. 바뀐 것이 없거나 로그인이 필요할 수 있습니다. 직접 git push 해 주세요.");
+  }
 }
 
 const HEADER = ["날짜", "시장코드", "시장", "품목코드", "품목", "품종", "등급", "거래량kg", "금액원", "kg당평균", "kg당최저", "kg당최고", "건수"];
@@ -181,11 +263,12 @@ const [cmd, ...rest] = process.argv.slice(2);
 const opt = (name: string) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined; };
 const list = (name: string) => (opt(name) ?? "").split(",").filter(Boolean);
 if (cmd === "discover") await discover(rest[0] && !rest[0].startsWith("--") ? rest[0] : "2025-10-15", list("markets").length ? list("markets") : CANDIDATE_MARKETS);
+else if (cmd === "auto") await auto(opt("from") ?? "2024-01-01", opt("to") ?? "2025-12-31", Number(opt("top") ?? 3), rest.includes("--push"));
 else if (cmd === "fetch") {
   if (!list("items").length || !list("markets").length || !opt("from") || !opt("to")) { console.error("예: npm run fetch-auction -- fetch --markets 110001,220001 --items 0602 --from 2024-01-01 --to 2024-12-31"); process.exit(1); }
   await fetchRange(list("items"), list("markets"), opt("from")!, opt("to")!);
 } else {
-  console.error("명령: discover <날짜> [--markets <코드,...>] | fetch --markets <코드,...> --items <코드,...> --from <날짜> --to <날짜>");
+  console.error("명령: auto [--from 2024-01-01 --to 2025-12-31 --top 3 --push] | discover <날짜> [--markets <코드,...>] | fetch --markets <코드,...> --items <코드,...> --from <날짜> --to <날짜>");
   process.exit(1);
 }
 console.log(`호출 ${calls}건`);
