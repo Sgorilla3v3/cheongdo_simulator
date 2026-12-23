@@ -65,16 +65,33 @@ describe("선물 세트", () => {
     expect(ordered - sets - sum(days, (d) => d.gift.retailDelivered) - sum(days, (d) => d.gift.corpSets)).toBe(days.at(-1)!.gift.boxStock);
   });
 
-  it("2년 합계 농업소득은 선물 세트를 하는 쪽이 높다 (개발비 700만 원을 내고도, 시드 42·7·99 합계)", () => {
-    // 예시는 동네 마트·대형마트·백화점 납품과 기업 주문까지 받음. 동네 마트만으로는 2년에 개발비를 못 거둠 (DESIGN 10-21)
+  it("포장 선택은 과일 품질에 달렸다: 업체 기준을 넘는 농장은 고급 포장, 못 넘는 농장은 간이 포장이 낫다 (3년, 시드 42·7·99 합계)", () => {
+    // 과일 품질 0.65(예시)는 대형마트(0.7)·백화점(0.8) 기준에 못 미쳐 고급 포장의 판로가 닫힘 (DESIGN 10-22)
+    const inc = (ds: typeof days) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
+    const total = (name: string, quality: number) => {
+      let a = 0;
+      for (const seed of [42, 7, 99]) {
+        const s = { ...loadScenario(join(DIR, "scenarios", `${name}.json`)), seed, years: 3 };
+        s.player.attributes.quality = quality;
+        a += inc(simulate(c, m, s).days);
+      }
+      return a;
+    };
+    expect(total("orchard-gift", 0.8)).toBeGreaterThan(total("orchard-gift-basic", 0.8));
+    expect(total("orchard-gift-basic", 0.65)).toBeGreaterThan(total("orchard-gift", 0.65));
+  }, 120_000);
+
+  it("과일 품질이 업체 기준을 넘는 농장은 3년 합계 농업소득이 선물 세트를 하는 쪽이 높다 (개발비를 내고도)", () => {
     const inc = (ds: typeof days) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
     let gift = 0, none = 0;
     for (const seed of [42, 7, 99]) {
-      gift += inc(simulate(c, m, { ...scenario(), seed }).days);
-      none += inc(simulate(c, m, { ...plain(), seed }).days);
+      const g = { ...scenario(), seed, years: 3 }, p = { ...plain(), seed, years: 3 };
+      g.player.attributes.quality = 0.8; p.player.attributes.quality = 0.8;
+      gift += inc(simulate(c, m, g).days);
+      none += inc(simulate(c, m, p).days);
     }
     expect(gift).toBeGreaterThan(none);
-  }, 60_000);
+  }, 120_000);
 
   it("없는 작물·개발 사업은 검증 오류", () => {
     const s = scenario();
@@ -129,12 +146,18 @@ describe("선물 세트 납품 (백화점·마트)", () => {
   };
   const sum3 = (ds: ReturnType<typeof run>, f: (d: ReturnType<typeof run>[number]) => number) => ds.reduce((a, d) => a + f(d), 0);
 
-  it("선물 세트 품질이 업체 기준보다 낮으면 발주가 오지 않는다 (백화점 품질 기준)", () => {
-    // 심사는 선물 세트 품질 = 평소 품질 + 선물 포장 가산
+  it("과일 품질이 업체 기준보다 낮으면 발주가 오지 않는다 (백화점 품질 기준, 포장 가산 없음)", () => {
     const dept = c.sellerTypes.find((x) => x.id === "department_store")!.buyer!;
-    const bonus = m.pricing.giftSet!.attributeBonus.quality ?? 0;
-    expect(sum3(run(dept.minQuality - bonus - 0.1, ["department_store"]), (d) => d.gift.retailOrdered)).toBe(0);
-    expect(sum3(run(dept.minQuality - bonus + 0.05, ["department_store"]), (d) => d.gift.retailOrdered)).toBeGreaterThan(0);
+    expect(sum3(run(dept.minQuality - 0.05, ["department_store"]), (d) => d.gift.retailOrdered)).toBe(0);
+    expect(sum3(run(dept.minQuality + 0.05, ["department_store"]), (d) => d.gift.retailOrdered)).toBeGreaterThan(0);
+  });
+
+  it("포장 품격이 납품 조건보다 낮으면 발주가 오지 않는다 (백화점은 고급 포장만)", () => {
+    const mm = structuredClone(m);
+    mm.pricing.giftSet!.presentation = mm.pricing.giftSet!.retail.find((r) => r.buyer === "department_store")!.minPresentation - 0.1;
+    const s = { ...scenario(), years: 2 };
+    s.player.attributes.quality = 0.85; s.player.giftRetail = ["department_store"];
+    expect(sum(simulate(c, mm, s).days, (d) => d.gift.retailOrdered)).toBe(0);
   });
 
   it("선물 시즌 첫날에 납품하고, 반품만큼은 돈을 못 받는다", () => {
@@ -218,7 +241,9 @@ describe("바이어 계정 (content/channels.json)", () => {
   it("선물 세트 납품: 브랜드 신뢰가 높을수록 반품이 적다", () => {
     const run = (slope: number) => {
       const cc = { ...c, channels: { ...c.channels, account: { ...A, giftSellThrough: { ...A.giftSellThrough, brandSlope: slope } } } };
-      const ds = simulate(cc, m, { ...scenario(), years: 3 }).days;
+      const s = { ...scenario(), years: 3 };
+      s.player.attributes.quality = 0.8; // 대형마트·백화점에 납품하는 농장
+      const ds = simulate(cc, m, s).days;
       return sum(ds, (d) => d.gift.retailReturned) / Math.max(1, sum(ds, (d) => d.gift.retailDelivered));
     };
     expect(run(A.giftSellThrough.brandSlope)).toBeLessThan(run(0));
@@ -249,5 +274,22 @@ describe("선물 세트 포장 단계", () => {
     const used = sum(ds, (d) => d.gift.sets + d.gift.retailDelivered + d.gift.corpSets);
     expect(sum(ds, (d) => d.gift.boxUsedCost)).toBe(used * gs.boxCost);
     expect(sum(ds, (d) => d.gift.boxPurchase)).toBe(sum(ds, (d) => d.gift.boxesOrdered) * gs.boxCost);
+  });
+
+  it("포장 품격이 업체 기대보다 낮으면 매장 반품이 많다 (대형마트에 간이 포장 vs 고급 포장)", () => {
+    const rate = (name: string) => {
+      const s = { ...loadScenario(join(DIR, "scenarios", `${name}.json`)), years: 3, seed: 7 };
+      s.player.attributes.quality = 0.8; s.player.giftRetail = ["big_mart"]; s.player.giftCorporate = false;
+      const ds = simulate(c, m, s).days;
+      return sum(ds, (d) => d.gift.retailReturned) / Math.max(1, sum(ds, (d) => d.gift.retailDelivered));
+    };
+    expect(rate("orchard-gift-basic")).toBeGreaterThan(rate("orchard-gift"));
+  }, 60_000);
+
+  it("포장은 과일 품질을 올리지 않는다: 품질이 업체 기준에 못 미치면 고급 포장이어도 발주가 없다", () => {
+    const s = { ...scenario(), years: 2 };
+    s.player.giftRetail = ["big_mart"];
+    s.player.attributes.quality = c.sellerTypes.find((x) => x.id === "big_mart")!.buyer!.minQuality - 0.05;
+    expect(sum(simulate(c, m, s).days, (d) => d.gift.retailOrdered)).toBe(0);
   });
 });

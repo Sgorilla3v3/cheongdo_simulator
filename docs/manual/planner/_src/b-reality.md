@@ -30,6 +30,7 @@
 | 하루 시세 흔들림 | {{c.farms.market.dailyNoiseSd}} | 자료 | 추세 대비 0.09~0.13 |
 | 공판장 하루 배정량 | 청도 {{n(market("saecheongdo").dailyCapKg)}}kg, 대구 {{n(market("daegu_bukbu").dailyCapKg)}}kg | 자료 | 청도농협 출하자 실제 하루 중간 300~415kg, 상위 10% 740~1,020kg × 게임 하루 4.3일 |
 | 간이 포장 선물 세트 | 값 × {{m.pricing.giftSet.packages.basic.priceMultiplier}}, 상자 {{won(m.pricing.giftSet.packages.basic.boxCost)}} | 추정 | 기성 과일 상자. 고급 인쇄 상자의 약 1/3 |
+| 포장 품격 (일반 · 간이 · 고급) | {{c.factors.find(x => x.id === "presentation").baseline}} · {{m.pricing.giftSet.packages.basic.presentation}} · {{m.pricing.giftSet.presentation}} | 추정 | 선물 고객 가중 0.2~0.6, 매장 판매율 기울기 {{c.channels.account.giftSellThrough.presentationSlope}}, 기업 주문 {{m.pricing.giftSet.corporate.presentationWeight}}. 백화점 포장 기준 {{m.pricing.giftSet.retail.find(r => r.buyer === "department_store").minPresentation}} |
 | 경쟁 농가 풀 | 실제 농가 × 1/1000 | 추정 (구성) | 통계청 농림어업조사 작목별 농가 수 기반 |
 | 광고 단가 | 채널별 | 추정 | 네이버 쇼핑검색·인스타그램 공개 사례 범위 |
 | 지원사업 | 금액·조건 | 일부 확인 | 공고 기준 금액, 선정률은 추정 |

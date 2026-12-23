@@ -1,5 +1,5 @@
 {
-  "_note": "needRate: 게임 하루당 품목군 필요도 증가량(1.0이 되면 1단위 구매 검토). weights 평균/편차로 고객 개인차를 만듭니다.",
+  "_note": "needRate: 게임 하루당 품목군 필요도 증가량(1.0이 되면 1단위 구매 검토). weights 평균/편차로 고객 개인차를 만듭니다. presentation(포장·선물 품격) 가중은 선물을 사는 페르소나에만, 선물 전문 0.6, 나머지 0.2~0.3 (추정, verified: false).",
   "personas": [
     {
       "id": "thrifty_parent",
@@ -94,6 +94,10 @@
         "freshness": {
           "mean": 0.4,
           "sd": 0.1
+        },
+        "presentation": {
+          "mean": 0.3,
+          "sd": 0.1
         }
       },
       "relationWeight": {
@@ -157,6 +161,10 @@
         "freshness": {
           "mean": 0.5,
           "sd": 0.1
+        },
+        "presentation": {
+          "mean": 0.3,
+          "sd": 0.1
         }
       },
       "relationWeight": {
@@ -217,6 +225,10 @@
         },
         "freshness": {
           "mean": 0.2,
+          "sd": 0.1
+        },
+        "presentation": {
+          "mean": 0.6,
           "sd": 0.1
         }
       },
@@ -402,6 +414,10 @@
         "freshness": {
           "mean": 0.3,
           "sd": 0.1
+        },
+        "presentation": {
+          "mean": 0.3,
+          "sd": 0.1
         }
       },
       "relationWeight": {
@@ -465,6 +481,10 @@
         "freshness": {
           "mean": 0.2,
           "sd": 0.1
+        },
+        "presentation": {
+          "mean": 0.2,
+          "sd": 0.1
         }
       },
       "relationWeight": {
@@ -525,6 +545,10 @@
           "sd": 0.05
         },
         "freshness": {
+          "mean": 0.3,
+          "sd": 0.1
+        },
+        "presentation": {
           "mean": 0.3,
           "sd": 0.1
         }

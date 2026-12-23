@@ -35,7 +35,9 @@
       "priceElasticity": 0.8,
       "min": 0.5,
       "max": 0.99,
-      "sellThroughTrust": 0.5
+      "sellThroughTrust": 0.5,
+      "presentationSlope": 0.3,
+      "_presentationNote": "포장 품격이 업체 기대(giftSet.retail[].expectedPresentation)보다 0.1 높으면 매장 판매율 +3%p. 진열대에서 선물 고르는 손님은 상자를 봄. 추정 (verified: false)"
     }
   }
 }

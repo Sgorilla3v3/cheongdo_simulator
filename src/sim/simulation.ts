@@ -213,6 +213,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   setBrand();
   const giftBonus = new Float64Array(c.factors.length);
   for (const [k, v] of Object.entries(GS?.attributeBonus ?? {})) { const i = c.factors.findIndex((f) => f.id === k); if (i >= 0) giftBonus[i] = v; }
+  /** 포장·선물 품격 요인 (없으면 −1). 일반 상품은 baseline, 선물 세트는 포장 단계의 값 */
+  const PRI = c.factors.findIndex((f) => f.id === "presentation");
+  const presBase = PRI >= 0 ? c.factors[PRI]!.baseline : 0;
+  const giftPres = GS?.presentation ?? presBase;
   const giftCrops = new Map(s.player.giftSets.map((g) => [g.crop, g.priceMultiplier ?? GS!.priceMultiplier]));
   const giftReserve = new Map(s.player.giftSets.map((g) => [g.crop, g.reserveUnits]));
   // 명절 예약 판매: 예약(고객, 상품, 지불의사 이득, 출하일)과 작물별 예약 수량
@@ -704,6 +708,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (gm && GS && ready(GS.requires) && giftSeasonToday) {
           const ga = Float64Array.from(attrs);
           for (let f = 0; f < ga.length; f++) ga[f] = Math.min(1, ga[f]! + giftBonus[f]!);
+          if (PRI >= 0) ga[PRI] = giftPres;
           playerListings.get(ci)!.push({ ...listing, stock: Math.max(0, allStock - Math.ceil(reservedOf(cropId) / ratio)), ref: ref * GS.refMultiplier, price: Math.round(listing.price * gm), attributes: ga, gift: true });
         }
         // 명절 예약: 출하일까지 버틸 재고(예약분 제외)만큼 예약을 받음. 예약가는 할인
@@ -713,6 +718,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
             const lasting = inv.stock(cropId) - inv.expiring(cropId, day, w.shipDay - day) - reservedOf(cropId);
             const ga = Float64Array.from(attrs);
             for (let f = 0; f < ga.length; f++) ga[f] = Math.min(1, ga[f]! + giftBonus[f]!);
+          if (PRI >= 0) ga[PRI] = giftPres;
             playerListings.get(ci)!.push({ ...listing, stock: Math.max(0, Math.floor(lasting / ratio)), ref: ref * GS.refMultiplier,
               price: Math.round(listing.price * gm * (1 - PRE.discount)), attributes: ga, gift: true, preorderDay: w.shipDay });
           }
@@ -729,7 +735,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       // 매장 판매율: 기본(1 − 반품률)에 브랜드(선물 세트 납품의 brandWeight)와 납품가 ÷ 바이어 기준가가 더해짐. 안 팔린 만큼 반품
       const GST = ACC.giftSellThrough, base = 1 - o.plan.r.returnRate;
       const sellThrough = Math.min(GST.max, Math.max(GST.min,
-        base + chan("giftRetail").brandWeight * GST.brandSlope * (brandEquity - GST.brandRef) - GST.priceElasticity * (o.priceRatio - 1)));
+        base + chan("giftRetail").brandWeight * GST.brandSlope * (brandEquity - GST.brandRef) - GST.priceElasticity * (o.priceRatio - 1)
+        + GST.presentationSlope * (giftPres - o.plan.r.expectedPresentation)));
       const returned = Math.round(sent * (1 - sellThrough));
       const valueAvg = sent ? parts.reduce((a, p) => a + p.qty * p.value, 0) / sent : 0;
       const gross = Math.round((sent - returned) * o.price * (1 - o.plan.r.commission) * valueAvg);
@@ -773,7 +780,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const loyal = customers.filter((x) => x.stage === "repeat" || x.stage === "advocate").length;
       const sizes = [...(corpRepeat.get(e.id) ?? [])];
       corpRepeat.delete(e.id);
-      const n = rng.corporate.poisson((CORP.ordersBase + CORP.ordersPerHundredLoyal * loyal / 100) * (1 + chan("corporate").brandWeight * brandEquity));
+      const n = rng.corporate.poisson((CORP.ordersBase + CORP.ordersPerHundredLoyal * loyal / 100) * (1 + chan("corporate").brandWeight * brandEquity) * Math.max(0, 1 + CORP.presentationWeight * (giftPres - presBase)));
       for (let k = 0; k < n; k++) sizes.push(CORP.minSets + Math.floor(rng.corporate.next() * (CORP.maxSets - CORP.minSets + 1)));
       for (const size of sizes) {
         let best: { crop: Crop; lasting: number } | undefined;
@@ -793,9 +800,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 선물 세트 발주: 선물 시즌 첫날 leadDays일 전. 그날까지 버틸 재고(예약 제외) 안에서 수량을 받고 그만큼 묶어 둠
     if (GS && ready(GS.requires)) for (const plan of giftRetailPlan) {
       const ga = acct(`gift:${plan.r.buyer}`, plan.r.setsPerSeason * giftEvents.length);
-      // 입점 품질 심사는 선물 세트 상품으로 (평소 품질 + 선물 포장 가산)
-      const giftQuality = (player.attributes[QI] ?? 0) + (GS.attributeBonus.quality ?? 0);
-      if (ga.suspendedUntil > day || stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || giftQuality < plan.b.minQuality - 1e-9 || !ready(plan.r.requires)) continue;
+      // 입점 심사: 과일 품질(업체 기준)과 포장 품격(납품 조건)을 따로 봄
+      if (ga.suspendedUntil > day || stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || (player.attributes[QI] ?? 0) < plan.b.minQuality - 1e-9
+        || giftPres < plan.r.minPresentation - 1e-9 || !ready(plan.r.requires)) continue;
       for (const e of giftEvents) {
         const d = dateOf(cal, day + plan.r.leadDays);
         if (d.month !== e.month || d.day !== e.days[0]) continue;

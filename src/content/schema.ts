@@ -629,6 +629,8 @@ export const ChannelsSchema = z.object({
     giftSellThrough: z.object({
       brandRef: Unit01, brandSlope: z.number().min(0), priceElasticity: z.number().min(0),
       min: Unit01, max: Unit01, sellThroughTrust: z.number().min(0),
+      /** 포장 품격이 업체가 기대하는 수준(giftSet.retail[].expectedPresentation)보다 높으면 매장 판매율 += presentationSlope × 차이 */
+      presentationSlope: z.number().min(0).default(0),
     }),
   }),
 });
@@ -776,8 +778,10 @@ export const PricingSchema = z.object({
     priceMultiplier: z.number().positive(),
     /** 선물 고객이 선물 세트에 두는 기준가 배수 (일반 상품 기준가 × ) */
     refMultiplier: z.number().positive(),
-    /** 선물 세트의 결정 요인 보너스 (포장·디자인으로 품질·산지가 돋보임) */
+    /** 선물 세트의 결정 요인 보너스 (디자인에 산지 이야기를 담음). 포장 자체는 presentation으로, 과일 품질에는 더하지 않음 */
     attributeBonus: z.record(z.string(), z.number()).default({}),
+    /** 포장·선물 품격 요인 값 (factors.json presentation). 일반 상품은 그 요인의 baseline */
+    presentation: Unit01,
     /** 선물 상자는 한 번에 lotSize개씩 인쇄 주문 (최소 주문 수량). 상자가 떨어지면 다시 주문 */
     lotSize: z.number().int().min(1),
     boxCost: z.number().min(0),
@@ -797,6 +801,10 @@ export const PricingSchema = z.object({
       commission: Unit01,
       setsPerSeason: z.number().int().min(1),
       returnRate: Unit01,
+      /** 입점 포장 기준 (포장 품격이 이보다 낮으면 발주 없음). 과일 품질은 sellerTypes buyer.minQuality로 따로 봄 */
+      minPresentation: Unit01.default(0),
+      /** 업체가 기대하는 포장 품격 (매장 판매율의 기준점) */
+      expectedPresentation: Unit01.default(0.3),
       leadDays: z.number().int().min(1),
       requires: z.array(z.string()).default([]),
       /** 받는 포장 (packages의 id, 기본 포장은 "premium"). 비우면 모든 포장 */
@@ -818,6 +826,8 @@ export const PricingSchema = z.object({
       discount: Unit01,
       repeatRate: Unit01,
       settlementDays: z.number().int().min(0),
+      /** 주문 수 × (1 + presentationWeight × (포장 품격 − 기준값)). 담당자가 견적 비교 때 포장을 봄 */
+      presentationWeight: z.number().min(0).default(0),
       _note: z.string().optional(),
     }).optional(),
     /**
@@ -830,6 +840,7 @@ export const PricingSchema = z.object({
       priceMultiplier: z.number().positive().optional(),
       refMultiplier: z.number().positive().optional(),
       attributeBonus: z.record(z.string(), z.number()).optional(),
+      presentation: Unit01.optional(),
       lotSize: z.number().int().min(1).optional(),
       boxCost: z.number().min(0).optional(),
       verified: z.boolean().default(false),
