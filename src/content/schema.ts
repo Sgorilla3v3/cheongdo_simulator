@@ -400,6 +400,8 @@ export const ScenarioSchema = z.object({
     })).default([]),
     /** 선물 세트 납품 계약을 맺는 유통업체 (sellerTypes의 buyer id, pricing.json giftSet.retail) */
     giftRetail: z.array(z.string()).default([]),
+    /** 선물 세트 포장 단계 (pricing.json giftSet.packages의 id, 기본 "premium" = 고급 포장) */
+    giftPackage: z.string().default("premium"),
     /** 기업·단체 선물 주문을 받음 (pricing.json giftSet.corporate) */
     giftCorporate: z.boolean().default(false),
     customerShippingFee: z.number().min(0),
@@ -797,6 +799,8 @@ export const PricingSchema = z.object({
       returnRate: Unit01,
       leadDays: z.number().int().min(1),
       requires: z.array(z.string()).default([]),
+      /** 받는 포장 (packages의 id, 기본 포장은 "premium"). 비우면 모든 포장 */
+      packages: z.array(z.string()).default([]),
       note: z.string().default(""),
     })).default([]),
     /**
@@ -816,6 +820,21 @@ export const PricingSchema = z.object({
       settlementDays: z.number().int().min(0),
       _note: z.string().optional(),
     }).optional(),
+    /**
+     * 기본(고급) 포장 밖의 포장 단계. 시나리오 player.giftPackage로 고름 (기본 "premium" = 위의 값).
+     * 적은 값만 바꿈 (requires, 값 배수, 기준가 배수, 요인 보너스, 상자 값, 인쇄 단위)
+     */
+    packages: z.record(z.string(), z.object({
+      name: z.string(),
+      requires: z.array(z.string()).optional(),
+      priceMultiplier: z.number().positive().optional(),
+      refMultiplier: z.number().positive().optional(),
+      attributeBonus: z.record(z.string(), z.number()).optional(),
+      lotSize: z.number().int().min(1).optional(),
+      boxCost: z.number().min(0).optional(),
+      verified: z.boolean().default(false),
+      _note: z.string().optional(),
+    })).default({}),
     _note: z.string().optional(),
   }).optional(),
   brandEquity: z.object({

@@ -62,11 +62,11 @@ describe("선물 세트", () => {
     const ordered = sum(days, (d) => d.gift.boxesOrdered);
     const sets = sum(days, (d) => d.gift.sets);
     expect(ordered % gs.lotSize).toBe(0);
-    expect(ordered - sets - sum(days, (d) => d.gift.retailDelivered)).toBe(days.at(-1)!.gift.boxStock);
+    expect(ordered - sets - sum(days, (d) => d.gift.retailDelivered) - sum(days, (d) => d.gift.corpSets)).toBe(days.at(-1)!.gift.boxStock);
   });
 
   it("2년 합계 농업소득은 선물 세트를 하는 쪽이 높다 (개발비 700만 원을 내고도, 시드 42·7·99 합계)", () => {
-    // 시드 하나는 경계에서 뒤집힐 수 있음 (경락 비율 실제 자료 반영 뒤 시드 7은 −56만 원, DESIGN 10-18)
+    // 예시는 동네 마트·대형마트·백화점 납품과 기업 주문까지 받음. 동네 마트만으로는 2년에 개발비를 못 거둠 (DESIGN 10-21)
     const inc = (ds: typeof days) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
     let gift = 0, none = 0;
     for (const seed of [42, 7, 99]) {
@@ -112,10 +112,11 @@ describe("명절 예약 판매", () => {
     expect(sum3((d) => d.gift.cancelled)).toBeLessThan(sum3((d) => d.gift.preorders) * 0.05);
   });
 
-  it("예약을 받으면 설 선물 세트가 늘어난다 (12월 재고를 설 출하용으로 묶어 둠)", () => {
+  it("예약을 받으면 겨울 선물 시즌(연말·설) 세트가 늘어난다 (예약분 재고를 출하일까지 묶어 둠)", () => {
+    // 반시는 10월에 몰려 수확되어(aT 2024) CA 저장(실제 110일)으로도 설까지는 거의 못 감. 연말 시즌에서 차이가 남
     const base = simulate(c, m, { ...scenario(), years: 3 }).days;
-    const jan = (ds: typeof days) => ds.filter((d) => d.month === 1).reduce((a, d) => a + d.gift.sets, 0);
-    expect(jan(days)).toBeGreaterThan(jan(base));
+    const winter = (ds: typeof days) => ds.filter((d) => d.month === 12 || d.month === 1).reduce((a, d) => a + d.gift.sets, 0);
+    expect(winter(days)).toBeGreaterThan(winter(base));
   });
 });
 
@@ -128,10 +129,12 @@ describe("선물 세트 납품 (백화점·마트)", () => {
   };
   const sum3 = (ds: ReturnType<typeof run>, f: (d: ReturnType<typeof run>[number]) => number) => ds.reduce((a, d) => a + f(d), 0);
 
-  it("품질이 업체 기준보다 낮으면 발주가 오지 않는다 (백화점 품질 기준)", () => {
+  it("선물 세트 품질이 업체 기준보다 낮으면 발주가 오지 않는다 (백화점 품질 기준)", () => {
+    // 심사는 선물 세트 품질 = 평소 품질 + 선물 포장 가산
     const dept = c.sellerTypes.find((x) => x.id === "department_store")!.buyer!;
-    expect(sum3(run(dept.minQuality - 0.1, ["department_store"]), (d) => d.gift.retailOrdered)).toBe(0);
-    expect(sum3(run(dept.minQuality + 0.05, ["department_store"]), (d) => d.gift.retailOrdered)).toBeGreaterThan(0);
+    const bonus = m.pricing.giftSet!.attributeBonus.quality ?? 0;
+    expect(sum3(run(dept.minQuality - bonus - 0.1, ["department_store"]), (d) => d.gift.retailOrdered)).toBe(0);
+    expect(sum3(run(dept.minQuality - bonus + 0.05, ["department_store"]), (d) => d.gift.retailOrdered)).toBeGreaterThan(0);
   });
 
   it("선물 시즌 첫날에 납품하고, 반품만큼은 돈을 못 받는다", () => {
@@ -161,7 +164,9 @@ describe("기업·단체 선물 주문", () => {
   });
 
   it("주문을 안 받으면 기업 주문이 없다", () => {
-    const off = simulate(c, m, { ...scenario(), years: 3 }).days;
+    const s = { ...scenario(), years: 3 };
+    s.player.giftCorporate = false;
+    const off = simulate(c, m, s).days;
     expect(off.reduce((a, d) => a + d.gift.corpOrders, 0)).toBe(0);
   });
 });
@@ -218,4 +223,31 @@ describe("바이어 계정 (content/channels.json)", () => {
     };
     expect(run(A.giftSellThrough.brandSlope)).toBeLessThan(run(0));
   }, 30000);
+});
+
+describe("선물 세트 포장 단계", () => {
+  const basic = () => ({ ...loadScenario(join(DIR, "scenarios", "orchard-gift-basic.json")), years: 2, seed: 7 });
+  const pk = P.giftSet!.packages.basic!;
+
+  it("간이 포장은 포장 개발 없이 첫 명절부터 팔고, 상자는 간이 상자 값으로 셈", () => {
+    const ds = simulate(c, m, basic()).days;
+    expect(sum(ds, (d) => d.development.investment)).toBe(0);
+    expect(sum(ds, (d) => d.gift.sets)).toBeGreaterThan(0);
+    const used = sum(ds, (d) => d.gift.sets + d.gift.retailDelivered + d.gift.corpSets);
+    expect(sum(ds, (d) => d.gift.boxUsedCost)).toBe(used * pk.boxCost!);
+  });
+
+  it("백화점은 간이 포장 선물 세트를 받지 않는다", () => {
+    const s = basic();
+    s.player.giftRetail = ["department_store"];
+    expect(() => simulate(c, m, s)).toThrow(/포장/);
+  });
+
+  it("상자 값은 쓴 만큼 경영비에, 인쇄 주문은 현금에 (남은 상자는 재고)", () => {
+    const ds = simulate(c, m, scenario()).days;
+    const gs = P.giftSet!;
+    const used = sum(ds, (d) => d.gift.sets + d.gift.retailDelivered + d.gift.corpSets);
+    expect(sum(ds, (d) => d.gift.boxUsedCost)).toBe(used * gs.boxCost);
+    expect(sum(ds, (d) => d.gift.boxPurchase)).toBe(sum(ds, (d) => d.gift.boxesOrdered) * gs.boxCost);
+  });
 });

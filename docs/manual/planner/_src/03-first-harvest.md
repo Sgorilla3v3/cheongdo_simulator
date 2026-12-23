@@ -12,17 +12,20 @@
 오늘 수확량 = 밭 칸 수 × 1칸 하루 평균 수량 × 수확기 곡선(달) × 그해 작황
 ```
 - **1칸 하루 평균 수량** = 1칸 연 수량 ÷ (수확 달 수 × {{cal.daysPerMonth}}일).
-- **수확기 곡선**: 수확 달이 3개 이상이면 가운데 달이 많고 처음·끝 달이 적습니다 (뾰족함 `seasonPeakiness` = {{c.farms.market.seasonPeakiness}}). 평균은 1입니다.
+- **수확기 곡선**: 공판장 자료가 있는 작물은 달별 반입량 비율을 그대로 씁니다 (`crops.json` `season.harvest`, 평균 1). {{c.crops.filter(x => x.season).map(x => `${x.name} ${Object.entries(x.season.harvest).map(([mo, v]) => `${mo}월 ${f(v)}`).join(" · ")}`).join(", ")}}. 자료가 없는 작물은 수확 달이 3개 이상이면 가운데 달이 많고 처음·끝 달이 적습니다 (뾰족함 `seasonPeakiness` = {{c.farms.market.seasonPeakiness}}).
 - **그해 작황**: 작물·해마다 평균 1의 무작위 배수 (표준편차 {{c.farms.market.yearShockSd}}). **모든 농가에 같은 값**이 적용되므로, 내가 풍년이면 경쟁 농가도 풍년이고 시세가 내려갑니다.
 - 소수점 아래는 다음 날로 넘깁니다 (매일 정수 단위로 수확).
 
 ### 도매 시세 (시세 지수)
 
 ```
-오늘 시세 지수 = (오늘 전국 출하량 ÷ 평년 출하량) ^ (−{{c.farms.market.flexibility}}) × 하루 변동
+오늘 시세 지수 = 철 값(달) × 그해 작황 ^ (−{{c.farms.market.yearFlexibility}}) × (오늘 전국 출하량 ÷ 오늘 예상 출하량) ^ (−{{c.farms.market.flexibility}}) × 하루 변동
 ```
+- **철 값**: 자료가 있는 작물은 달별 경락가 비율 (`season.price`, 수확량으로 가중한 평균이 1). {{c.crops.filter(x => x.season).map(x => `${x.name} ${Object.entries(x.season.price).map(([mo, v]) => `${mo}월 ${f(v)}`).join(" · ")}`).join(", ")}}. 철 흐름은 물량보다 품종·시기가 만듭니다 (복숭아는 반입이 몰리는 7월이 가장 싸고, 늦은 품종이 나오는 9월이 가장 비쌈). 자료가 없는 작물은 수확기 곡선 ^ (−{{c.farms.market.flexibility}}).
+- **그해 작황**: 풍년이면 한 해 내내 값이 내려갑니다 (탄력 {{c.farms.market.yearFlexibility}}, 추정).
+- **며칠 사이 물량**: 공판장 자료(2024, 실제 4일 묶음)에서 며칠 사이 물량이 늘어도 값은 거의 안 움직였습니다. 그래서 탄력 {{c.farms.market.flexibility}}로 작게 둡니다.
 - 전국 출하량 = 경쟁 농가 풀(약 {{n(exR.farms.length)}}곳, 실제 농가의 1/1000)의 공판장 출하분 × 수확기 곡선 × 작황 + **전날 내가 공판장에 낸 물량**. 내가 많이 내면 다음 날 값이 내려갑니다.
-- 하루 변동: 표준편차 {{c.farms.market.dailyNoiseSd}}. 지수는 {{c.farms.market.minIndex}}~{{c.farms.market.maxIndex}} 사이로 자릅니다.
+- 하루 변동: 표준편차 {{c.farms.market.dailyNoiseSd}} (자료의 추세 대비 흔들림 0.09~0.13). 지수는 {{c.farms.market.minIndex}}~{{c.farms.market.maxIndex}} 사이로 자릅니다.
 - 소매 기준가(고객이 생각하는 값)는 지수의 {{c.farms.market.smoothingDays}}일 이동 평균을 씁니다. 도매는 매일 출렁이고 소매는 천천히 따라갑니다.
 - 제철이 아니면 지수는 1이고, 대신 제철 외 배수 {{eco.outOfSeasonPriceMultiplier}}를 씁니다 (09장).
 
@@ -156,8 +159,9 @@
 
 | 파일 · 필드 | 지금 값 | 뜻 |
 |---|---|---|
-| `farms.json` `market.flexibility` | {{c.farms.market.flexibility}} | 가격 신축성. 클수록 물량에 값이 크게 흔들림 |
-| `farms.json` `market.seasonPeakiness` | {{c.farms.market.seasonPeakiness}} | 수확기 곡선의 뾰족함 |
+| `crops.json` `season` | 위 | 공판장 자료의 달별 반입량·경락가 비율 (수확기 곡선과 철 값) |
+| `farms.json` `market.flexibility` · `yearFlexibility` | {{c.farms.market.flexibility}} · {{c.farms.market.yearFlexibility}} | 가격 신축성 (며칠 사이 물량, 그해 작황). 클수록 물량에 값이 크게 흔들림 |
+| `farms.json` `market.seasonPeakiness` | {{c.farms.market.seasonPeakiness}} | 자료 없는 작물의 수확기 곡선 뾰족함 |
 | `farms.json` `market.yearShockSd` | {{c.farms.market.yearShockSd}} | 해마다 작황 변동 |
 | `farms.json` `market.dailyNoiseSd` · `smoothingDays` | {{c.farms.market.dailyNoiseSd}} · {{c.farms.market.smoothingDays}}일 | 하루 변동, 소매 기준가 이동 평균 |
 | `auctions.json` `priceModel` | 비율 기본 {{m.auctions.priceModel.baseRate}} (작물별 cropRates), 변동 {{m.auctions.priceModel.sd}} | 경락가 |

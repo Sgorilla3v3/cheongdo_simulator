@@ -17,7 +17,8 @@
 관리분 경영비(달) = 1칸 경영비 × (1 − 수확 작업 비중) × 그 달 작업 비중 × 칸 수
 수확분 경영비 = 1칸 경영비 × 수확 작업 비중 ÷ 1칸 연 수량 × 수확 단위
 오늘 수확 = 칸 수 × 1칸 연 수량 ÷ (수확 달 수 × {{cal.daysPerMonth}}) × 수확기 곡선(달) × 작황(해) × (1 − 못 한 작업 비율)
-수확기 곡선(k번째 달, n달) = (1 + {{c.farms.market.seasonPeakiness}} × (1 − |2(k + 0.5)/n − 1|)) ÷ 평균      (n ≥ 3)
+수확기 곡선(달) = season.harvest[달] ÷ 평균      (자료 있는 작물)
+수확기 곡선(k번째 달, n달) = (1 + {{c.farms.market.seasonPeakiness}} × (1 − |2(k + 0.5)/n − 1|)) ÷ 평균      (자료 없는 작물, n ≥ 3)
 작황 = exp(N(−σ²/2, σ)),  σ = {{c.farms.market.yearShockSd}}
 ```
 
@@ -38,7 +39,9 @@ integer: true 이면 반올림              (예: 개발 기간 개월 수)
 ## 시세 (03)
 
 ```
-도매 시세 지수 = clamp((전국 출하 ÷ 평년 출하)^(−{{c.farms.market.flexibility}}) × exp(N(0, {{c.farms.market.dailyNoiseSd}})), {{c.farms.market.minIndex}}, {{c.farms.market.maxIndex}})
+도매 시세 지수 = clamp(철 값(달) × 작황^(−{{c.farms.market.yearFlexibility}}) × (전국 출하 ÷ 오늘 예상 출하)^(−{{c.farms.market.flexibility}}) × exp(N(0, {{c.farms.market.dailyNoiseSd}})), {{c.farms.market.minIndex}}, {{c.farms.market.maxIndex}})
+철 값(달) = season.price[달] ÷ Σ(season.price × season.harvest)/Σ season.harvest      (자료 없는 작물: 수확기 곡선^(−{{c.farms.market.flexibility}}))
+오늘 예상 출하 = 평년 출하 × 수확기 곡선 × 작황
 소매 기준가 = 기준가 × 시세 지수의 {{c.farms.market.smoothingDays}}일 지수 이동 평균      (제철 외: 기준가 × {{eco.outOfSeasonPriceMultiplier}})
 경락가 = 기준가 × 시세 지수 × 경락 비율(작물별, 기본 {{m.auctions.priceModel.baseRate}}) × 시장 값 배수(산지 공판장 1, 대구 북부 {{market("daegu_bukbu").priceMultiplier}}) × exp(N(0, {{m.auctions.priceModel.sd}}))
 공판장 순수취가 = 경락가 × (1 − 수수료) − 하차비 − {{m.auctions.transportPerUnitKm}} × 거리(km)

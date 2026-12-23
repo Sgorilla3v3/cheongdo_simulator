@@ -139,7 +139,8 @@
       { "id": "brand_identity", "startMonth": 1 },
       { "id": "gift_package", "startMonth": 3 }
     ],
-    "giftRetail": ["local_mart"],
+    "giftRetail": ["local_mart", "department_store", "big_mart"],
+    "giftCorporate": true,
     "giftSets": [
       { "crop": "bansi", "reserveUnits": 100 },
       { "crop": "peach" },

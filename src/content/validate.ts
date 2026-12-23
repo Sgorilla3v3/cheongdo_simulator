@@ -102,6 +102,12 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
         if (!m.pricing.giftSet?.retail.some((x) => x.buyer === b)) err(`시나리오: 선물 세트 납품 조건이 없는 유통업체 '${b}'`);
       }
       if (scenario.player.giftRetail.length && !scenario.player.giftSets.length) warn("시나리오: 선물 세트 작물(giftSets) 없이 납품 계약만 있음");
+      const pkg = scenario.player.giftPackage;
+      if (pkg !== "premium" && !m.pricing.giftSet?.packages[pkg]) err(`시나리오: 없는 선물 세트 포장 '${pkg}'`);
+      for (const b of scenario.player.giftRetail) {
+        const r = m.pricing.giftSet?.retail.find((x) => x.buyer === b);
+        if (r?.packages.length && !r.packages.includes(pkg)) err(`시나리오: '${b}'는 '${pkg}' 포장 선물 세트를 받지 않음`);
+      }
       if (scenario.player.giftSets.length && !m.pricing.giftSet) err("시나리오: 선물 세트를 골랐지만 pricing.json에 giftSet이 없음");
       if (pz.mode === "fixed" && pz.intel !== "gut") warn(`시나리오: 가격 고정 모드에서는 가격 정보 수준 '${pz.intel}'을 쓰지 않음`);
       for (const cp of scenario.player.campaigns) {
@@ -173,6 +179,12 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     for (const r of gs.retail) {
       if (!c.sellerTypes.some((x) => x.id === r.buyer && x.buyer)) err(`선물 세트 납품: 없는 유통업체 '${r.buyer}'`);
       for (const q of r.requires) if (!projIds.has(q)) err(`선물 세트 납품 ${r.buyer}: 없는 개발 사업 '${q}'`);
+      for (const q of r.packages) if (q !== "premium" && !gs.packages[q]) err(`선물 세트 납품 ${r.buyer}: 없는 포장 '${q}'`);
+    }
+    for (const [id, pk] of Object.entries(gs.packages)) {
+      for (const q of pk.requires ?? []) if (!projIds.has(q)) err(`선물 세트 포장 ${id}: 없는 개발 사업 '${q}'`);
+      for (const k of Object.keys(pk.attributeBonus ?? {})) if (!factorIdSet.has(k)) err(`선물 세트 포장 ${id}: 없는 결정 요인 '${k}'`);
+      if (!pk.verified) warn(`선물 세트 포장 ${id}: 값·상자 단가 미검증 추정치`);
     }
   }
   const shareSum = Object.values(c.economy.costShares).reduce((a, b) => a + b, 0);

@@ -24,7 +24,12 @@
 | 크기 등급 값 배수 | 복숭아 특대 {{f(m.grades.crops.peach.grades[0].priceFactor)}} ~ 소 {{f(m.grades.crops.peach.grades[3].priceFactor)}} | aT 산지공판장 청도농협 2024 | 같은 날 평균 대비 kg당 값. 반시는 크기 표시가 11%뿐 (미검증) |
 | 하루 등급 구성 흔들림 | 크기 점수 표준편차 {{m.grades.dailyScoreSd}} | 같은 자료 | 같은 출하자의 날마다 등급 구성 값 배수 (로그 표준편차 0.17) |
 | 선별 노동 · 등급 상품 값 · 등급 감점 | 단위당 {{m.grades.sorting.hoursPerUnit}}시간 · 등급 배수^{{m.grades.sorting.onlinePriceElasticity}} · {{m.grades.sorting.gapPerLogGrade}} × ln(보여 준 ÷ 받은) | 추정 | 온라인 크기별 상품 값으로 확인 필요 |
-| 시세 신축성 | {{c.farms.market.flexibility}} | 추정 | KAMIS 경락 자료로 맞출 예정 |
+| 시세 신축성 (며칠 사이) | {{c.farms.market.flexibility}} | 자료 | aT 공판장 2024, 실제 4일 묶음에서 물량 탄력 −0.19~+0.17, 달 단위 −0.07~−0.35 |
+| 시세 신축성 (그해 작황) | {{c.farms.market.yearFlexibility}} | 추정 | 한 해 자료로는 해마다의 반응을 볼 수 없음. 여러 해 자료로 맞출 예정 |
+| 철 곡선 (복숭아·반시·대추·미나리) | `crops.json` `season` | 자료 | aT 공판장 2024 달별 반입량·경락가 (복숭아·반시 청도농협, 대추·미나리 대구 북부) |
+| 하루 시세 흔들림 | {{c.farms.market.dailyNoiseSd}} | 자료 | 추세 대비 0.09~0.13 |
+| 공판장 하루 배정량 | 청도 {{n(market("saecheongdo").dailyCapKg)}}kg, 대구 {{n(market("daegu_bukbu").dailyCapKg)}}kg | 자료 | 청도농협 출하자 실제 하루 중간 300~415kg, 상위 10% 740~1,020kg × 게임 하루 4.3일 |
+| 간이 포장 선물 세트 | 값 × {{m.pricing.giftSet.packages.basic.priceMultiplier}}, 상자 {{won(m.pricing.giftSet.packages.basic.boxCost)}} | 추정 | 기성 과일 상자. 고급 인쇄 상자의 약 1/3 |
 | 경쟁 농가 풀 | 실제 농가 × 1/1000 | 추정 (구성) | 통계청 농림어업조사 작목별 농가 수 기반 |
 | 광고 단가 | 채널별 | 추정 | 네이버 쇼핑검색·인스타그램 공개 사례 범위 |
 | 지원사업 | 금액·조건 | 일부 확인 | 공고 기준 금액, 선정률은 추정 |

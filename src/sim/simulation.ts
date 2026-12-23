@@ -41,7 +41,7 @@ export interface DayRecord {
   variation?: Record<string, number>;
   development: { investment: number; started: string[]; finished: string[] };
   /** 선물 세트: 판 세트 수, 매출, 인쇄 주문한 상자 수, 남은 상자 */
-  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number; /** 선물 세트 납품: 발주, 납품, 반품, 못 채운 수량, 받은 돈 */ retailOrdered: number; retailDelivered: number; retailReturned: number; retailShort: number; retailRevenue: number; /** 기업 선물: 들어온 주문, 재고가 없어 못 받은 주문, 보낸 세트, 못 채운 세트, 받은 돈 */ corpOrders: number; corpDeclined: number; corpSets: number; corpShort: number; corpRevenue: number };
+  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 선물 상자 인쇄 주문 금액(현금), 쓴 상자 비용(경영비 포장비에 포함) */ boxPurchase: number; boxUsedCost: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number; /** 선물 세트 납품: 발주, 납품, 반품, 못 채운 수량, 받은 돈 */ retailOrdered: number; retailDelivered: number; retailReturned: number; retailShort: number; retailRevenue: number; /** 기업 선물: 들어온 주문, 재고가 없어 못 받은 주문, 보낸 세트, 못 채운 세트, 받은 돈 */ corpOrders: number; corpDeclined: number; corpSets: number; corpShort: number; corpRevenue: number };
   parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number; /** 나눠 담고 남아 버린 양 (kg) */ trimKg: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
@@ -190,7 +190,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     if (!projPlan.some((x) => x.id === id)) projPlan.push({ id, startMonth: 1, pj, started: -1, done: false });
   };
   wantedBrand.requires.forEach(need);
-  const GS = P.giftSet;
+  // 선물 세트: 고른 포장 단계의 값을 기본(고급) 포장 위에 덮어씀
+  const giftPkg = s.player.giftPackage;
+  const GS = P.giftSet && (giftPkg === "premium" ? P.giftSet : { ...P.giftSet, ...(P.giftSet.packages[giftPkg] ?? fail(`pricing.json giftSet.packages에 '${giftPkg}'가 없음`)) });
   if (s.player.giftSets.length) (GS ?? fail("pricing.json에 giftSet이 없음")).requires.forEach(need);
   const doneProjects = new Set<string>();
   const ready = (req: string[]) => req.every((r) => doneProjects.has(r));
@@ -224,6 +226,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   // 선물 세트 납품 계약 (백화점·마트): 발주(업체, 작물, 수량, 매장 판매가, 납품일)와 업체별 거래 중단 기한
   const giftRetailPlan = s.player.giftRetail.map((id) => {
     const r = GS?.retail.find((x) => x.buyer === id) ?? fail(`선물 세트 납품 조건이 없는 유통업체 '${id}'`);
+    if (r.packages.length && !r.packages.includes(giftPkg)) fail(`'${id}'는 '${giftPkg}' 포장 선물 세트를 받지 않음`);
     const st = c.sellerTypes.find((x) => x.id === id && x.buyer) ?? fail(`없는 유통업체 '${id}'`);
     return { r, b: st.buyer! };
   });
@@ -264,14 +267,19 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const CORP = s.player.giftCorporate ? GS?.corporate ?? fail("pricing.json giftSet.corporate가 없음") : undefined;
   const corpOrders: { crop: Crop; qty: number; price: number; shipDay: number; event: string }[] = [];
   const corpRepeat = new Map<string, number[]>();
-  /** 선물 상자 n개를 씀. 떨어지면 lotSize개씩 인쇄 주문 (그때 비용) */
+  /**
+   * 선물 상자 n개를 씀. 떨어지면 lotSize개씩 인쇄 주문 (그때 현금이 나감).
+   * 경영비(포장비)는 쓴 상자만큼 (소득조사 방식: 남은 상자는 재고)
+   */
   const useGiftBoxes = (rec: DayRecord, n: number, year: number) => {
     while (giftBoxStock < n) {
       giftBoxStock += GS!.lotSize; rec.gift.boxesOrdered += GS!.lotSize;
-      rec.cost.packaging += GS!.lotSize * GS!.boxCost;
+      rec.gift.boxPurchase += GS!.lotSize * GS!.boxCost;
       rec.support.subsidies += support.subsidy("packaging", GS!.lotSize * GS!.boxCost, 1, year);
     }
     giftBoxStock -= n;
+    rec.cost.packaging += n * GS!.boxCost;
+    rec.gift.boxUsedCost += n * GS!.boxCost;
   };
   /** 선물 세트용으로 붙잡아 둔 저장 물량: 다음 선물 시즌이 저장 기간 안에 오면 공판장·일반 상품으로 풀지 않음 */
   let giftHoldOf = (_cropId: string) => 0;
@@ -367,7 +375,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
       priceLift: {}, accounts: {}, accountSuspended: 0,
       development: { investment: 0, started: [], finished: [] },
-      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, preorders: 0, preorderShipped: 0, cancelled: 0, retailOrdered: 0, retailDelivered: 0, retailReturned: 0, retailShort: 0, retailRevenue: 0, corpOrders: 0, corpDeclined: 0, corpSets: 0, corpShort: 0, corpRevenue: 0 },
+      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, boxPurchase: 0, boxUsedCost: 0, preorders: 0, preorderShipped: 0, cancelled: 0, retailOrdered: 0, retailDelivered: 0, retailReturned: 0, retailShort: 0, retailRevenue: 0, corpOrders: 0, corpDeclined: 0, corpSets: 0, corpShort: 0, corpRevenue: 0 },
       parcel: { boxes: 0, cold: 0, tiers: {}, trimKg: 0, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0, rebate: 0,
@@ -785,7 +793,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 선물 세트 발주: 선물 시즌 첫날 leadDays일 전. 그날까지 버틸 재고(예약 제외) 안에서 수량을 받고 그만큼 묶어 둠
     if (GS && ready(GS.requires)) for (const plan of giftRetailPlan) {
       const ga = acct(`gift:${plan.r.buyer}`, plan.r.setsPerSeason * giftEvents.length);
-      if (ga.suspendedUntil > day || stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || (player.attributes[QI] ?? 0) < plan.b.minQuality || !ready(plan.r.requires)) continue;
+      // 입점 품질 심사는 선물 세트 상품으로 (평소 품질 + 선물 포장 가산)
+      const giftQuality = (player.attributes[QI] ?? 0) + (GS.attributeBonus.quality ?? 0);
+      if (ga.suspendedUntil > day || stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || giftQuality < plan.b.minQuality - 1e-9 || !ready(plan.r.requires)) continue;
       for (const e of giftEvents) {
         const d = dateOf(cal, day + plan.r.leadDays);
         if (d.month !== e.month || d.day !== e.days[0]) continue;
@@ -1054,7 +1064,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       // 저장 물량: 제철 뒤까지 버틸 수 있고 시세가 아주 높지 않으면 붙잡아 둠. 아니면 상하기 전에 나눠서 풂
       const crop = crops.get(cropId)!;
       const storedLeft = inv.storedDaysLeft(cropId, day);
-      const stored = inv.stored(cropId) - Math.max(giftHoldOf(cropId), Math.ceil(reservedOf(cropId)));
+      // 내 선물 세트용 보관분과 업체·기업 발주로 묶인 물량은 따로 (겹치지 않음)
+      const stored = Math.max(0, inv.stored(cropId) - giftHoldOf(cropId) - Math.ceil(reservedOf(cropId)));
       const seasonLeft = daysToSeasonEnd(crop, date.month, date.day);
       const peakLeft = inv.storedPeakDaysLeft(cropId, day);
       // 제철 뒤 하루에 팔 수 있는 양 (제철 뒤에 여는 공판장 배정량 합). 이걸 넘게 붙잡아 두면 제철 뒤에 산지유통인에게 헐값으로 넘어감
@@ -1138,7 +1149,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 수수료·물류비는 정산액에서 빠지고, 감가상각과 자가노동비는 현금이 나가지 않음
     const k = rec.cost;
     cash += rec.cashIn + sp.stipend + sp.subsidies + sp.loanIn
-      - rec.storage.investment - rec.development.investment - (k.operating + k.seasonalLabor + k.dayLabor + k.subscriptions + k.storagePower + k.refunds + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
+      - rec.storage.investment - rec.development.investment - rec.gift.boxPurchase + rec.gift.boxUsedCost - (k.operating + k.seasonalLabor + k.dayLabor + k.subscriptions + k.storagePower + k.refunds + k.packaging + k.shipping + k.marketing + k.landRent + k.overhead + sp.interest + sp.principal);
     rec.cash = cash;
     rec.pricing.brandEquity = brandEquity;
     rec.priceLift = Object.fromEntries(market.lift);
