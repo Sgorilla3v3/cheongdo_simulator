@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "manual": "tsx tools/manual.ts",
-    "fetch-auction": "tsx tools/fetch-auction.ts"
+    "fetch-auction": "tsx tools/fetch-auction.ts",
+    "fetch-origin": "tsx tools/fetch-origin.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

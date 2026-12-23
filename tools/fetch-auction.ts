@@ -167,7 +167,10 @@ const AUTO_ITEMS: Record<string, { exact: string[]; contains: string[] }> = {
   대추: { exact: [], contains: ["대추"] },
   미나리: { exact: [], contains: ["미나리"] },
 };
-const matchItem = (r: Row) => Object.entries(AUTO_ITEMS).find(([, w]) => [r.gds_mclsf_nm ?? "", r.gds_sclsf_nm ?? ""].some((nm) =>
+/** 이름에 관심 품목 말이 들어 있어도 다른 작물인 것 (대추방울토마토, 양미나리=셀러리, 향미나리=파세리) */
+const NOT_ITEM = /방울토마토|대추방울|셀러리|파세리|양미나리|향미나리|감귤|감자/;
+const matchItem = (r: Row) => [r.gds_mclsf_nm ?? "", r.gds_sclsf_nm ?? ""].some((nm) => NOT_ITEM.test(nm)) ? undefined
+  : Object.entries(AUTO_ITEMS).find(([, w]) => [r.gds_mclsf_nm ?? "", r.gds_sclsf_nm ?? ""].some((nm) =>
   w.exact.includes(nm.trim()) || w.contains.some((x) => nm.includes(x))));
 /** 품목마다 거래가 많은 날 (코드 찾기용) */
 const SAMPLE_DAYS = ["2025-10-15", "2025-07-25", "2025-03-14"];
