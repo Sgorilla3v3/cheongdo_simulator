@@ -8,6 +8,9 @@
 | 전국 공영도매시장 정산정보 (15141809) | `npm run fetch-auction -- auto --push` | `data/auction/` | `katSale/` |
 | 전국 산지공판장 거래정보 (15156054) | `npm run fetch-origin -- auto --push` | `data/origin/` | `originTrialHall/` |
 
+**받을 기간**: 실행하면 연도를 물어봅니다. `2025` · `2024-2025` · `2025-03~2025-06`처럼 입력하고, Enter만 누르면 2024년입니다. 묻지 않게 하려면 `--years 2024-2025`를 붙입니다. 이미 받은 날짜는 건너뛰고, 어제까지만 받습니다.
+`fetch-auction`은 지난번에 고른 시장·품목(`data/auction/auto-choice.txt`)을 다시 씁니다. 새로 고르려면 `--rediscover`.
+
 하루 호출 한도는 **API마다 따로** 셉니다 (키가 같아도). 개발계정 기준 공영도매시장 10,000건.
 
 ## 1. 전국 공영도매시장 정산정보 (`katSale`)

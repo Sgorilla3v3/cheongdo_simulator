@@ -8,7 +8,7 @@
  * 그래서 시장 × 하루씩 부릅니다.
  *
  *   # 한 번에 (추천): 인증키를 물어보고, 시장·품목 코드를 찾아 2024~2025년을 받고, GitHub에 올림
- *   npm run fetch-auction -- auto --push
+ *   npm run fetch-auction -- auto --push        # 받을 연도를 물어봄 (Enter = 2024). --years 2024-2025 로 바로 줄 수도 있음
  *
  *   # 1) 코드 찾기: 후보 시장 코드마다 그날 자료를 받아, 자료가 있는 시장과 품목 코드표를 만듦 (감·복숭아·대추·미나리 줄을 보여 줌)
  *   DATA_GO_KR_KEY=... npm run fetch-auction -- discover 2025-10-15
@@ -176,7 +176,24 @@ const matchItem = (r: Row) => [r.gds_mclsf_nm ?? "", r.gds_sclsf_nm ?? ""].some(
 const SAMPLE_DAYS = ["2025-10-15", "2025-07-25", "2025-03-14"];
 
 /** 한 번에: 시장·품목 코드를 찾고 기간 자료를 받은 뒤 (원하면) GitHub에 올림 */
-async function auto(from: string, to: string, topMarkets: number, push: boolean) {
+/** 쓸 품목 코드 (이름이 비슷한 다른 작물 0806·1304·1308 제외) */
+const GOOD_ITEMS = new Set(["0604", "0605", "0606", "0702", "0712", "1009"]);
+
+async function auto(from: string, to: string, topMarkets: number, push: boolean, rediscover: boolean) {
+  const choicePath = join(OUT, "auto-choice.txt");
+  if (!rediscover && existsSync(choicePath)) {
+    // 지난번에 고른 시장·품목을 그대로 씀 (코드 찾기 호출을 아낌). 다시 고르려면 --rediscover
+    const txt = readFileSync(choicePath, "utf8");
+    const line = (k: string) => (txt.match(new RegExp(`^${k}: (.*)$`, "m"))?.[1] ?? "").split(",").filter(Boolean);
+    const codes = line("품목").filter((c) => GOOD_ITEMS.has(c)), markets = line("시장");
+    if (codes.length && markets.length) {
+      console.log(`지난번에 고른 시장 ${markets.join(",")} · 품목 ${codes.join(",")} 로 받습니다 (다시 고르려면 --rediscover)`);
+      try { await fetchRange(codes, markets, from, to); }
+      catch (e) { console.error(`\n멈춤: ${(e as Error).message}\n받은 만큼은 저장했습니다. 한도 때문이면 내일 같은 명령으로 이어 받습니다.`); }
+      if (push) gitPush();
+      return;
+    }
+  }
   console.log(`[1/3] 자료가 있는 시장 찾기 (${SAMPLE_DAYS[0]})`);
   const first = await discover(SAMPLE_DAYS[0]!, CANDIDATE_MARKETS);
   const live = [...new Set(first.map((r) => r.whsl_mrkt_cd!))];
@@ -203,13 +220,16 @@ async function auto(from: string, to: string, topMarkets: number, push: boolean)
   writeFileSync(join(OUT, "auto-choice.txt"), `품목: ${codes.join(",")}\n시장: ${markets.join(",")}\n기간: ${from} ~ ${to}\n${[...items].map(([k, v]) => `${k} ${v}`).join("\n")}\n${markets.map((m) => `${m} ${names.get(m)}`).join("\n")}\n`);
   if (!codes.length) { console.error("관심 품목 코드를 못 찾았습니다. 코드표(data/auction/codes-*.csv)를 보고 fetch 명령으로 직접 받아 주세요."); process.exit(1); }
   console.log(`\n[3/3] ${from} ~ ${to} 받기 (예상 호출 약 ${Math.round(daysBetween(from, to) * 6 / 7 * markets.length * codes.length).toLocaleString()}건, 하루 한도 10,000건. 한도에 닿으면 내일 같은 명령으로 이어 받음)`);
-  await fetchRange(codes, markets, from, to);
+  try { await fetchRange(codes.filter((c) => GOOD_ITEMS.has(c)), markets, from, to); }
+  catch (e) { console.error(`\n멈춤: ${(e as Error).message}\n받은 만큼은 저장했습니다. 한도 때문이면 내일 같은 명령으로 이어 받습니다.`); }
   if (push) gitPush();
   else console.log("\nGitHub에 올리려면: git add data/auction && git commit -m \"공판장 경락 자료\" && git push");
 }
 const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000 + 1;
 
 function gitPush() {
+  const changed = execFileSync("git", ["status", "--porcelain", "data/auction"], { cwd: join(import.meta.dirname, ".."), encoding: "utf8" }).trim();
+  if (!changed) { console.log("올릴 새 자료가 없어 push하지 않았습니다."); return; }
   const git = (...a: string[]) => execFileSync("git", a, { stdio: "inherit", cwd: join(import.meta.dirname, "..") });
   try {
     git("add", "data/auction");
@@ -273,11 +293,37 @@ async function fetchRange(items: string[], markets: string[], from: string, to: 
   console.log(`이번에 받은 (날짜·시장·품목) ${days}건, kg 아님·정정 거래 ${skipped}행 제외`);
 }
 
+/** 받을 기간 고르기: --year 2025 · --years 2024-2025 · --from/--to, 없으면 물어봄 (Enter = 기본값) */
+async function pickRange(args: string[], def: string): Promise<{ from: string; to: string }> {
+  const opt = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
+  const yesterday = new Date(Date.now() - 86_400_000 + 9 * 3_600_000).toISOString().slice(0, 10);
+  const clamp = (d: string) => (d > yesterday ? yesterday : d);
+  if (opt("from") || opt("to")) return { from: opt("from") ?? "2024-01-01", to: clamp(opt("to") ?? yesterday) };
+  let ans = opt("years") ?? opt("year");
+  if (!ans && process.stdin.isTTY) {
+    const { createInterface } = await import("node:readline/promises");
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    ans = (await rl.question(`받을 연도를 입력하세요 (예: 2025 · 2024-2025 · 2025-03~2025-06, Enter = ${def}): `)).trim();
+    rl.close();
+  }
+  ans = ans || def;
+  const m = ans.match(/^(\d{4})(?:-(\d{2}))?\s*(?:[-~]\s*(\d{4})(?:-(\d{2}))?)?$/);
+  if (!m) { console.error(`기간을 알아듣지 못했습니다: ${ans}`); process.exit(1); }
+  const [, y1, m1, y2, m2] = m;
+  const endOfMonth = (y: string, mo: string) => new Date(Date.UTC(Number(y), Number(mo), 0)).toISOString().slice(0, 10);
+  const from = `${y1}-${m1 ?? "01"}-01`;
+  const to = y2 ? (m2 ? endOfMonth(y2, m2) : `${y2}-12-31`) : m1 ? endOfMonth(y1!, m1) : `${y1}-12-31`;
+  const r = { from, to: clamp(to) };
+  if (r.from > r.to) { console.error(`받을 수 있는 날짜가 없습니다 (${r.from} ~ ${r.to}). 어제까지만 받을 수 있습니다.`); process.exit(1); }
+  console.log(`기간: ${r.from} ~ ${r.to}`);
+  return r;
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const opt = (name: string) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined; };
 const list = (name: string) => (opt(name) ?? "").split(",").filter(Boolean);
 if (cmd === "discover") await discover(rest[0] && !rest[0].startsWith("--") ? rest[0] : "2025-10-15", list("markets").length ? list("markets") : CANDIDATE_MARKETS);
-else if (cmd === "auto") await auto(opt("from") ?? "2024-01-01", opt("to") ?? "2025-12-31", Number(opt("top") ?? 3), rest.includes("--push"));
+else if (cmd === "auto") { const r = await pickRange(rest, "2024"); await auto(r.from, r.to, Number(opt("top") ?? 3), rest.includes("--push"), rest.includes("--rediscover")); }
 else if (cmd === "fetch") {
   if (!list("items").length || !list("markets").length || !opt("from") || !opt("to")) { console.error("예: npm run fetch-auction -- fetch --markets 110001,220001 --items 0602 --from 2024-01-01 --to 2024-12-31"); process.exit(1); }
   await fetchRange(list("items"), list("markets"), opt("from")!, opt("to")!);

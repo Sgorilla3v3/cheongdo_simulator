@@ -4,8 +4,8 @@
  * 청도 농협 공판장처럼 도매시장 밖 산지공판장의 경매 한 건 단위 자료입니다. 내 컴퓨터에서 실행합니다 (해외 IP 차단).
  * 인증키는 저장소 폴더 .env의 DATA_GO_KR_ORIGIN_KEY (비우면 DATA_GO_KR_KEY).
  *
- *   npm run fetch-origin -- auto --push                 # 2024년, 청도 공판장을 찾아 받고 GitHub에 올림
- *   npm run fetch-origin -- auto --from 2025-01-01 --to 2025-12-31 --push
+ *   npm run fetch-origin -- auto --push                 # 받을 연도를 물어봄 (Enter = 2024). 청도 공판장 3곳을 받고 GitHub에 올림
+ *   npm run fetch-origin -- auto --years 2024-2025 --push   # 묻지 않고 바로
  *   npm run fetch-origin -- auto --halls 6228200903,... --push   # 공판장 코드를 직접 줄 때
  *
  * 명세서(첨부 xlsx): 서비스 URL .../originTrialHall/dealings, 정산일자(YYYYMMDD)와 공판장코드 필수.
@@ -197,10 +197,36 @@ function gitPush() {
   }
 }
 
+/** 받을 기간 고르기: --year 2025 · --years 2024-2025 · --from/--to, 없으면 물어봄 (Enter = 기본값) */
+async function pickRange(args: string[], def: string): Promise<{ from: string; to: string }> {
+  const opt = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
+  const yesterday = new Date(Date.now() - 86_400_000 + 9 * 3_600_000).toISOString().slice(0, 10);
+  const clamp = (d: string) => (d > yesterday ? yesterday : d);
+  if (opt("from") || opt("to")) return { from: opt("from") ?? "2024-01-01", to: clamp(opt("to") ?? yesterday) };
+  let ans = opt("years") ?? opt("year");
+  if (!ans && process.stdin.isTTY) {
+    const { createInterface } = await import("node:readline/promises");
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    ans = (await rl.question(`받을 연도를 입력하세요 (예: 2025 · 2024-2025 · 2025-03~2025-06, Enter = ${def}): `)).trim();
+    rl.close();
+  }
+  ans = ans || def;
+  const m = ans.match(/^(\d{4})(?:-(\d{2}))?\s*(?:[-~]\s*(\d{4})(?:-(\d{2}))?)?$/);
+  if (!m) { console.error(`기간을 알아듣지 못했습니다: ${ans}`); process.exit(1); }
+  const [, y1, m1, y2, m2] = m;
+  const endOfMonth = (y: string, mo: string) => new Date(Date.UTC(Number(y), Number(mo), 0)).toISOString().slice(0, 10);
+  const from = `${y1}-${m1 ?? "01"}-01`;
+  const to = y2 ? (m2 ? endOfMonth(y2, m2) : `${y2}-12-31`) : m1 ? endOfMonth(y1!, m1) : `${y1}-12-31`;
+  const r = { from, to: clamp(to) };
+  if (r.from > r.to) { console.error(`받을 수 있는 날짜가 없습니다 (${r.from} ~ ${r.to}). 어제까지만 받을 수 있습니다.`); process.exit(1); }
+  console.log(`기간: ${r.from} ~ ${r.to}`);
+  return r;
+}
+
 const args = process.argv.slice(2);
 const opt = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
-if (args[0] !== "auto") { console.error("명령: auto [--from 2024-01-01 --to 2024-12-31 --halls 코드,코드 --push]"); process.exit(1); }
-const from = opt("from") ?? "2024-01-01", to = opt("to") ?? "2024-12-31";
+if (args[0] !== "auto") { console.error("명령: auto [--year 2025 | --years 2024-2025 | --from 2024-01-01 --to 2024-12-31] [--halls 코드,코드] [--push]"); process.exit(1); }
+const { from, to } = await pickRange(args, "2024");
 let halls = (opt("halls") ?? "").split(",").filter(Boolean);
 mkdirSync(OUT, { recursive: true });
 let api: Api | undefined;
