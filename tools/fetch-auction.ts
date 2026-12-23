@@ -57,9 +57,18 @@ async function askHidden(question: string): Promise<string> {
     process.stdin.on("data", onData);
   });
 }
-const key = process.env.DATA_GO_KR_KEY || await askHidden("공공데이터포털 인증키(Decoding)를 붙여 넣고 Enter (화면에 안 보임): ");
+// 저장소 폴더의 .env 파일 (DATA_GO_KR_KEY=인증키 한 줄). .gitignore에 있어 GitHub에 올라가지 않음
+const ENV_FILE = join(import.meta.dirname, "..", ".env");
+if (!process.env.DATA_GO_KR_KEY && existsSync(ENV_FILE)) {
+  for (const line of readFileSync(ENV_FILE, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const m = line.match(/^\s*DATA_GO_KR_KEY\s*=\s*["']?([^"'\s]+)["']?\s*$/);
+    if (m) process.env.DATA_GO_KR_KEY = m[1];
+  }
+  if (!process.env.DATA_GO_KR_KEY) console.warn(`${ENV_FILE}에 DATA_GO_KR_KEY=... 줄이 없습니다.`);
+}
+const key = process.env.DATA_GO_KR_KEY || await askHidden("공공데이터포털 인증키(Decoding)를 붙여 넣고 Enter (화면에 안 보임, 안 되면 .env 파일을 쓰세요): ");
 if (!key) {
-  console.error("인증키가 없습니다. 환경변수 DATA_GO_KR_KEY로 넣거나, 터미널에서 실행해 물어볼 때 붙여 넣어 주세요.");
+  console.error(`인증키가 없습니다. 저장소 폴더에 .env 파일을 만들고 한 줄 적어 주세요: DATA_GO_KR_KEY=인증키\n  (${ENV_FILE})`);
   process.exit(1);
 }
 
