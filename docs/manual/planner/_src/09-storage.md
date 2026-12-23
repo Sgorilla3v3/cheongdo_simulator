@@ -57,7 +57,7 @@
 `- 저온저장고: 실제 ${coldDays}일 = **${g(coldDays)}게임일** (온도가 일정해 달과 무관), 예냉 후 넣으면 × ${pre.storedBonus}. 최상품은 그중 ${pct(cold.peakShare)}`,
 `- CA 저장고: 실제 ${storageDays(eq("ca_storage"), b)}일 = ${g(storageDays(eq("ca_storage"), b))}게임일`,
 `- 반시 제철은 ${b.harvestMonths.join("·")}월(${b.harvestMonths.length * cal.daysPerMonth}게임일). 저장고에는 **제철이 끝난 뒤까지 버틸 때만** 넣으므로, 저온저장고(${g(coldDays * pre.storedBonus)}게임일, 예냉 포함)에는 제철이 ${Math.floor(coldDays * pre.storedBonus / perGameDay)}게임일 이하로 남은 날, 곧 ${(() => { const left = b.harvestMonths.length * cal.daysPerMonth - Math.floor(coldDays * pre.storedBonus / perGameDay); const mo = b.harvestMonths[Math.floor(left / cal.daysPerMonth)]; return `${mo}월 ${left % cal.daysPerMonth + 1}일`; })()}부터 수확한 상자만 들어갑니다. 그 전 수확분은 상온(또는 예냉)으로 제철 안에 팝니다.`,
-`- 12월에 풀면 기준가 ${won(b.basePrice)} × ${eco.outOfSeasonPriceMultiplier} = ${won(b.basePrice * eco.outOfSeasonPriceMultiplier)} 기준으로 팝니다. 대구 도매시장 경락 기대가는 × ${arate("bansi")} = ${won(b.basePrice * eco.outOfSeasonPriceMultiplier * arate("bansi"))}`,
+`- 12월에 풀면 기준가 ${won(b.basePrice)} × ${eco.outOfSeasonPriceMultiplier} = ${won(b.basePrice * eco.outOfSeasonPriceMultiplier)} 기준으로 팝니다. 대구 도매시장 경락 기대가는 × 경락 비율 ${arate("bansi")} × 대구 북부 값 배수 ${market("daegu_bukbu").priceMultiplier} = ${won(b.basePrice * eco.outOfSeasonPriceMultiplier * arate("bansi") * market("daegu_bukbu").priceMultiplier)}`,
 `- 2년 차 수확기 반시 시세 지수는 풍년(작황 × ${f(yearShock("bansi", 2))})이라 평균 ${f((() => { const xs = exR.days.slice(84).filter(d => b.harvestMonths.includes(d.month)).map(d => d.marketIndex.bansi); return xs.reduce((a, x) => a + x, 0) / xs.length; })())}. 같은 상자를 수확기에 팔았을 때보다 상자당 경락 기대가가 약 ${won(b.basePrice * arate("bansi") * (eco.outOfSeasonPriceMultiplier - (() => { const xs = exR.days.slice(84).filter(d => b.harvestMonths.includes(d.month)).map(d => d.marketIndex.bansi); return xs.reduce((a, x) => a + x, 0) / xs.length; })()))} 높습니다.`,
 ].join("\n"); })()}}
 
@@ -93,7 +93,7 @@
 |---|---|---|
 | `storage.json` `equipment[]` | 위 표 | 종류, 용량, 기본 배수, 예냉 보너스, 최상품 비율, 작물별 기간, 설치비, 내용연수, 보조율, 전기료 |
 | `economy.json` `outOfSeasonPriceMultiplier` | {{eco.outOfSeasonPriceMultiplier}} | 제철 외 가격 |
-| `auctions.json` `daegu_bukbu` | 12개월, 수수료 {{pct(market("daegu_bukbu").feeRate)}} | 제철 외 도매 출구 |
+| `auctions.json` `daegu_bukbu` | 12개월, 수수료 {{pct(market("daegu_bukbu").feeRate)}}, 값 배수 {{market("daegu_bukbu").priceMultiplier}} | 제철 외 도매 출구 |
 | 시나리오 `storage.equipment[]` | | 장비, 대수, 설치 달, 보조 여부 |
 | 시나리오 `storage.fillBelowIndex` · `releaseAboveIndex` | {{exS.player.storage.fillBelowIndex}} · {{exS.player.storage.releaseAboveIndex}} | 넣는 기준, 제철 중 푸는 기준 |
 

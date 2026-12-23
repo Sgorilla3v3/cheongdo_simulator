@@ -1,6 +1,6 @@
 import type { Content, FunnelStageId, Marketing, Scenario, Stage } from "../content/schema.ts";
 import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisition.ts";
-import { auctionPrice, auctionRate, bulkFactor, openAuctionMarkets, collectorPrice } from "./auction.ts";
+import { auctionPrice, auctionRate, expectedAuctionPrice, bulkFactor, openAuctionMarkets, collectorPrice } from "./auction.ts";
 import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
 import { Inventory, storageDays, arrivalValue, type TakenPart } from "./inventory.ts";
@@ -879,7 +879,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const idx = (inSeason(crop, date.month) ? market.index.get(cropId) ?? 1 : eco.outOfSeasonPriceMultiplier) * market.liftOf(cropId);
       // 공판장: 열려 있는 곳마다 하루 배정량(kg)까지. 많이 낼수록 그날 내 경락가가 깎임
       for (const mk of s.player.sales.useAuction ? openAuctionMarkets(m.auctions, crop, date.month, idx) : []) {
-        const exp = crop.basePrice * idx * auctionRate(m.auctions, crop);
+        const exp = expectedAuctionPrice(m.auctions, crop, idx, mk);
         const perUnitHandling = mk.handlingPerUnit + m.auctions.transportPerUnitKm * mk.distanceKm;
         const key = `${mk.id}|${cropId}`;
         const unitKg = crop.farming?.unitKg ?? 1;
@@ -890,7 +890,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           sell: (id, qty) => {
             const before = auctionUsed.get(key) ?? 0;
             auctionUsed.set(key, before + qty);
-            const price = Math.round(auctionPrice(m.auctions, crop, idx, rng.auction) * bulkFactor(mk, before, qty, capUnits));
+            const price = Math.round(auctionPrice(m.auctions, crop, idx, rng.auction, mk) * bulkFactor(mk, before, qty, capUnits));
             auctionYesterday.set(id, (auctionYesterday.get(id) ?? 0) + qty);
             for (const part of takeInv(id, qty)) {
               const gross = part.qty * Math.round(price * part.value);

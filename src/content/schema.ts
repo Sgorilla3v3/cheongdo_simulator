@@ -488,6 +488,8 @@ export const AuctionsSchema = z.object({
     dailyCapKg: z.number().min(0).optional(),
     /** 하루 배정량을 다 채우면 내 경락가가 이 비율만큼 떨어짐 (한 번에 많이 내면 값이 깎임). 채운 비율에 비례 */
     bulkDiscount: Unit01.default(0),
+    /** 시장 값 배수: 경락 비율(산지 공판장 기준)에 곱함. 대도시 도매시장은 산지 공판장보다 높음 */
+    priceMultiplier: z.number().positive().default(1),
   })),
 });
 

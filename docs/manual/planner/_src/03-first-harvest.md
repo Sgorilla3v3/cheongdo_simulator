@@ -29,7 +29,7 @@
 ### 공판장 경락가
 
 ```
-경락 기대가 = 기준가 × 시세 지수 × 경락 비율 (작물별, 복숭아 {{arate("peach")}} · 반시 {{arate("bansi")}} · 그 밖 {{m.auctions.priceModel.baseRate}})
+경락 기대가 = 기준가 × 시세 지수 × 경락 비율 (작물별, 복숭아 {{arate("peach")}} · 반시 {{arate("bansi")}} · 그 밖 {{m.auctions.priceModel.baseRate}}) × 시장 값 배수 (산지 공판장 1, 대구 북부 {{market("daegu_bukbu").priceMultiplier}})
 오늘 경락가 = 경락 기대가 × 하루 변동 (표준편차 {{m.auctions.priceModel.sd}}, 품위·경매 분위기)
 내 손에 남는 값 = 경락가 × (1 − 수수료) − 하차비 − 운송비(단위당 {{m.auctions.transportPerUnitKm}}원 × 거리)
 ```

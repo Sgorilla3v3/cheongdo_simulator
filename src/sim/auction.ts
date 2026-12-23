@@ -6,20 +6,20 @@ export function auctionRate(a: Auctions, crop: Crop | string): number {
   return a.priceModel.cropRates[typeof crop === "string" ? crop : crop.id]?.rate ?? a.priceModel.baseRate;
 }
 
-/** 공판장 경락가 기대값 = 기준가 × 도매 시세 지수 × 산지 경락 비율 */
-export function expectedAuctionPrice(a: Auctions, crop: Crop, marketIndex: number): number {
-  return crop.basePrice * marketIndex * auctionRate(a, crop);
+/** 공판장 경락가 기대값 = 기준가 × 도매 시세 지수 × 산지 경락 비율 × 시장 값 배수 (시장을 안 주면 산지 공판장 기준) */
+export function expectedAuctionPrice(a: Auctions, crop: Crop, marketIndex: number, mk?: AuctionMarket): number {
+  return crop.basePrice * marketIndex * auctionRate(a, crop) * (mk?.priceMultiplier ?? 1);
 }
 
 /** 오늘 경락가: 기대값 × 하루 변동 (품위·경매 분위기) */
-export function auctionPrice(a: Auctions, crop: Crop, marketIndex: number, rng: Rng): number {
-  return Math.max(0, Math.round(expectedAuctionPrice(a, crop, marketIndex) * Math.max(0.3, rng.normal(1, a.priceModel.sd))));
+export function auctionPrice(a: Auctions, crop: Crop, marketIndex: number, rng: Rng, mk?: AuctionMarket): number {
+  return Math.max(0, Math.round(expectedAuctionPrice(a, crop, marketIndex, mk) * Math.max(0.3, rng.normal(1, a.priceModel.sd))));
 }
 
 /** 오늘 이 작물을 받는 공판장 전부 (순수취가 높은 순) */
 /** 공판장에 1단위를 낼 때 기대 순수취가 = 경락 기대가 × (1 − 수수료) − 하차비 − 운송비 */
 export function auctionNet(a: Auctions, mk: AuctionMarket, crop: Crop, marketIndex = 1): number {
-  return expectedAuctionPrice(a, crop, marketIndex) * (1 - mk.feeRate) - mk.handlingPerUnit - a.transportPerUnitKm * mk.distanceKm;
+  return expectedAuctionPrice(a, crop, marketIndex, mk) * (1 - mk.feeRate) - mk.handlingPerUnit - a.transportPerUnitKm * mk.distanceKm;
 }
 
 /**
