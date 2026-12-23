@@ -100,5 +100,5 @@
 | 16:55 | – | 경쟁 농가 선물 세트 자격: 직거래 업력 3년 이상 · 품질 0.7 이상 (농가 수 약 120 → 57~91곳) | DESIGN 10-28 |
 | 16:58 | – | 시나리오 보고서 도구 `npm run report` (`docs/reports/`) | docs/reports/README.md |
 | 17:05 | – | 보고서로 찾은 문제 고침: 선물 필요도가 시즌 끝에 버려지던 것을 확률 구매로 (선물 구매 약 3배) | DESIGN 10-28 |
-| 17:12 | – | 시나리오 보고서 만듦: orchard, orchard-gift (2년, 시드 42·7·99) | docs/reports/20261223-0811_orchard.md, docs/reports/20261223-0811_orchard-gift.md |
-| 17:20 | – | 문서 점검 반영: ROADMAP(갱신 시각·상태·2-0f~h·문서 점검 표, 겹치는 옛 목록 정리), DESIGN(10장 일시, 2-1·5-2·11장), README, CLAUDE.md(작업 기록 규칙), OVERVIEW, 계획 노트 상태 줄, 기획자 노트 07장 | ROADMAP "문서 점검" 표 |
+| 17:12 | `3ee1c32` | 시나리오 보고서 만듦: orchard, orchard-gift (2년, 시드 42·7·99) | docs/reports/20261223-0811_orchard.md, docs/reports/20261223-0811_orchard-gift.md |
+| 17:15 | `3ee1c32` | 문서 점검 반영: ROADMAP(갱신 시각·상태·2-0f~h·문서 점검 표, 겹치는 옛 목록 정리), DESIGN(10장 일시, 2-1·5-2·11장), README, CLAUDE.md(작업 기록 규칙), OVERVIEW, 계획 노트 상태 줄, 기획자 노트 07장 | ROADMAP "문서 점검" 표 |
