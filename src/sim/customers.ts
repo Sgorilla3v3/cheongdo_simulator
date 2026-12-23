@@ -21,8 +21,6 @@ export interface Customer extends Buyer {
   acquiredDay: number;
   stage: FunnelStageId;
   need: Float64Array;
-  /** 선물할 필요도 (선물 시즌에만 쌓임, 1이 되면 선물을 하나 삼). 자기가 먹을 필요도(need)와 따로 */
-  giftNeed: Float64Array;
   relation: Map<string, number>; // 판매자 id → 관계 점수
   /** 가입한 고객 관리 채널 (economy.crm.channels id) */
   crm: Set<string>;
@@ -73,7 +71,7 @@ export function createCustomer(
   return {
     ...traits(c, persona, pi, r),
     id, regionIndex, acquiredBy, acquiredDay: day, stage,
-    need, giftNeed: new Float64Array(c.categories.length), relation: new Map(), crm: new Set(),
+    need, relation: new Map(), crm: new Set(),
     orders: 0, spend: 0, lastOrderDay: day, satisfaction: 0.6, lastPaid: new Map(),
   };
 }

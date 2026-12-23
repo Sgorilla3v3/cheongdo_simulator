@@ -250,8 +250,10 @@ export const FarmerPersonaSchema = z.object({
     attributes: z.record(z.string(), Unit01),
     exposure: Unit01,
     customerShippingFee: z.number().min(0),
+    /** 직거래(온라인) 판매 업력, 년 (시뮬레이션 시작 때). 선물 세트 자격에 씀 */
+    yearsSelling: Dist.optional(),
     /**
-     * 선물 시즌에 선물 세트를 내는가 (구매 목적 분리, DESIGN 10-27). offerShare: 이 성향 농가 중 선물 세트를 내는 비율,
+     * 선물 시즌에 선물 세트를 내는가 (구매 목적 분리, DESIGN 10-27). offerShare: 자격(farms.giftSetRule)을 갖춘 농가 중 선물 세트를 내는 비율,
      * stockShare: 그날 온라인 물량 중 선물 세트로 돌리는 몫, presentation: 포장 품격, priceMultiplier: 일반 상품 값 대비
      */
     giftSet: z.object({
@@ -274,6 +276,14 @@ export const FarmsSchema = z.object({
   rotation: z.object({ sidePlotScale: z.number().positive(), seasonBonus: z.number().min(0), overlapPenalty: z.number().min(0) }),
   /** 원산지 요인 값: 청도 농가 / 다른 지역 농가 */
   origin: z.object({ home: Unit01, other: Unit01 }),
+  /**
+   * 경쟁 농가가 선물 세트를 낼 자격 (DESIGN 10-28): 직거래 업력 minYearsSelling년 이상, 상품 품질 minQuality 이상.
+   * 자격을 갖춘 농가 중 성향별 offerShare만 실제로 냄. 업력은 해마다 1년씩 늘어 중간에 내기 시작하기도 함
+   */
+  giftSetRule: z.object({
+    minYearsSelling: z.number().min(0), minQuality: Unit01,
+    verified: z.boolean().default(false), note: z.string().optional(),
+  }).optional(),
   market: z.object({
     /** 수확기 안 물량 탄력 (오늘 물량 ÷ 그해 기대 물량, 플레이어 출하 포함). 작물 season.price가 있으면 철 흐름은 그것으로 */
     flexibility: z.number().min(0),

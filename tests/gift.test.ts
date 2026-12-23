@@ -99,6 +99,13 @@ describe("선물 세트", () => {
     expect(mine0).toBeGreaterThan(mine);
   }, 120_000);
 
+  it("경쟁 농가는 업력·품질 자격을 넘어야 선물 세트를 냄 (기준을 아무도 못 넘으면 경쟁 선물 세트 0)", () => {
+    const cc = structuredClone(c);
+    cc.farms.giftSetRule = { minYearsSelling: 100, minQuality: 0.7, verified: false };
+    const ds = simulate(cc, m, scenario()).days;
+    expect(sum(ds, (d) => d.gift.rivalSets)).toBe(0);
+  }, 120_000);
+
   it("없는 작물·개발 사업은 검증 오류", () => {
     const s = scenario();
     s.player.giftSets = [{ crop: "durian", reserveUnits: 0, preorder: false }];

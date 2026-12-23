@@ -1,6 +1,7 @@
 # 인자 지도: 고객 구매 의도 · 브랜드 · 판매량, 그리고 사업 행동
 
-작성 2026-12-23. 지금 시뮬레이터(`src/sim/market.ts`, `simulation.ts`, `content/personas.json`·`pricing.json`·`funnel.json`·`economy.json`)를 읽고 정리했습니다.
+작성 2026-12-23. **상태 (2026-12-23 17:20 KST)**: 1장의 지불의사 공식은 DESIGN 10-26(원물과 상품 분리)·10-27·10-28(구매 목적 분리)로 바뀌었습니다. 지금 공식은 DESIGN 5-2와 기획자 노트 부록 A를 보세요.
+지금 시뮬레이터(`src/sim/market.ts`, `simulation.ts`, `content/personas.json`·`pricing.json`·`funnel.json`·`economy.json`)를 읽고 정리했습니다.
 3장의 숫자는 예시 농장(orchard) 2년, 시드 42·7·99 평균입니다 (측정 스크립트는 세션 임시 파일, 같은 방법으로 다시 잴 수 있음).
 
 ## 1. 고객 관점: 무엇이 구매 의도를 바꾸나

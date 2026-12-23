@@ -25,12 +25,12 @@
 이벤트 기간에는 대상 페르소나의 필요도·예산·가격 민감도와 대상 작물 선호가 바뀝니다. 대상이 정해진 이벤트(선물 등)는 태그가 맞는 페르소나에만 적용됩니다.
 
 **구매 목적: 자기가 먹을 것과 선물할 것** (`DESIGN.md` 10-27)
-- 선물 이벤트의 필요도 배수는 자기 소비 필요도를 늘리지 않습니다. 평소 필요도 × (배수 − 1)만큼 **선물 필요도**가 따로 쌓이고, 1이 되면 선물을 하나 삽니다. 예산·가격 민감도 배수도 선물 구매에만 붙습니다.
+- 선물 이벤트의 필요도 배수는 자기 소비 필요도를 늘리지 않습니다. 선물 시즌 하루마다 평소 필요도 × (배수 − 1)이 그날 **선물을 살 확률**이 됩니다 (1을 넘으면 여러 개). 예산·가격 민감도 배수도 선물 구매에만 붙습니다 (`DESIGN.md` 10-28).
 - 선물 구매는 온라인이면 **선물 세트끼리** 비교합니다: 내 선물 세트와 경쟁 농가 선물 세트. 오프라인(시장·마트)이면 그곳의 일반 상품을 상자째 선물합니다. 자기 소비 구매에는 선물 세트가 안 보입니다.
 - 내 선물 세트가 없으면 온라인 선물 수요는 경쟁 농가 선물 세트로 갑니다. 선물할 일은 그날 못 사면 사라집니다 (다른 날로 미루지 않음).
-- **경쟁 농가 선물 세트**: 온라인 농가 성향마다 선물 세트를 내는 비율, 그날 물량 중 선물 세트 몫, 포장 품격, 값 배수가 있습니다 (`farmerPersonas.json` `online.giftSet`, 추정).
+- **경쟁 농가 선물 세트**: 모든 농가가 내지는 않습니다. 직거래 업력 {{c.farms.giftSetRule.minYearsSelling}}년 이상, 상품 품질 {{c.farms.giftSetRule.minQuality}} 이상인 농가 중 성향별 비율만 냅니다 (업력은 해마다 1년씩 늘어남). 그날 물량 중 선물 세트 몫, 포장 품격, 값 배수도 성향별입니다 (`farms.json` `giftSetRule`, `farmerPersonas.json` `online.giftSet`·`yearsSelling`, 모두 추정).
 
-{{table(["농가 성향", "선물 세트 내는 비율", "물량 몫", "포장 품격", "값 배수"], c.farmerPersonas.filter(x => x.online?.giftSet).map(x => { const g = x.online.giftSet; return [x.name, pct(g.offerShare), pct(g.stockShare), g.presentation, `× ${g.priceMultiplier}`]; }))}}
+{{table(["농가 성향", "평균 업력(년)", "상품 품질", "자격 있는 농가 중 내는 비율", "물량 몫", "포장 품격", "값 배수"], c.farmerPersonas.filter(x => x.online?.giftSet).map(x => { const g = x.online.giftSet; return [x.name, x.online.yearsSelling ? x.online.yearsSelling.mean : "–", x.online.attributes.quality ?? "–", pct(g.offerShare), pct(g.stockShare), g.presentation, `× ${g.priceMultiplier}`]; }))}}
 
 **명절 성수기 시세**: 명절에는 출하도 늘지만 수요가 더 늘어 값이 오릅니다. 이벤트 기간과 그 며칠 전(대목) 동안 대상 작물의 도매 시세·소매 기준가·경쟁 상품 값이 함께 오릅니다 (가격 고정 모드는 무시). 오르는 폭은 해마다 범위 안에서 새로 정해집니다 (부록 A "요인 값의 변동"). 공판장에 내든 온라인으로 팔든 이때 팔 재고가 있으면 이득입니다.
 

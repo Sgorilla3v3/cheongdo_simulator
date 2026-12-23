@@ -246,6 +246,7 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     if (!online && fp.online) warn(`농가 성향 ${fp.id}: online 설정이 있지만 온라인 비중이 0`);
     for (const f of Object.keys(fp.online?.attributes ?? {})) if (!factorIds.has(f)) err(`농가 성향 ${fp.id}: 없는 결정 요인 '${f}'`);
     if (!fp.verified) warn(`농가 성향 ${fp.id}: 비율·판매처 비중 미검증 추정치`);
+    if (fp.online?.giftSet && c.farms.giftSetRule && !fp.online.yearsSelling) warn(`농가 성향 ${fp.id}: 선물 세트 자격에 쓸 판매 업력(yearsSelling)이 없어 0년으로 봄`);
   }
   if (c.farmerPersonas.length === 0) warn("농가 성향이 없어 경쟁 농가가 생기지 않음");
   const farmRegions = new Set<string>();

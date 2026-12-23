@@ -108,6 +108,12 @@
     "home": 0.85,
     "other": 0.3
   },
+  "giftSetRule": {
+    "minYearsSelling": 3,
+    "minQuality": 0.7,
+    "verified": false,
+    "note": "추정. 선물 세트는 포장 개발·고객 기반·품질이 있어야 냄: 직거래 3년 이상(단골·후기가 쌓이는 시점), 상품 품질 0.7 이상(선물로 보낼 만한 크기·모양). 조사 전 가정"
+  },
   "market": {
     "_note": "시세 지수 = 작황^(−yearFlexibility) × 철 흐름 × (오늘 물량 ÷ 그해 기대 물량)^(−flexibility) × 하루 변동. 철 흐름 = 작물 season.price (자료 있는 작물) 또는 수확기 곡선^(−flexibility). 게임 하루 = 실제 약 4일",
     "flexibility": 0.2,

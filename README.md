@@ -7,7 +7,9 @@
 
 ```bash
 npm run validate          # 콘텐츠 데이터 검사 (--all: 미검증 경고까지)
-npm run sim               # 1년 시뮬레이션 (--seed 7 --years 2 --scenario content/scenarios/orchard.json --day 60)
+npm run sim               # 시뮬레이션 결과를 터미널 표로 (시나리오 이름: npm run sim -- orchard-gift · --seed 7 --years 2 --day 60)
+npm run report -- orchard-gift   # 시드 42·7·99 보고서를 docs/reports/에 마크다운으로 (--years 3 --seeds 42,7)
+npm run manual            # 기획자 노트 숫자 다시 채우기 (-- --check: 낡았으면 실패)
 npm run crops             # docs/crop-calendar.md 재배력 표 생성
 npm run campaign          # 지역별 잠재 고객, 사업 단계 × 광고 채널별 획득 고객·CAC (--budget 500000 --channel naver_shopping_ads)
 npm test                  # 확장성·재현성·성능 테스트
@@ -39,10 +41,13 @@ npm test                  # 확장성·재현성·성능 테스트
 
 ```
 기준가   = 0.7 × 시세 기준가 + 0.3 × 지난번 이 작물에 낸 가격 (처음이면 시세 기준가)
-지불의사 = 기준가 × 작물선호 × (1 + Σ 요인가중치 × (판매자 요인값 − 기준값) + 관계가중치 × 관계점수 + 브랜드 이벤트 점수)
+지불의사 = 작물선호 × (기준가 × (1 + 상품 항 + 원물 항) + 포장 몫 × (1 + 상품 항 + 포장 항))
+           원물 항 = 품질·신선도·원산지, 포장 항 = 포장 품격(선물 세트만), 상품 항 = 평점·관계·브랜드
 이득     = 지불의사 − 가격민감도 × (판매가 + 고객 부담 택배비 + 0.5 × 지난번보다 오른 금액) + 작은 무작위 값
 ```
-필요도가 1 이상인 고객만 검토하고, 노출된 상품 중 이득이 가장 큰 상품을 예산 안에서 1단위 삽니다.
+- 자기 소비: 필요도가 1 이상인 고객만 검토하고, 노출된 일반 상품 중 이득이 가장 큰 상품을 예산 안에서 1단위 삽니다.
+- 선물: 명절에 선물 태그 고객이 확률로 선물을 삽니다. 온라인이면 선물 세트끼리(내 것 + 경쟁 농가) 비교합니다.
+- 자세한 것은 `docs/DESIGN.md` 5-2, 10-26 ~ 10-28, 기획자 노트 부록 A.
 플레이어 판매가는 가격 정보 수준으로 추정한 시세 × 브랜드 배수입니다 (`content/pricing.json`, 설계 문서 7-2).
 
 ## 고객 획득 (지역 · 사업 단계 · 광고)
@@ -79,4 +84,7 @@ orchard 시나리오를 혼자 하는 경우입니다. 시나리오의 `profile.
 
 - 개발 환경 구성: [docs/SETUP.md](docs/SETUP.md)
 - 추가 개발 목록: [docs/ROADMAP.md](docs/ROADMAP.md)
+- 작업 기록 (시각 순): [docs/WORKLOG.md](docs/WORKLOG.md)
+- 시나리오 보고서: [docs/reports/](docs/reports/README.md)
+- 동작 로직 그림: [docs/OVERVIEW.md](docs/OVERVIEW.md)
 - 작업 시작 방법 (내 컴퓨터·클라우드): [CLAUDE.md](CLAUDE.md)

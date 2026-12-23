@@ -20,6 +20,8 @@ export interface Farm {
   crops: FarmCrop[];
   channels: Record<FarmChannel, number>; // 정규화된 비중
   seller?: Seller; // 온라인 판매 농가만
+  /** 직거래 판매 업력, 년 (시뮬레이션 시작 때, 온라인 판매 농가만) */
+  yearsSelling?: number;
 }
 
 export const WHOLESALE: readonly FarmChannel[] = ["auction", "collector", "contract"];
@@ -112,7 +114,12 @@ export function generateFarms(c: Content, m: Marketing, worldSeed: number): Farm
       const sum = FARM_CHANNELS.reduce((a, ch) => a + (fp.channels[ch] ?? 0), 0);
       const channels = Object.fromEntries(FARM_CHANNELS.map((ch) => [ch, (fp.channels[ch] ?? 0) / sum])) as Record<FarmChannel, number>;
       const farm: Farm = { id: `farm:${reg.region}#${k + 1}`, regionId: reg.region, personaIndex: pi, crops, channels };
-      if (fp.online && channels.online > 0 && crops.length > 0) farm.seller = farmSeller(c, m, farm, fp, r);
+      if (fp.online && channels.online > 0 && crops.length > 0) {
+        farm.seller = farmSeller(c, m, farm, fp, r);
+        // 업력은 따로 뽑음 (농가 고유 해시): 다른 값의 뽑기 순서를 바꾸지 않게
+        const y = fp.online.yearsSelling;
+        if (y) farm.yearsSelling = Math.max(0, Math.round(new Rng(hashSeed(worldSeed, "farm-years", reg.region, k)).normal(y.mean, y.sd)));
+      }
       farms.push(farm);
     }
   }

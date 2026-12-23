@@ -92,7 +92,8 @@ export interface SimResult {
   days: DayRecord[];
   customers: Customer[];
   pool: LatentPool;
-  npc: { id: string; typeId: string; name: string; units: number; revenue: number; onlineUnits: number }[];
+  /** 경쟁 판매자별 판매: giftSets·giftRevenue는 그중 선물 세트 */
+  npc: { id: string; typeId: string; name: string; units: number; revenue: number; onlineUnits: number; giftSets: number; giftRevenue: number }[];
   npcUnmet: number;
   farms: Farm[];
   playerRating: number;
@@ -154,7 +155,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const pool = createLatentPool(c, m);
   const reps = c.personas.map((_, pi) => representative(c, pi));
   const customers: Customer[] = [];
-  const npcStats = new Map(npc.map((x) => [x.id, { units: 0, revenue: 0, onlineUnits: 0 }]));
+  const npcStats = new Map(npc.map((x) => [x.id, { units: 0, revenue: 0, onlineUnits: 0, giftSets: 0, giftRevenue: 0 }]));
   let npcUnmet = 0;
   const spendByChannel: Record<string, number> = {};
   const revenueByChannel: Record<string, number> = {};
@@ -237,17 +238,21 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const giftProductBonus = (pb: Float64Array) => Float64Array.from(pb, (v, i) => v + giftBonus[i]!);
   /** 포장·선물 품격 요인 (없으면 −1). 일반 상품은 baseline, 선물 세트는 포장 단계의 값 */
   const PRI = c.factors.findIndex((f) => f.id === "presentation");
-  /** 경쟁 농가 선물 세트 조건 (그 농가 성향이 선물 세트를 내고, 이 농가가 내는 쪽에 뽑혔으면). 농가 id 해시로 고정 */
-  const npcGiftCache = new Map<string, ReturnType<typeof npcGiftCalc>>();
-  function npcGiftCalc(sel: Seller) {
+  /**
+   * 경쟁 농가 선물 세트 (DESIGN 10-28): 자격(직거래 업력 + 해마다 1년, 상품 품질 ≥ 기준)을 갖추고,
+   * 자격 있는 농가 중 성향별 비율에 뽑힌 농가만 냄. 뽑기는 농가 id 해시로 고정 (해가 바뀌어도 같은 농가)
+   */
+  const npcGiftDraw = new Map<string, number>();
+  function npcGiftOf(sel: Seller, simYear: number) {
     const fp = sel.typeId.startsWith("farm:") ? c.farmerPersonas.find((x) => `farm:${x.id}` === sel.typeId) : undefined;
     const g = fp?.online?.giftSet;
-    if (!g) return undefined;
-    let h = 0x811c9dc5 ^ s.seed;
-    for (let i = 0; i < sel.id.length; i++) h = Math.imul(h ^ sel.id.charCodeAt(i), 0x01000193);
-    return new Rng(h >>> 0).next() < g.offerShare ? g : undefined;
+    const farm = sel.farmId ? farmById.get(sel.farmId) : undefined;
+    if (!g || !farm) return undefined;
+    const rule = c.farms.giftSetRule;
+    if (rule && ((farm.yearsSelling ?? 0) + simYear - 1 < rule.minYearsSelling || (QI >= 0 ? sel.attributes[QI]! : 1) < rule.minQuality)) return undefined;
+    if (!npcGiftDraw.has(sel.id)) npcGiftDraw.set(sel.id, new Rng(hashSeed(s.seed, "npc-gift", sel.id)).next());
+    return npcGiftDraw.get(sel.id)! < g.offerShare ? g : undefined;
   }
-  const npcGiftOf = (sel: Seller) => { if (!npcGiftCache.has(sel.id)) npcGiftCache.set(sel.id, npcGiftCalc(sel)); return npcGiftCache.get(sel.id); };
   const presBase = PRI >= 0 ? c.factors[PRI]!.baseline : 0;
   const giftPres = GS?.presentation ?? presBase;
   const giftCrops = new Map(s.player.giftSets.map((g) => [g.crop, g.priceMultiplier ?? GS!.priceMultiplier]));
@@ -776,7 +781,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     const giftMedianToday = new Map<string, number>();
     if (giftDayToday) {
       for (const l of [...npcGroups.entries()].filter(([k]) => k.startsWith("online:")).flatMap(([, ls]) => ls)) {
-        const g = npcGiftOf(l.seller);
+        const g = npcGiftOf(l.seller, year);
         if (!g || !todays.some((e) => e.kind === "gift" && (e.crops.includes(l.crop.id) || e.categories.includes(l.crop.category)))) continue;
         const qty = Math.floor(l.stock * g.stockShare);
         if (qty <= 0) continue;
@@ -1029,18 +1034,21 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         buy(cu, best.l, best.v);
         cu.need[ci]! -= 1;
       }
-      // 선물 목적 구매: 선물 시즌에만 쌓이고, 온라인이면 선물 세트끼리(내 것 + 경쟁 농가) 비교. 못 사면 선물할 일은 사라짐
+      // 선물 목적 구매: 선물 시즌 하루 선물 필요도(평소 필요도 × (배수 − 1))를 확률로 바꿔 그만큼 삼 (기대값이 같음).
+      // 문턱(1)까지 쌓는 방식은 짧은 시즌에 거의 못 넘고 시즌이 끝나면 버려져 선물 수요가 사라졌음 (DESIGN 10-28).
+      // 온라인이면 선물 세트끼리(내 것 + 경쟁 농가) 비교. 못 사면 그 선물은 사라짐
       for (let ci = 0; ci < c.categories.length; ci++) {
         const gx = giftNeedExtra(fx, ci);
-        if (gx <= 0 || cu.needRate[ci] === 0) { cu.giftNeed[ci] = 0; continue; }
-        cu.giftNeed[ci] = Math.min(3, cu.giftNeed[ci]! + cu.needRate[ci]! * gx);
-        if (cu.giftNeed[ci]! < 1) continue;
-        cu.giftNeed[ci]! -= 1;
-        const ch: Channel = rng.demand.next() < cu.onlinePreference ? "online" : "local";
-        const best = chooseFor(cu, ch, ci, true);
-        if (!best) continue;
-        if (ch === "online") { rec.gift.occasions++; if (!best.l.seller.isPlayer) rec.gift.rivalSets++; }
-        buy(cu, best.l, best.v);
+        if (gx <= 0 || cu.needRate[ci] === 0) continue;
+        const want = cu.needRate[ci]! * gx;
+        const k = Math.floor(want) + (rng.demand.next() < want - Math.floor(want) ? 1 : 0);
+        for (let j = 0; j < k; j++) {
+          const ch: Channel = rng.demand.next() < cu.onlinePreference ? "online" : "local";
+          const best = chooseFor(cu, ch, ci, true);
+          if (!best) continue;
+          if (ch === "online") { rec.gift.occasions++; if (!best.l.seller.isPlayer) rec.gift.rivalSets++; }
+          buy(cu, best.l, best.v);
+        }
       }
     }
     };
@@ -1474,6 +1482,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const st = npcStats.get(sel.id)!;
         st.units++; st.revenue += paid;
         if (l.channel === "online") st.onlineUnits++;
+        if (l.gift) { st.giftSets++; st.giftRevenue += paid; }
         return;
       }
       // 플레이어 판매 (상품은 위에서 꺼냄)
@@ -1540,6 +1549,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const st = npcStats.get(l.seller.id)!;
         st.units += q; st.revenue += q * (l.price + l.seller.customerShippingFee);
         if (l.channel === "online") st.onlineUnits += q;
+        if (l.gift) { st.giftSets += q; st.giftRevenue += q * (l.price + l.seller.customerShippingFee); }
       });
       npcUnmet += Math.max(0, Math.round(want) - sold);
     }

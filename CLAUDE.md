@@ -35,6 +35,7 @@ npm run typecheck && npm test && npm run validate
 | `npm test` | 테스트 (vitest) |
 | `npm run validate` | `content/` 데이터 오류·경고 (`-- --all`이면 미검증 추정치 경고까지) |
 | `npm run sim -- orchard-storage` | 예시 농장 시뮬레이션과 손익표 (시나리오 이름: default, orchard, orchard-storage, orchard-gift …) |
+| `npm run report -- orchard-gift` | 시드 42·7·99 보고서를 `docs/reports/`에 씀 (`--years 3`, `--seeds 42,7`) |
 | `npm run manual` | 기획자 노트 숫자 다시 채우기. `-- --check`는 낡았으면 실패 |
 | `npm run crops` | `docs/crop-calendar.md` 다시 만들기 |
 
@@ -43,7 +44,8 @@ npm run typecheck && npm test && npm run validate
 1. `npm run typecheck && npm test && npm run validate`
 2. 데이터·공식을 바꿨으면 `npm run manual`, `npm run crops`로 문서를 다시 만들고 `npm run manual -- --check`가 통과하는지 확인합니다. 생성된 `docs/manual/planner/*.md`는 직접 고치지 않습니다. 원본은 `docs/manual/planner/_src/`입니다.
 3. 숫자가 바뀌는 결정은 `docs/DESIGN.md` 10장에 절을 추가합니다: 문제 → 원인 → 바꾼 것 → 결과(시드 42 / 7 / 99, 2년) 표.
-4. 끝낸 일은 `docs/ROADMAP.md`에서 지우거나 고칩니다. 밸런스 기준은 `docs/manual/planner/c-checklist.md`의 "기준" 표를 따릅니다.
+4. 끝낸 일은 `docs/ROADMAP.md`에서 지우거나 고치고, 맨 위 "마지막 갱신" 시각을 고칩니다. 밸런스 기준은 `docs/manual/planner/c-checklist.md`의 "기준" 표를 따릅니다.
+5. **작업 기록**: 커밋할 때, 숫자가 바뀌는 결정을 했을 때, 보고서를 만들었을 때 `docs/WORKLOG.md`에 한 줄을 더합니다 (KST 일자·시각, 커밋, 한 일, 기록 위치). DESIGN 10장 새 절 제목에도 `(YYYY-MM-DD HH:MM KST)`를 붙입니다. 시각은 `TZ=Asia/Seoul date +"%Y-%m-%d %H:%M"`.
 
 ## 구조와 규칙
 
@@ -60,6 +62,8 @@ npm run typecheck && npm test && npm run validate
 - `docs/OVERVIEW.md`: 동작 로직 그림 (점검용). 흐름을 바꾸면 함께 고칩니다
 - `docs/DESIGN.md`: 설계 결정과 실험 결과
 - `docs/manual/planner/`: 기획자 노트 (창업 단계 순)
-- `docs/ROADMAP.md`: 추가 개발 목록
+- `docs/ROADMAP.md`: 추가 개발 목록 (맨 위에 마지막 갱신 시각)
+- `docs/WORKLOG.md`: 작업 기록 (KST 시각 순)
+- `docs/reports/`: 시나리오 보고서 (`npm run report`가 만듦)
 - `docs/SETUP.md`: 내 컴퓨터 환경 구성
 - `docs/api/`: 외부 자료 API 명세서와 요약 (공판장 경락 자료)
