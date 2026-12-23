@@ -17,6 +17,8 @@ export interface Seller {
   ratingCount: number;
   customerShippingFee: number;
   stockPerDay: number; // -1 무제한 (NPC)
+  /** 그날 도매 물량에서 사 오는 몫 (유통업체, DESIGN 10-29) */
+  supplyShare?: number;
   sellsOutOfSeason: boolean;
   exposure: number;
   /** 며칠마다 가격을 다시 정하는지 */
@@ -51,7 +53,7 @@ export function generateNpcSellers(c: Content, worldSeed: number): Seller[] {
         priceMultiplier: Math.max(0.3, r.normal(t.priceMultiplier.mean, t.priceMultiplier.sd)),
         attributes: attributesFrom(c, t.attributes, r),
         ratingIndex, ratingCount: 50,
-        customerShippingFee: t.customerShippingFee, stockPerDay: t.stockPerDay,
+        customerShippingFee: t.customerShippingFee, stockPerDay: t.stockPerDay, supplyShare: t.supplyShare,
         sellsOutOfSeason: t.sellsOutOfSeason, exposure: t.exposure,
         repriceEveryDays: t.repriceEveryDays, marketFollow: t.marketFollow,
       });

@@ -93,8 +93,11 @@ export interface SimResult {
   customers: Customer[];
   pool: LatentPool;
   /** 경쟁 판매자별 판매: giftSets·giftRevenue는 그중 선물 세트 */
-  npc: { id: string; typeId: string; name: string; units: number; revenue: number; onlineUnits: number; giftSets: number; giftRevenue: number }[];
+  npc: { id: string; typeId: string; name: string; units: number; revenue: number; onlineUnits: number; giftSets: number; giftRevenue: number; /** 아침에 올린 상품이 다 팔린 날 (상품별로 셈) */ soldOutDays: number }[];
   npcUnmet: number;
+  /** npcUnmet 나누기: 사지 않음(로짓의 "안 삼") / 재고가 모자라 못 삼 */
+  npcNoBuy: number;
+  npcShort: number;
   farms: Farm[];
   playerRating: number;
   spendByChannel: Record<string, number>;
@@ -155,8 +158,24 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const pool = createLatentPool(c, m);
   const reps = c.personas.map((_, pi) => representative(c, pi));
   const customers: Customer[] = [];
-  const npcStats = new Map(npc.map((x) => [x.id, { units: 0, revenue: 0, onlineUnits: 0, giftSets: 0, giftRevenue: 0 }]));
+  const npcStats = new Map(npc.map((x) => [x.id, { units: 0, revenue: 0, onlineUnits: 0, giftSets: 0, giftRevenue: 0, soldOutDays: 0 }]));
   let npcUnmet = 0;
+  /** 잠재 고객 수요 중 사지 않은 몫(마음에 드는 상품 없음)과 재고가 모자라 못 산 몫 (DESIGN 10-29) */
+  let npcNoBuy = 0, npcShort = 0;
+  /** 어제 경쟁 상품 목록과 아침 재고 (농가 재고 이월·품절 일수 계산) */
+  let lastNpc: { l: Listing; start: number }[] = [];
+  const npcLeft = new Map<string, number>(); // 농가|작물 → 이월 재고
+  const retailCarry = new Map<string, number>();
+  const RS = c.farms.retailStock;
+  const perGameDay = cal.realDaysPerMonth / cal.daysPerMonth;
+  /** 작물별 저장 장비 최대 보관 일수 (실제 일수) */
+  const maxStoreDays = new Map(c.crops.map((cr) => [cr.id, Math.max(0, ...c.storage.map((e) => (e.days as Record<string, number> | undefined)?.[cr.id] ?? 0))]));
+  /** 제철이 끝난 뒤 지난 실제 일수 (제철이면 0) */
+  const sinceSeason = (crop: Crop, month: number, dayOfMonth: number) => {
+    if (crop.harvestMonths.includes(month)) return 0;
+    for (let k = 1; k <= 12; k++) if (crop.harvestMonths.includes(((month - 1 - k + 12) % 12) + 1)) return (k - 1) * cal.realDaysPerMonth + dayOfMonth * perGameDay;
+    return Infinity;
+  };
   const spendByChannel: Record<string, number> = {};
   const revenueByChannel: Record<string, number> = {};
   const pendingCash: number[] = [];
@@ -756,6 +775,30 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
 
     // 2) 오늘의 상품 목록
     const npcGroups = new Map<string, Listing[]>(); // `${channel}:${category}`
+    // 어제 경쟁 상품: 다 팔린 판매자는 품절 하루, 농가는 남은 물량 일부를 오늘로 넘김 (상온 보관 일수가 게임 하루보다 길면)
+    npcLeft.clear();
+    for (const { l, start } of lastNpc) {
+      const st = npcStats.get(l.seller.id)!;
+      if (start > 0 && start !== Infinity && l.stock <= 0) st.soldOutDays++;
+      if (l.seller.farmId && RS && l.crop.shelfLifeDays > perGameDay && Number.isFinite(l.stock) && l.stock > 0) {
+        const k = `${l.seller.farmId}|${l.crop.id}`;
+        npcLeft.set(k, (npcLeft.get(k) ?? 0) + l.stock * RS.carryShare);
+      }
+    }
+    /** 유통업체 한 곳의 오늘 재고 (판매처 하나 몫): 제철이면 오늘 도매 물량 × 몫, 제철 뒤엔 저장 가능한 동안 줄어드는 저장품 */
+    const retailStockOf = (sel: Seller, crop: Crop, ch: Channel): number => {
+      const share = sel.supplyShare!;
+      const gap = sinceSeason(crop, date.month, date.day);
+      const maxD = maxStoreDays.get(crop.id) ?? 0;
+      const base = gap === 0
+        ? (market.supply.get(crop.id) ?? 0) * share
+        : RS && gap < maxD ? market.expectedSupply(crop.id) * share * RS.storedShare * (1 - gap / maxD) : 0;
+      const k = `${sel.id}|${crop.id}|${ch}`;
+      const acc = (retailCarry.get(k) ?? 0) + base / sel.channels.length;
+      const q = Math.floor(acc);
+      retailCarry.set(k, acc - q);
+      return q;
+    };
     for (const sel of npc) {
       for (const ch of sel.channels) {
         for (const cropId of sel.crops) {
@@ -763,7 +806,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           const season = inSeason(crop, date.month);
           if (!season && !sel.sellsOutOfSeason) continue;
           const farm = sel.farmId ? farmById.get(sel.farmId) : undefined;
-          const stock = farm ? farmStock(farm, crop) : sel.stockPerDay < 0 ? Infinity : sel.stockPerDay;
+          const stock = farm ? farmStock(farm, crop) + Math.floor(npcLeft.get(`${farm.id}|${crop.id}`) ?? 0)
+            : sel.supplyShare !== undefined ? retailStockOf(sel, crop, ch)
+            : sel.stockPerDay < 0 ? Infinity : sel.stockPerDay;
           if (stock <= 0) continue;
           const ci = catIdx.get(crop.category)!;
           const key = `${ch}:${ci}`;
@@ -796,6 +841,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       for (const [k, ls] of npcGroups) if (k.startsWith("gift:")) for (const l of ls) byCrop.set(l.crop.id, [...(byCrop.get(l.crop.id) ?? []), l.price]);
       for (const [id, ps] of byCrop) { ps.sort((x, y) => x - y); giftMedianToday.set(id, ps[Math.floor(ps.length / 2)]!); }
     }
+    lastNpc = [...npcGroups.values()].flat().map((l) => ({ l, start: l.stock }));
     const playerListings = new Map<number, Listing[]>(); // category → 플레이어 온라인 상품
     /** 플레이어 온라인 상품을 지금 재고·신선도로 다시 만듦 (회차마다) */
     const giftSeasonToday = activeEvents(c, date.month, date.day).some((e) => e.kind === "gift");
@@ -1552,13 +1598,15 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (l.gift) { st.giftSets += q; st.giftRevenue += q * (l.price + l.seller.customerShippingFee); }
       });
       npcUnmet += Math.max(0, Math.round(want) - sold);
+      const noBuy = want / total;
+      npcNoBuy += noBuy; npcShort += Math.max(0, want - sold - noBuy);
     }
   }
 
   return {
     days, customers, pool,
     npc: npc.map((x) => ({ id: x.id, typeId: x.typeId, name: x.name, ...npcStats.get(x.id)! })),
-    npcUnmet, farms,
+    npcUnmet, npcNoBuy: Math.round(npcNoBuy), npcShort: Math.round(npcShort), farms,
     playerRating: player.ratingIndex >= 0 ? player.attributes[player.ratingIndex]! : 0,
     spendByChannel, revenueByChannel, cropUnits,
     applications: support.applications,

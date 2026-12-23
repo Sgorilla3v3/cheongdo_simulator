@@ -216,8 +216,13 @@ export const SellerTypeSchema = z.object({
     /** 실제로 필요한 서류·조건 (리포트 안내용) */
     requires: z.array(z.string()).default([]),
   }).optional(),
-  /** -1 = 무제한 */
+  /** -1 = 무제한 (supplyShare가 있으면 그것을 씀) */
   stockPerDay: z.number().int().min(-1),
+  /**
+   * 경쟁업체 재고 (DESIGN 10-29): 이 판매자 한 곳이 그날 작물별 도매 물량(전국 농가 출하, 1/1000 규모)에서 사 오는 몫.
+   * 제철이 아니면 저장 가능한 작물만 farms.retailStock 규칙으로 줄어든 양
+   */
+  supplyShare: z.number().min(0).optional(),
   sellsOutOfSeason: z.boolean(),
   exposure: Unit01,
   /** 며칠마다 시세를 보고 가격을 다시 정하는지 */
@@ -280,6 +285,14 @@ export const FarmsSchema = z.object({
    * 경쟁 농가가 선물 세트를 낼 자격 (DESIGN 10-28): 직거래 업력 minYearsSelling년 이상, 상품 품질 minQuality 이상.
    * 자격을 갖춘 농가 중 성향별 offerShare만 실제로 냄. 업력은 해마다 1년씩 늘어 중간에 내기 시작하기도 함
    */
+  /**
+   * 유통업체 제철 뒤 재고 (DESIGN 10-29): 저장 장비 최대 보관 일수 안이면 제철 하루 평균 물량 × supplyShare × storedShare,
+   * 제철이 끝난 뒤 지난 일수만큼 줄어듦. 농가 재고 이월: 안 팔린 온라인 물량 중 carryShare를 다음 날로 (상온 보관 일수가 게임 하루보다 길 때)
+   */
+  retailStock: z.object({
+    storedShare: Unit01, carryShare: Unit01,
+    verified: z.boolean().default(false), note: z.string().optional(),
+  }).optional(),
   giftSetRule: z.object({
     minYearsSelling: z.number().min(0), minQuality: Unit01,
     verified: z.boolean().default(false), note: z.string().optional(),

@@ -47,7 +47,8 @@
           "GAP 인증 또는 친환경 인증(권장)",
           "협력업체 등록"
         ]
-      }
+      },
+      "supplyShare": 0.04
     },
     {
       "id": "department_store",
@@ -94,7 +95,8 @@
           "상품 기획(MD) 입점 심사",
           "선물 포장 규격"
         ]
-      }
+      },
+      "supplyShare": 0.06
     },
     {
       "id": "discount_wholesaler",
@@ -124,7 +126,8 @@
       "sellsOutOfSeason": true,
       "exposure": 0.6,
       "repriceEveryDays": 3,
-      "marketFollow": 1.0
+      "marketFollow": 1.0,
+      "supplyShare": 0.008
     },
     {
       "id": "local_mart",
@@ -169,7 +172,8 @@
           "사업자등록",
           "세금계산서 또는 계산서 발행"
         ]
-      }
+      },
+      "supplyShare": 0.03
     },
     {
       "id": "local_market",
@@ -215,5 +219,6 @@
         ]
       }
     }
-  ]
+  ],
+  "_supplyShareNote": "supplyShare: 한 곳이 그날 작물별 도매 물량(1/1000 규모 농가 출하)에서 사 오는 몫. 무제한 재고였을 때(DESIGN 10-28) 1년 판매량 ÷ 1년 도매 물량(유통업체 합계 약 17%)을 바탕으로, 제철에는 거의 모자라지 않게 둠. 네 유형 합계 약 28%. 추정 (DESIGN 10-29)"
 }

@@ -210,10 +210,11 @@ if (p.giftSets.length) {
 L.push("### 3-7. 경쟁 판매자", "");
 const QI = c.factors.findIndex((f) => f.id === "quality");
 const rule = c.farms.giftSetRule;
-const byType = new Map<string, { n: number; units: number; online: number; rev: number; gift: number; giftSellers: number; q: number[]; yrs: number[] }>();
+const byType = new Map<string, { n: number; units: number; online: number; rev: number; gift: number; giftSellers: number; q: number[]; yrs: number[]; out: number }>();
 const farmById = new Map(r.farms.map((f) => [f.id, f]));
 for (const x of r.npc) {
-  const v = byType.get(x.typeId) ?? { n: 0, units: 0, online: 0, rev: 0, gift: 0, giftSellers: 0, q: [], yrs: [] };
+  const v = byType.get(x.typeId) ?? { n: 0, units: 0, online: 0, rev: 0, gift: 0, giftSellers: 0, q: [], yrs: [], out: 0 };
+  v.out += x.soldOutDays;
   v.n++; v.units += x.units; v.online += x.onlineUnits; v.rev += x.revenue; v.gift += x.giftSets; if (x.giftSets > 0) v.giftSellers++;
   const f = farmById.get(x.id);
   if (f?.seller && QI >= 0) v.q.push(f.seller.attributes[QI]!);
@@ -222,13 +223,13 @@ for (const x of r.npc) {
 }
 const avg = (a: number[]) => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length) : NaN);
 L.push(`전국 농가 ${n0(r.farms.length)}곳 (실제의 ${c.farms.scale}). 온라인 판매 농가와 유통업체만 내 고객과 경쟁합니다.${rule ? ` 선물 세트 자격: 직거래 업력 ${rule.minYearsSelling}년 이상 · 품질 ${rule.minQuality} 이상.` : ""}`, "");
-L.push(table(["판매자 종류", "수", "평균 품질", "평균 업력(년)", "판매 단위", "그중 온라인", "매출", "선물 세트 판 곳", "선물 세트"], [...byType].sort((a, b) => b[1].online - a[1].online).map(([k, v]) => [
+L.push(table(["판매자 종류", "수", "평균 품질", "평균 업력(년)", "판매 단위", "그중 온라인", "매출", "선물 세트 판 곳", "선물 세트", "품절(상품·일)"], [...byType].sort((a, b) => b[1].online - a[1].online).map(([k, v]) => [
   typeName(k), v.n, Number.isNaN(avg(v.q)) ? "–" : avg(v.q).toFixed(2), Number.isNaN(avg(v.yrs)) ? "–" : avg(v.yrs).toFixed(1),
-  n0(v.units), n0(v.online), man(v.rev), v.giftSellers || "–", v.gift ? n0(v.gift) : "–",
+  n0(v.units), n0(v.online), man(v.rev), v.giftSellers || "–", v.gift ? n0(v.gift) : "–", n0(v.out),
 ])), "");
 const myOnline = sum(ds, (d) => d.units.online);
 const totOnline = myOnline + r.npc.reduce((a, x) => a + x.onlineUnits, 0);
-L.push(`온라인 소비자 판매 중 내 몫: ${pct(myOnline, totOnline)} (${n0(myOnline)} / ${n0(totOnline)}). 잠재 고객이 사지 않고 넘긴 수요(마음에 드는 상품이 없거나 재고가 없음): ${n0(r.npcUnmet)}단위`, "");
+L.push(`온라인 소비자 판매 중 내 몫: ${pct(myOnline, totOnline)} (${n0(myOnline)} / ${n0(totOnline)}). 잠재 고객 수요 중 사지 않음(마음에 드는 상품 없음) ${n0(r.npcNoBuy)}단위 · 재고가 모자라 못 삼 ${n0(r.npcShort)}단위`, "");
 
 // 3-8 노동·저장·개발·지원
 L.push("### 3-8. 노동 · 저장 · 개발 · 지원사업", "");

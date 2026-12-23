@@ -108,6 +108,12 @@
     "home": 0.85,
     "other": 0.3
   },
+  "retailStock": {
+    "storedShare": 0.3,
+    "carryShare": 0.5,
+    "verified": false,
+    "note": "추정. storedShare: 유통업체가 제철 뒤 저장품으로 파는 양(제철 하루 평균 대비). carryShare: 경쟁 농가가 안 팔린 온라인 물량 중 다음 날 다시 올리는 몫 (DESIGN 10-29)"
+  },
   "giftSetRule": {
     "minYearsSelling": 3,
     "minQuality": 0.7,
