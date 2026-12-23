@@ -255,7 +255,26 @@
         "note": "특약매입. 중소기업 평균 판매수수료 23.7%, 최고 38%(신세계)·36%(롯데) (중기중앙회 2025). 식품 선물세트는 30%로 둠. 입점 심사에 브랜드가 필요",
         "packages": [
           "premium"
-        ]
+        ],
+        "meeting": {
+          "opensDays": 35,
+          "deadlineDays": 21,
+          "hours": 16,
+          "cost": 400000,
+          "sampleSets": 5,
+          "weights": {
+            "quality": 1.0,
+            "presentation": 1.5,
+            "price": 0.5,
+            "brand": 1.0,
+            "track": 0.6
+          },
+          "passScore": 0.15,
+          "spread": 0.08,
+          "retryDays": 7,
+          "verified": false,
+          "_note": "백화점 명절 선물세트는 몇 달 전 품평회·카탈로그로 정해짐: 납품일 5달 전(35일)부터 3달 전(21일)까지 상담. 서울·대구 출장과 품평회 준비 16시간, 출장·자료 40만 원, 샘플 5세트. 포장·브랜드를 크게 봄. 모두 추정 (verified: false)"
+        }
       },
       {
         "buyer": "big_mart",
@@ -267,7 +286,26 @@
         "expectedPresentation": 0.6,
         "leadDays": 14,
         "requires": [],
-        "note": "대형마트 특약매입·임대 평균 수수료 20.5% (중기중앙회 2025). 매장 값은 온라인보다 싸게"
+        "note": "대형마트 특약매입·임대 평균 수수료 20.5% (중기중앙회 2025). 매장 값은 온라인보다 싸게",
+        "meeting": {
+          "opensDays": 28,
+          "deadlineDays": 14,
+          "hours": 10,
+          "cost": 200000,
+          "sampleSets": 3,
+          "weights": {
+            "quality": 1.0,
+            "presentation": 0.8,
+            "price": 1.0,
+            "brand": 0.5,
+            "track": 0.6
+          },
+          "passScore": 0.05,
+          "spread": 0.08,
+          "retryDays": 7,
+          "verified": false,
+          "_note": "대형마트 선물세트 상담: 납품일 4달 전부터 2달 전까지. 가격·물량을 크게 봄. 출장 10시간, 20만 원, 샘플 3세트. 모두 추정 (verified: false)"
+        }
       },
       {
         "buyer": "local_mart",
@@ -279,7 +317,26 @@
         "expectedPresentation": 0.45,
         "leadDays": 7,
         "requires": [],
-        "note": "하나로마트·동네 마트 지역 농산물 선물세트. 수수료 12%는 추정"
+        "note": "하나로마트·동네 마트 지역 농산물 선물세트. 수수료 12%는 추정",
+        "meeting": {
+          "opensDays": 14,
+          "deadlineDays": 7,
+          "hours": 3,
+          "cost": 30000,
+          "sampleSets": 2,
+          "weights": {
+            "quality": 0.5,
+            "presentation": 0.5,
+            "price": 0.5,
+            "brand": 0.3,
+            "track": 0.3
+          },
+          "passScore": -0.05,
+          "spread": 0.08,
+          "retryDays": 7,
+          "verified": false,
+          "_note": "하나로마트·동네 마트: 매장 담당자와 상담, 납품일 2달 전부터 1달 전까지. 3시간, 3만 원, 샘플 2세트. 모두 추정 (verified: false)"
+        }
       }
     ],
     "corporate": {
@@ -300,7 +357,25 @@
       "repeatRate": 0.6,
       "settlementDays": 30,
       "presentationWeight": 0.6,
-      "_note": "기업 명절 선물은 수량 구간 할인·배송비 무료·전용 견적이 보통. 산지 농업법인 공동구매 제안 단가 15~25% 할인. 주문 수(시즌당 0.3건 + 단골 100명당 0.3건), 주문 크기 20~120세트, 재주문 60%는 추정 (verified: false)"
+      "_note": "기업 명절 선물은 수량 구간 할인·배송비 무료·전용 견적이 보통. 산지 농업법인 공동구매 제안 단가 15~25% 할인. 주문 수(시즌당 0.3건 + 단골 100명당 0.3건), 주문 크기 20~120세트, 재주문 60%는 추정 (verified: false) 상담 도입(DESIGN 10-23) 뒤 주문 수는 견적 요청 수 (수주는 상담 점수로).",
+      "meeting": {
+        "hours": 2,
+        "cost": 20000,
+        "sampleSets": 1,
+        "weights": {
+          "quality": 0.5,
+          "presentation": 1.0,
+          "price": 0.5,
+          "brand": 0.8,
+          "track": 0.5
+        },
+        "passScore": 0.45,
+        "spread": 0.12,
+        "rivalQuality": 0.6,
+        "rivalPresentation": 0.6,
+        "verified": false,
+        "_note": "기업 담당자가 여러 곳에서 견적을 받아 비교. 비교 대상(다른 업체 선물 세트)은 과일 품질 0.6, 포장 0.6으로 둠. 견적·샘플 준비 2시간, 2만 원, 샘플 1세트. 통과 점수는 예시 농장(고급 포장)의 수주가 절반 안팎이 되게. 모두 추정 (verified: false)"
+      }
     },
     "packages": {
       "basic": {

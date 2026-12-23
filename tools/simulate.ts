@@ -168,6 +168,19 @@ const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
     if (ro) console.log(`  선물 세트 납품: 발주 ${ro.toLocaleString()} · 납품 ${sum(all, (d) => d.gift.retailDelivered).toLocaleString()} · 반품(폐기) ${sum(all, (d) => d.gift.retailReturned).toLocaleString()} · 못 채움 ${sum(all, (d) => d.gift.retailShort).toLocaleString()} · 받은 돈 ${won(sum(all, (d) => d.gift.retailRevenue))} (수수료 뗀 뒤)`);
     const co = sum(all, (d) => d.gift.corpOrders);
     if (co) console.log(`  기업·단체 주문: ${co.toLocaleString()}건 (재고가 없어 못 받음 ${sum(all, (d) => d.gift.corpDeclined).toLocaleString()}) · 보낸 세트 ${sum(all, (d) => d.gift.corpSets).toLocaleString()} · 받은 돈 ${won(sum(all, (d) => d.gift.corpRevenue))} (배송비 농가 부담)`);
+    const mt = all.flatMap((d) => d.meetingLog.map((x) => ({ ...x, when: `${d.year}년 ${d.month}월` })));
+    if (mt.length) {
+      const by = new Map<string, typeof mt>();
+      for (const x of mt) by.set(x.buyer, [...(by.get(x.buyer) ?? []), x]);
+      const name = (id: string) => id === "corporate" ? "기업 견적" : c.sellerTypes.find((x) => x.id === id)?.buyer?.name ?? id;
+      console.log(`  바이어 상담: ${mt.length}번 · 비용 ${won(sum(all, (d) => d.gift.meetingCost))} (출장·샘플, 광고·판촉비에 포함) · ${sum(all, (d) => d.gift.meetingHours).toLocaleString()}시간`);
+      for (const [id, xs] of by) {
+        const fails = xs.filter((x) => !x.won);
+        const why = new Map<string, number>(); for (const x of fails) why.set(x.weakest, (why.get(x.weakest) ?? 0) + 1);
+        const first = xs.find((x) => x.won);
+        console.log(`    ${name(id)}: ${xs.length}번 중 ${xs.length - fails.length}번 통과${first && id !== "corporate" ? ` (계약 ${first.when})` : ""}${fails.length ? ` · 떨어질 때 가장 아쉬운 점: ${[...why].map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}`);
+      }
+    }
     if (pre) console.log(`  명절 예약: 받은 예약 ${pre.toLocaleString()} · 출하일에 보냄 ${sum(all, (d) => d.gift.preorderShipped).toLocaleString()} · 재고가 없어 취소 ${sum(all, (d) => d.gift.cancelled).toLocaleString()} (취소한 고객은 떠남)`);
   }
 }

@@ -65,7 +65,7 @@ describe("선물 세트", () => {
     expect(ordered - sets - sum(days, (d) => d.gift.retailDelivered) - sum(days, (d) => d.gift.corpSets)).toBe(days.at(-1)!.gift.boxStock);
   });
 
-  it("포장 선택은 과일 품질에 달렸다: 업체 기준을 넘는 농장은 고급 포장, 못 넘는 농장은 간이 포장이 낫다 (3년, 시드 42·7·99 합계)", () => {
+  it("과일 품질이 대형마트·백화점 기준에 못 미치는 농장은 간이 포장이 고급 포장보다 낫다 (3년, 시드 42·7·99 합계)", () => {
     // 과일 품질 0.65(예시)는 대형마트(0.7)·백화점(0.8) 기준에 못 미쳐 고급 포장의 판로가 닫힘 (DESIGN 10-22)
     const inc = (ds: typeof days) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
     const total = (name: string, quality: number) => {
@@ -77,7 +77,7 @@ describe("선물 세트", () => {
       }
       return a;
     };
-    expect(total("orchard-gift", 0.8)).toBeGreaterThan(total("orchard-gift-basic", 0.8));
+    // 품질이 기준을 넘는 농장(0.8 ~ 0.9)에서 고급 vs 간이는 상담 비용(백화점 출장·샘플, 기업 견적 샘플)에 따라 갈림 (DESIGN 10-23)
     expect(total("orchard-gift-basic", 0.65)).toBeGreaterThan(total("orchard-gift", 0.65));
   }, 120_000);
 
@@ -292,4 +292,61 @@ describe("선물 세트 포장 단계", () => {
     s.player.attributes.quality = c.sellerTypes.find((x) => x.id === "big_mart")!.buyer!.minQuality - 0.05;
     expect(sum(simulate(c, m, s).days, (d) => d.gift.retailOrdered)).toBe(0);
   });
+});
+
+describe("바이어 상담", () => {
+  const G = m.pricing.giftSet!;
+  const high = () => {
+    const s = { ...scenario(), years: 2 };
+    s.player.attributes.quality = 0.85;
+    return s;
+  };
+  const days = simulate(c, m, high()).days;
+  const shipDoy = (id: string) => { const e = c.calendar.events.find((x) => x.id === id)!; return (e.month - 1) * c.calendar.daysPerMonth + e.days[0]! - 1; };
+  const Y = 12 * c.calendar.daysPerMonth;
+
+  it("계약 전에는 발주가 없다 (상담을 늘 떨어뜨리면 백화점 발주 0, 떨어진 이유가 남음)", () => {
+    const mm = structuredClone(m);
+    mm.pricing.giftSet!.retail.find((r) => r.buyer === "department_store")!.meeting!.passScore = 99;
+    const s = high(); s.player.giftRetail = ["department_store"]; s.player.giftCorporate = false;
+    const ds = simulate(c, mm, s).days;
+    const log = ds.flatMap((d) => d.meetingLog);
+    expect(log.length).toBeGreaterThan(0);
+    expect(log.every((x) => !x.won && x.weakest !== "")).toBe(true);
+    expect(sum(ds, (d) => d.gift.retailOrdered)).toBe(0);
+  });
+
+  it("업체 상담은 선물 시즌 상담 기간(마감 전) 안에서만 한다", () => {
+    for (const r of G.retail) {
+      const M = r.meeting!;
+      const ds = days.filter((d) => d.meetingLog.some((x) => x.buyer === r.buyer));
+      expect(ds.length).toBeGreaterThan(0);
+      for (const d of ds) {
+        const ok = c.calendar.events.filter((e) => e.kind === "gift").some((e) => { const k = (shipDoy(e.id) - (d.day % Y) + Y) % Y; return k >= M.deadlineDays && k <= M.opensDays; });
+        expect(ok).toBe(true);
+      }
+    }
+  });
+
+  it("상담 비용은 경영비(광고·판촉)에, 시간은 노동에 잡힌다", () => {
+    const n = sum(days, (d) => d.gift.meetings);
+    expect(n).toBe(sum(days, (d) => d.meetingLog.length));
+    expect(sum(days, (d) => d.gift.meetingCost)).toBeGreaterThan(0);
+    const hours = (buyer: string) => buyer === "corporate" ? G.corporate!.meeting!.hours : G.retail.find((r) => r.buyer === buyer)!.meeting!.hours;
+    expect(sum(days, (d) => d.gift.meetingHours)).toBeCloseTo(sum(days, (d) => d.meetingLog.reduce((a, x) => a + hours(x.buyer), 0)), 6);
+    for (const d of days.filter((x) => x.gift.meetingCost > 0)) expect(d.cost.marketing).toBeGreaterThanOrEqual(d.gift.meetingCost);
+  });
+
+  it("포장이 비교 업체보다 좋을수록 기업 견적을 더 따낸다", () => {
+    const rate = (pres: number) => {
+      const mm = structuredClone(m); mm.pricing.giftSet!.presentation = pres;
+      let won = 0, all = 0;
+      for (const seed of [42, 7, 99]) {
+        const log = simulate(c, mm, { ...high(), seed, years: 3 }).days.flatMap((d) => d.meetingLog).filter((x) => x.buyer === "corporate");
+        won += log.filter((x) => x.won).length; all += log.length;
+      }
+      return won / Math.max(1, all);
+    };
+    expect(rate(0.9)).toBeGreaterThan(rate(0.5));
+  }, 120_000);
 });

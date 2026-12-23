@@ -174,6 +174,11 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     if (!factorIdSet.has("presentation")) err("선물 세트: factors.json에 포장·선물 품격 요인 'presentation'이 없음");
     if (gs.attributeBonus.quality) warn("선물 세트: 포장이 과일 품질을 올림 (attributeBonus.quality). 포장은 presentation으로");
     for (const r of gs.retail) if (r.minPresentation > r.expectedPresentation) err(`선물 세트 납품 ${r.buyer}: 포장 기준이 기대 수준보다 높음`);
+    for (const r of gs.retail) if (r.meeting) {
+      if (r.meeting.deadlineDays < r.leadDays) err(`선물 세트 납품 ${r.buyer}: 상담 마감(${r.meeting.deadlineDays}일 전)이 발주(${r.leadDays}일 전)보다 늦음`);
+      if (r.meeting.opensDays < r.meeting.deadlineDays) err(`선물 세트 납품 ${r.buyer}: 상담 시작이 마감보다 늦음`);
+      if (!r.meeting.verified) warn(`선물 세트 납품 ${r.buyer}: 상담 조건 미검증 추정치`);
+    }
     if (gs.corporate) {
       for (const q of gs.corporate.requires) if (!projIds.has(q)) err(`기업 선물 주문: 없는 개발 사업 '${q}'`);
       for (const e of gs.corporate.events) if (!c.calendar.events.some((x) => x.id === e)) err(`기업 선물 주문: 없는 이벤트 '${e}'`);

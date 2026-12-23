@@ -51,6 +51,29 @@ export const CalendarSchema = z.object({
 export const CategorySchema = z.object({ id: z.string(), name: z.string() });
 
 export const FactorSchema = z.object({ id: z.string(), name: z.string(), baseline: Unit01 });
+/**
+ * 바이어 상담 (선물 세트 납품·기업 견적). 점수 = Σ 가중 × 항목, 통과 확률 = 1 / (1 + exp(−(점수 − passScore) ÷ spread)).
+ * 항목: quality 과일 품질 − 업체 기준, presentation 포장 품격 − 업체 기대, price 정보 수준 협상(가격표 근거), brand 브랜드 신뢰 − 0.3, track 납품 실적(시즌 수 ÷ 4, 최대 1)
+ */
+export const MeetingSchema = z.object({
+  /** 납품일(선물 시즌 첫날) 며칠 전부터 상담할 수 있고, 며칠 전까지 계약해야 그 시즌 발주가 옴 (게임 일수). 기업은 쓰지 않음 */
+  opensDays: z.number().int().min(0).default(0),
+  deadlineDays: z.number().int().min(0).default(0),
+  /** 한 번 상담에 드는 가족 노동(준비·이동·상담), 비용(출장·자료), 샘플 세트 수 */
+  hours: z.number().min(0),
+  cost: z.number().min(0),
+  sampleSets: z.number().int().min(0),
+  weights: z.object({ quality: z.number().min(0), presentation: z.number().min(0), price: z.number().min(0), brand: z.number().min(0), track: z.number().min(0) }),
+  passScore: z.number(),
+  spread: z.number().positive(),
+  /** 기업 견적: 비교 대상(다른 업체 선물 세트)의 과일 품질·포장 품격. 점수 항목은 내 값 − 이 값 */
+  rivalQuality: Unit01.optional(),
+  rivalPresentation: Unit01.optional(),
+  /** 떨어지면 며칠 뒤 다시 상담 */
+  retryDays: z.number().int().min(1).default(7),
+  verified: z.boolean().default(false),
+  _note: z.string().optional(),
+});
 
 export const CropSchema = z.object({
   id: z.string(),
@@ -805,6 +828,8 @@ export const PricingSchema = z.object({
       minPresentation: Unit01.default(0),
       /** 업체가 기대하는 포장 품격 (매장 판매율의 기준점) */
       expectedPresentation: Unit01.default(0.3),
+      /** 계약 전 바이어 상담. 없으면 조건만 맞으면 발주가 옴 */
+      meeting: MeetingSchema.optional(),
       leadDays: z.number().int().min(1),
       requires: z.array(z.string()).default([]),
       /** 받는 포장 (packages의 id, 기본 포장은 "premium"). 비우면 모든 포장 */
@@ -828,6 +853,8 @@ export const PricingSchema = z.object({
       settlementDays: z.number().int().min(0),
       /** 주문 수 × (1 + presentationWeight × (포장 품격 − 기준값)). 담당자가 견적 비교 때 포장을 봄 */
       presentationWeight: z.number().min(0).default(0),
+      /** 새 주문은 견적 요청: 견적마다 상담 점수로 수주 확률을 정함 (재주문은 그대로 받음) */
+      meeting: MeetingSchema.optional(),
       _note: z.string().optional(),
     }).optional(),
     /**
