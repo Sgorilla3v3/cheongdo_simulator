@@ -471,8 +471,11 @@ export const ScenarioSchema = z.object({
 });
 
 export const AuctionsSchema = z.object({
-  /** 경락가 = 시세(기준가 × 물량 지수) × baseRate × 하루 변동(sd) */
-  priceModel: z.object({ baseRate: Unit01, sd: z.number().min(0) }),
+  /** 경락가 = 시세(기준가 × 물량 지수) × 경락 비율 × 하루 변동(sd). 경락 비율 = cropRates[작물].rate, 없으면 baseRate */
+  priceModel: z.object({
+    baseRate: Unit01, sd: z.number().min(0),
+    cropRates: z.record(z.string(), z.object({ rate: Unit01, verified: z.boolean().default(false), source: z.string() })).default({}),
+  }),
   /** 공판장까지 운송비 (원/단위/km) */
   transportPerUnitKm: z.number().min(0).default(0),
   markets: z.array(z.object({

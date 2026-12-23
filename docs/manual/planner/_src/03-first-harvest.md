@@ -29,11 +29,11 @@
 ### 공판장 경락가
 
 ```
-경락 기대가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}}
+경락 기대가 = 기준가 × 시세 지수 × 경락 비율 (작물별, 복숭아 {{arate("peach")}} · 반시 {{arate("bansi")}} · 그 밖 {{m.auctions.priceModel.baseRate}})
 오늘 경락가 = 경락 기대가 × 하루 변동 (표준편차 {{m.auctions.priceModel.sd}}, 품위·경매 분위기)
 내 손에 남는 값 = 경락가 × (1 − 수수료) − 하차비 − 운송비(단위당 {{m.auctions.transportPerUnitKm}}원 × 거리)
 ```
-{{m.auctions.priceModel.baseRate}}은 소비자가 대비 산지 경락가 비율입니다. 기준가는 이 비율로 소득자료집의 kg당 농가 단가와 맞췄습니다.
+경락 비율은 소비자 기준가 대비 산지 공판장 낙찰가 비율입니다. 반시·복숭아·대추·미나리는 aT 공판장 경락 자료(2024)로 맞췄고 (`auctions.json` `priceModel.cropRates`, `docs/api/analysis-2024.md`), 나머지 작물은 추정치 {{m.auctions.priceModel.baseRate}}입니다.
 
 ### 공판장 하루 배정량
 
@@ -105,8 +105,8 @@
 
 ### 어느 하루: 1년 차 7월 3일
 
-{{(() => { const d = day(44); const idx = d.marketIndex["peach"]; const p = crop("peach"); const exp = p.basePrice * idx * m.auctions.priceModel.baseRate; const mk = market(d.auctionSales.find(a => a.crop === "peach")?.market ?? "saecheongdo"); const net = exp * (1 - mk.feeRate) - mk.handlingPerUnit - m.auctions.transportPerUnitKm * mk.distanceKm; const lines = [
-`- 복숭아 시세 지수 **${f(idx)}** → 경락 기대가 ${won(p.basePrice)} × ${f(idx)} × ${m.auctions.priceModel.baseRate} = **${won(exp)}**`,
+{{(() => { const d = day(44); const idx = d.marketIndex["peach"]; const p = crop("peach"); const exp = p.basePrice * idx * arate("peach"); const mk = market(d.auctionSales.find(a => a.crop === "peach")?.market ?? "saecheongdo"); const net = exp * (1 - mk.feeRate) - mk.handlingPerUnit - m.auctions.transportPerUnitKm * mk.distanceKm; const lines = [
+`- 복숭아 시세 지수 **${f(idx)}** → 경락 기대가 ${won(p.basePrice)} × ${f(idx)} × ${arate("peach")} = **${won(exp)}**`,
 `- 그날 순수취가가 가장 높은 공판장 ${mk.name}: 수수료 ${pct(mk.feeRate)}, 하차 ${won(mk.handlingPerUnit)}, 운송 ${won(m.auctions.transportPerUnitKm * mk.distanceKm)} → 순수취가 **${won(net)}**`,
 `- 산지유통인: ${market(eco.collector.resellMarket).name} 순수취가 × ${eco.collector.priceRate} = ${won(colPrice("peach", idx))}`,
 `- 이날 실제 공판장 출하: ${d.auctionSales.map(a => `${crop(a.crop).name} ${a.qty}단위 @ ${won(a.price)} (${market(a.market).name})`).join(", ") || "없음"}`,
@@ -134,7 +134,7 @@
 | `farms.json` `market.seasonPeakiness` | {{c.farms.market.seasonPeakiness}} | 수확기 곡선의 뾰족함 |
 | `farms.json` `market.yearShockSd` | {{c.farms.market.yearShockSd}} | 해마다 작황 변동 |
 | `farms.json` `market.dailyNoiseSd` · `smoothingDays` | {{c.farms.market.dailyNoiseSd}} · {{c.farms.market.smoothingDays}}일 | 하루 변동, 소매 기준가 이동 평균 |
-| `auctions.json` `priceModel` | 비율 {{m.auctions.priceModel.baseRate}}, 변동 {{m.auctions.priceModel.sd}} | 경락가 |
+| `auctions.json` `priceModel` | 비율 기본 {{m.auctions.priceModel.baseRate}} (작물별 cropRates), 변동 {{m.auctions.priceModel.sd}} | 경락가 |
 | `auctions.json` `markets[]` | 위 표 | 운영 달, 수수료, 하차비, 거리, 정산, 하루 배정량 `dailyCapKg`, 다 채울 때 값 하락 `bulkDiscount` |
 | `economy.json` `collector.priceRate`, `resellMarket` | {{eco.collector.priceRate}}, {{eco.collector.resellMarket}} | 산지유통인 값 (되파는 시장 순수취가 대비) |
 | `economy.json` `labor.dayLabor[]` · `peakMonths` | 위 표 | 하루 단위 인력 |
@@ -149,7 +149,7 @@
 
 ## 확인 상태
 
-- 가격 신축성 {{c.farms.market.flexibility}}, 경락 비율 {{m.auctions.priceModel.baseRate}}: 추정치 (KAMIS·도매시장 경락 자료로 맞출 예정).
+- 가격 신축성 {{c.farms.market.flexibility}}, 경락 비율: 반시·복숭아·대추·미나리는 aT 경락 자료(2024)로 맞춤, 나머지 {{m.auctions.priceModel.baseRate}}은 추정치.
 - 청도 공판장 3곳은 보도로 확인, 취급 품목·운영 달·수수료·하루 배정량은 추정치. 대구 북부 도매시장 수수료는 청과 법정 상한 7%.
 - 노임: 공공형 계절근로 시급, 일용 시급은 추정치 (`labor.verified: false`).
 - 상온 보관 일수: 딸기(상온 1~2일)와 청도반시(15~20℃에서 6일 안팎에 연화)는 연구 자료, 나머지는 추정치. 월 기온은 대구 평년값 근사(6월 23.2℃만 확인), q10 {{c.calendar.roomTemperature.q10}}은 일반 범위.

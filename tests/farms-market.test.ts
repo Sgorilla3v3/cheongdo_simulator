@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
 import { validateMarketing } from "../src/content/validate.ts";
 import { generateFarms, seasonCurve } from "../src/sim/farms.ts";
+import { auctionRate } from "../src/sim/auction.ts";
 import { MarketIndex } from "../src/sim/marketIndex.ts";
 import { Rng } from "../src/sim/rng.ts";
 import { simulate } from "../src/sim/simulation.ts";
@@ -121,7 +122,7 @@ describe("도매 시세", () => {
     expect(r.days.filter((d) => d.month === 1).every((d) => d.marketIndex.peach === undefined)).toBe(true);
     const sales = r.days.flatMap((d) => d.auctionSales.filter((a) => a.crop === "peach").map((a) => ({ a, idx: d.marketIndex.peach ?? 1 })));
     expect(sales.length).toBeGreaterThan(0);
-    for (const { a, idx } of sales) expect(a.price / (peach.basePrice * idx * m.auctions.priceModel.baseRate)).toBeGreaterThan(0.5);
+    for (const { a, idx } of sales) expect(a.price / (peach.basePrice * idx * auctionRate(m.auctions, peach))).toBeGreaterThan(0.5);
   });
 
   it("농가 온라인 판매량은 생산량 × 온라인 비중을 넘지 않음", () => {

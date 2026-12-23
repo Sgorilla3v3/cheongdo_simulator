@@ -1,9 +1,14 @@
 import type { AuctionMarket, Auctions, Crop } from "../content/schema.ts";
 import { Rng } from "./rng.ts";
 
+/** 산지 경락 비율 (소비자 기준가 대비 공판장 낙찰가): 작물별 값이 있으면 그것, 없으면 baseRate */
+export function auctionRate(a: Auctions, crop: Crop | string): number {
+  return a.priceModel.cropRates[typeof crop === "string" ? crop : crop.id]?.rate ?? a.priceModel.baseRate;
+}
+
 /** 공판장 경락가 기대값 = 기준가 × 도매 시세 지수 × 산지 경락 비율 */
 export function expectedAuctionPrice(a: Auctions, crop: Crop, marketIndex: number): number {
-  return crop.basePrice * marketIndex * a.priceModel.baseRate;
+  return crop.basePrice * marketIndex * auctionRate(a, crop);
 }
 
 /** 오늘 경락가: 기대값 × 하루 변동 (품위·경매 분위기) */

@@ -40,7 +40,7 @@ integer: true 이면 반올림              (예: 개발 기간 개월 수)
 ```
 도매 시세 지수 = clamp((전국 출하 ÷ 평년 출하)^(−{{c.farms.market.flexibility}}) × exp(N(0, {{c.farms.market.dailyNoiseSd}})), {{c.farms.market.minIndex}}, {{c.farms.market.maxIndex}})
 소매 기준가 = 기준가 × 시세 지수의 {{c.farms.market.smoothingDays}}일 지수 이동 평균      (제철 외: 기준가 × {{eco.outOfSeasonPriceMultiplier}})
-경락가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × exp(N(0, {{m.auctions.priceModel.sd}}))
+경락가 = 기준가 × 시세 지수 × 경락 비율(작물별, 기본 {{m.auctions.priceModel.baseRate}}) × exp(N(0, {{m.auctions.priceModel.sd}}))
 공판장 순수취가 = 경락가 × (1 − 수수료) − 하차비 − {{m.auctions.transportPerUnitKm}} × 거리(km)
 공판장 하루 한도(단위) = 하루 배정량(kg) ÷ 단위 무게;  내 경락가 × (1 − bulkDiscount × 오늘 채운 비율)
 산지유통인 = max(0, {{eco.collector.resellMarket}} 순수취가) × {{eco.collector.priceRate}}      (되파는 시장의 수수료·하차·운송을 뺀 값 기준)
@@ -49,7 +49,7 @@ integer: true 이면 반올림              (예: 개발 기간 개월 수)
 ## 로컬 판로 (04)
 
 ```
-납품가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × 납품가 배수 × (1 + 협상 보정);  순수취가 = 납품가 − 물류비
+납품가 = 기준가 × 시세 지수 × 경락 비율 × 납품가 배수 × (1 + 협상 보정);  순수취가 = 납품가 − 물류비
 직매장 가격 = 소매 기준가 × {{eco.localStore.priceRate}} × (내 가격 ÷ 경쟁 중앙값)
 직매장 한도 = {{eco.localStore.dailyCapPerCrop}} × clamp(1 − {{m.pricing.priceComparison.localElasticity}} × (내 가격 ÷ 중앙값 − 1), {{m.pricing.priceComparison.min}}, {{m.pricing.priceComparison.max}})
 ```

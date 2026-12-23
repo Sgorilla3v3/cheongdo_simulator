@@ -13,7 +13,7 @@ import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts
 import type { Crop, Scenario } from "../src/content/schema.ts";
 import { harvestsPerSeason } from "../src/sim/calendar.ts";
 import { arrivalValue, roomAgingRate, roomShelfInMonth, storageDays } from "../src/sim/inventory.ts";
-import { collectorPrice } from "../src/sim/auction.ts";
+import { auctionRate, collectorPrice } from "../src/sim/auction.ts";
 import { parcelQuote } from "../src/sim/parcel.ts";
 import { dailyYieldPerPlot, generateFarms, seasonCurve } from "../src/sim/farms.ts";
 import { MarketIndex } from "../src/sim/marketIndex.ts";
@@ -301,6 +301,8 @@ const ctx = {
   eq: (id: string) => c.storage.find((x) => x.id === id)!,
   ad: (id: string) => m.ads.channels.find((x) => x.id === id)!,
   persona: (id: string) => c.personas.find((x) => x.id === id)!,
+  /** 작물별 산지 경락 비율 */
+  arate: (id: string) => auctionRate(m.auctions, id),
   market: (id: string) => m.auctions.markets.find((x) => x.id === id)!,
   buyer: (id: string) => c.sellerTypes.find((x) => x.id === id)!.buyer!,
   program: (id: string) => m.support.find((x) => x.id === id)!,

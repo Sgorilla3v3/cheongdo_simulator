@@ -232,6 +232,10 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
   const pc = c.economy.parcel;
   if (pc && !pc.methods.some((x) => x.id === "basic")) err("economy.parcel.methods에 basic 포장이 없음 (기본값·auto에서 씀)");
   if (!m.auctions.markets.some((mk) => mk.id === c.economy.collector.resellMarket)) err(`산지유통인 resellMarket ${c.economy.collector.resellMarket}: 공판장 목록에 없음`);
+  for (const [id, r] of Object.entries(m.auctions.priceModel.cropRates)) {
+    if (!cropIds.has(id)) err(`경락 비율 cropRates: 없는 작물 '${id}'`);
+    if (!r.verified) warn(`경락 비율 ${id}: 미검증 (${r.rate})`);
+  }
   for (const mk of m.auctions.markets) {
     for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);
     if (!mk.verified) warn(`공판장 ${mk.id}: 운영 정보 미검증`);

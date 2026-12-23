@@ -18,7 +18,8 @@
 | E-8 계절근로 | 최대 {{eco.labor.seasonalWorker.maxMonths}}개월 | 확인 (제도), 추정 (비용) | 법무부 계절근로 제도 |
 | 청도 공판장 | 3곳 | 확인 (존재) | 보도 자료. 운영 달·수수료는 추정 |
 | 도매시장 수수료 | {{pct(market("daegu_bukbu").feeRate)}} | 확인 (상한) | 청과 법정 위탁수수료 상한 |
-| 경락 비율 | {{m.auctions.priceModel.baseRate}} | 추정 | 소득자료집 농가 단가와 기준가를 맞추는 값 |
+| 경락 비율 (기본) | {{m.auctions.priceModel.baseRate}} | 추정 | 자료로 맞추지 않은 작물 |
+| 경락 비율 (작물별) | 반시 {{arate("bansi")}} · 복숭아 {{arate("peach")}} · 대추 {{arate("jujube")}} · 미나리 {{arate("minari")}} | aT 공판장 경락 2024 | 청도농협 산지공판장, 가락·강서·대구 북부 도매시장 (`docs/api/analysis-2024.md`) |
 | 시세 신축성 | {{c.farms.market.flexibility}} | 추정 | KAMIS 경락 자료로 맞출 예정 |
 | 경쟁 농가 풀 | 실제 농가 × 1/1000 | 추정 (구성) | 통계청 농림어업조사 작목별 농가 수 기반 |
 | 광고 단가 | 채널별 | 추정 | 네이버 쇼핑검색·인스타그램 공개 사례 범위 |

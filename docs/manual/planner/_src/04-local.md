@@ -25,7 +25,7 @@
 
 ```
 발주량 = 하루 작물당 한도 × ({{c.channels.account.orderScale[0]}} + {{c.channels.account.orderScale[1] - c.channels.account.orderScale[0]}} × 신뢰)
-납품가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} × 납품가 배수 × (1 + 협상 보정 + 물량 구간 가감 + {{c.channels.account.trustPrice}} × (신뢰 − 0.5) × 2)
+납품가 = 기준가 × 시세 지수 × 경락 비율 × 납품가 배수 × (1 + 협상 보정 + 물량 구간 가감 + {{c.channels.account.trustPrice}} × (신뢰 − 0.5) × 2)
 순수취가 = 납품가 × (1 − 판매장려금률) − 물류비
 ```
 - 내 사업 단계와 품질(`attributes.quality`)이 납품처 조건 이상이어야 합니다.
@@ -73,7 +73,7 @@
 
 ### 복숭아 1박스, 평년 시세 (지수 1.0) 기준
 
-{{(() => { const p = crop("peach"); const base = p.basePrice * m.auctions.priceModel.baseRate; const lm = buyer("local_mart"); const lk = buyer("local_market"); const neg = intel(exS.player.pricing.intel).negotiation; const loc = p.basePrice * eco.localStore.priceRate; const mk = market("saecheongdo"); const auc = base * (1 - mk.feeRate) - mk.handlingPerUnit - m.auctions.transportPerUnitKm * mk.distanceKm; return table(["판매처", "받는 값", "빼는 것", "순수취가", "정산"], [
+{{(() => { const p = crop("peach"); const base = p.basePrice * arate("peach"); const lm = buyer("local_mart"); const lk = buyer("local_market"); const neg = intel(exS.player.pricing.intel).negotiation; const loc = p.basePrice * eco.localStore.priceRate; const mk = market("saecheongdo"); const auc = base * (1 - mk.feeRate) - mk.handlingPerUnit - m.auctions.transportPerUnitKm * mk.distanceKm; return table(["판매처", "받는 값", "빼는 것", "순수취가", "정산"], [
   ["직매장 (시세대로 붙였을 때)", won(loc), `수수료 ${pct(eco.localStore.feeRate)}`, won(loc * (1 - eco.localStore.feeRate)), `${eco.settlementDays.localStore}일`],
   [lm.name, won(base * lm.priceRate * (1 + neg)), `물류 ${won(lm.logisticsPerUnit)}`, won(base * lm.priceRate * (1 + neg) - lm.logisticsPerUnit), `${lm.settlementDays}일`],
   [mk.name, won(base), `수수료 ${pct(mk.feeRate)} + 하차·운송 ${won(mk.handlingPerUnit + m.auctions.transportPerUnitKm * mk.distanceKm)}`, won(auc), `${mk.settlementDays}일`],

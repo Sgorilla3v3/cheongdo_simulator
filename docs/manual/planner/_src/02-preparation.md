@@ -55,8 +55,8 @@
 2. 1칸 경영비 {{won(crop("peach").farming.operatingCostPer10a)}} ÷ 10 = **{{won(crop("peach").operatingCostPerPlot)}}** → 박스당 생산비 **{{won(crop("peach").productionCost)}}**
 3. 그중 수확분 {{pct(crop("peach").harvestShare)}}({{won(crop("peach").operatingCostPerPlot * crop("peach").harvestShare)}})는 딴 박스 수에 비례하고, 나머지 {{won(crop("peach").operatingCostPerPlot * (1 - crop("peach").harvestShare))}}은 달별 작업 비중대로 나갑니다. 복숭아는 5월(적과)이 가장 무겁습니다.
 4. 감가상각(과수원 조성·시설) 1칸 연 {{won(crop("peach").depreciationPerPlot)}}, 임차료 1칸 연 {{won(eco.fixedCosts.landRentPer10aYear / 10)}}이 따로 붙습니다.
-5. 기준가 {{won(crop("peach").basePrice)}}에서 공판장 경락 기대가 = 기준가 × 시세 지수 × {{m.auctions.priceModel.baseRate}} = 평년 **{{won(crop("peach").basePrice * m.auctions.priceModel.baseRate)}}** (kg당 {{won(crop("peach").basePrice * m.auctions.priceModel.baseRate / crop("peach").farming.unitKg)}}, 소득자료집 농가 단가와 맞춤).
-6. 그래서 박스당 남는 몫(평년, 새청도농협 공판장)은 약 {{won(crop("peach").basePrice * m.auctions.priceModel.baseRate * (1 - market("saecheongdo").feeRate) - market("saecheongdo").handlingPerUnit - m.auctions.transportPerUnitKm * market("saecheongdo").distanceKm - crop("peach").productionCost)}} (수수료·하차·운송·생산비 뺀 값, 감가상각·임차료 전).
+5. 기준가 {{won(crop("peach").basePrice)}}에서 공판장 경락 기대가 = 기준가 × 시세 지수 × 경락 비율 {{arate("peach")}} = 평년 **{{won(crop("peach").basePrice * arate("peach"))}}** (kg당 {{won(crop("peach").basePrice * arate("peach") / crop("peach").farming.unitKg)}}, 청도농협 공판장 2024년 6~9월 평균 낙찰가로 맞춤. 소득자료집 농가 단가는 직판까지 섞인 평균이라 이보다 높음).
+6. 그래서 박스당 남는 몫(평년, 새청도농협 공판장)은 약 {{won(crop("peach").basePrice * arate("peach") * (1 - market("saecheongdo").feeRate) - market("saecheongdo").handlingPerUnit - m.auctions.transportPerUnitKm * market("saecheongdo").distanceKm - crop("peach").productionCost)}} (수수료·하차·운송·생산비 뺀 값, 감가상각·임차료 전).
 
 ### 지원사업 결과
 

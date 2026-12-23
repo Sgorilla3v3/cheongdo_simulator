@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadContent, loadMarketing } from "../src/content/load.ts";
 import { harvestsPerSeason, toGameDays } from "../src/sim/calendar.ts";
+import { auctionRate } from "../src/sim/auction.ts";
 import { CONTENT, ROOT } from "./paths.ts";
 
 const m = loadMarketing(CONTENT);
@@ -36,8 +37,8 @@ L.push("", "## 10a(300평) 기준 경제 수치 (밭 1칸 = 1a, 근거는 아래
 L.push("경영비는 자재·기계·기타이며 노동비와 판매비는 따로 계산합니다. 경락 기대가 = 기준가 × 산지 경락 비율.", "");
 L.push("| 작물 | 연 수량 | 연 판매 단위 | 소비자 기준가 | 경락 기대가 | 경락 기준 조수입 | 경영비 | 노동 시간 | 단위당 경영비 |");
 L.push("|---|---|---|---|---|---|---|---|---|");
-const rate = m.auctions.priceModel.baseRate;
 for (const cr of c.crops) {
+  const rate = auctionRate(m.auctions, cr);
   const units = cr.yieldPerPlot * harvestsPerSeason(cal, cr) * 10;
   const f = cr.farming;
   const won = (n: number) => Math.round(n).toLocaleString();
