@@ -34,11 +34,28 @@ export function seasonCurve(crop: Crop, month: number, peakiness: number): numbe
   const n = crop.harvestMonths.length;
   const k = crop.harvestMonths.indexOf(month);
   if (k < 0) return 0;
+  // 자료로 맞춘 수확기 모양이 있으면 그것 (수확 달 평균 1)
+  if (crop.season) {
+    const h = (mo: number) => crop.season!.harvest[String(mo)] ?? 0;
+    const mean = crop.harvestMonths.reduce((a, mo) => a + h(mo), 0) / n;
+    return mean > 0 ? h(month) / mean : 1;
+  }
   if (n < 3 || peakiness <= 0) return 1;
   const raw = (i: number) => 1 + peakiness * (1 - Math.abs((2 * (i + 0.5)) / n - 1));
   let mean = 0;
   for (let i = 0; i < n; i++) mean += raw(i);
   return raw(k) / (mean / n);
+}
+
+/**
+ * 철 흐름에 따른 도매 시세 배수 (자료로 맞춘 작물만, 수확량 가중 평균 1). 없으면 undefined (물량 탄력으로 계산)
+ */
+export function seasonPrice(crop: Crop, month: number): number | undefined {
+  const s = crop.season;
+  if (!s || !crop.harvestMonths.includes(month)) return undefined;
+  let w = 0, sum = 0;
+  for (const mo of crop.harvestMonths) { const h = s.harvest[String(mo)] ?? 0; w += h; sum += h * (s.price[String(mo)] ?? 1); }
+  return (s.price[String(month)] ?? 1) / (w > 0 ? sum / w : 1);
 }
 
 /** 밭 1칸의 수확기 하루 평균 생산량 (계절 곡선 적용 전) */

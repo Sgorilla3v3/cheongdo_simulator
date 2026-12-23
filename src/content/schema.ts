@@ -60,6 +60,16 @@ export const CropSchema = z.object({
   kind: z.enum(["annual", "perennial"]),
   plantMonths: z.array(Month).min(1),
   harvestMonths: z.array(Month).min(1),
+  /**
+   * 수확기 모양 (자료가 있는 작물). harvest: 달마다 하루 수확량 배수 (수확 달 평균 1로 맞춰 씀),
+   * price: 달마다 도매 시세 배수 (수확량 가중 평균 1로 맞춰 씀, 물량 탄력 대신 씀). 없으면 seasonPeakiness 곡선과 물량 탄력
+   */
+  season: z.object({
+    harvest: z.record(z.string(), z.number().min(0)),
+    price: z.record(z.string(), z.number().positive()),
+    verified: z.boolean().default(false),
+    source: z.string(),
+  }).optional(),
   /** 실제 일수: 심은 뒤 첫 수확까지 (한해살이) */
   growDays: z.number().int().min(0),
   /** 묘목을 심은 뒤 첫 수확까지 햇수 (여러해살이) */
@@ -221,7 +231,10 @@ export const FarmsSchema = z.object({
   /** 원산지 요인 값: 청도 농가 / 다른 지역 농가 */
   origin: z.object({ home: Unit01, other: Unit01 }),
   market: z.object({
+    /** 수확기 안 물량 탄력 (오늘 물량 ÷ 그해 기대 물량, 플레이어 출하 포함). 작물 season.price가 있으면 철 흐름은 그것으로 */
     flexibility: z.number().min(0),
+    /** 해마다 작황(풍년·흉년)에 대한 가격 탄력 */
+    yearFlexibility: z.number().min(0),
     seasonPeakiness: z.number().min(0),
     yearShockSd: z.number().min(0),
     dailyNoiseSd: z.number().min(0),

@@ -143,7 +143,9 @@ describe("공판장 하루 배정량", () => {
     s.player.storage.equipment = [];
     return simulate(c, mm, s).days;
   };
-  const capped = run();
+  // 자료로 맞춘 배정량(청도 3,400kg)은 예시 농장에서 거의 차지 않으므로, 장치를 확인하려고 작게 줄여 봄
+  const tight = (mm: typeof m) => { for (const mk of mm.auctions.markets) mk.dailyCapKg = mk.id === "daegu_bukbu" ? 600 : 200; };
+  const capped = run(tight);
   const open = run((mm) => { for (const mk of mm.auctions.markets) { delete mk.dailyCapKg; mk.bulkDiscount = 0; } });
 
   it("한 공판장에 하루 배정량(kg)을 넘게 내지 않는다", () => {
@@ -152,8 +154,7 @@ describe("공판장 하루 배정량", () => {
       const by = new Map<string, number>();
       for (const x of d.auctionSales) if (x.crop === "bansi") by.set(x.market, (by.get(x.market) ?? 0) + x.qty);
       for (const [id, q] of by) {
-        const mk = m.auctions.markets.find((x) => x.id === id)!;
-        expect(q * crop.farming!.unitKg).toBeLessThanOrEqual(mk.dailyCapKg!);
+        expect(q * crop.farming!.unitKg).toBeLessThanOrEqual(id === "daegu_bukbu" ? 600 : 200);
       }
     }
   });

@@ -109,11 +109,15 @@
     "other": 0.3
   },
   "market": {
-    "_note": "시세 = 기준가 × (오늘 도매 물량 / 평년 물량)^(−가격 신축성) × 하루 변동. 출하 성수기에는 물량이 몰려 값이 내려갑니다.",
-    "flexibility": 0.6,
+    "_note": "시세 지수 = 작황^(−yearFlexibility) × 철 흐름 × (오늘 물량 ÷ 그해 기대 물량)^(−flexibility) × 하루 변동. 철 흐름 = 작물 season.price (자료 있는 작물) 또는 수확기 곡선^(−flexibility). 게임 하루 = 실제 약 4일",
+    "flexibility": 0.2,
+    "_flexibilityNote": "aT 2024 (복숭아·반시·대추·미나리, 대구 북부·가락·청도농협): 4일 묶음 물량 흔들림에 대한 값 탄력 −0.19 ~ +0.17 (거의 0), 달 단위 −0.07 ~ −0.35 (미나리 −1.1은 철 끝 값 하락). 0.2로 둠",
+    "yearFlexibility": 0.6,
+    "_yearFlexibilityNote": "해마다 작황에 대한 탄력은 2024년 한 해 자료로는 잴 수 없어 이전 값 0.6 유지 (추정, verified: false). 2025년 자료(작업 노트 B3)로 확인",
     "seasonPeakiness": 0.6,
     "yearShockSd": 0.15,
-    "dailyNoiseSd": 0.04,
+    "dailyNoiseSd": 0.1,
+    "_dailyNoiseNote": "aT 2024: 4일 묶음(게임 하루) 값의 4주 추세 대비 흔들림 표준편차 0.09 ~ 0.13 (물량 효과를 빼면 0.08 ~ 0.12, 가락 미나리만 0.15 ~ 0.20). 1차 자기상관 −0.05 ~ 0.31로 작아 날마다 따로 뽑음",
     "smoothingDays": 7,
     "minIndex": 0.4,
     "maxIndex": 2.0

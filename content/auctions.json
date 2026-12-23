@@ -55,7 +55,7 @@
       "handlingPerUnit": 500,
       "settlementDays": 2,
       "distanceKm": 8,
-      "dailyCapKg": 200,
+      "dailyCapKg": 3400,
       "bulkDiscount": 0.1
     },
     {
@@ -84,7 +84,7 @@
       "handlingPerUnit": 500,
       "settlementDays": 2,
       "distanceKm": 5,
-      "dailyCapKg": 200,
+      "dailyCapKg": 3400,
       "bulkDiscount": 0.1
     },
     {
@@ -108,7 +108,7 @@
       "handlingPerUnit": 600,
       "settlementDays": 3,
       "distanceKm": 10,
-      "dailyCapKg": 150,
+      "dailyCapKg": 3400,
       "bulkDiscount": 0.1
     },
     {
@@ -134,7 +134,7 @@
       "handlingPerUnit": 500,
       "settlementDays": 2,
       "distanceKm": 15,
-      "dailyCapKg": 150,
+      "dailyCapKg": 3400,
       "bulkDiscount": 0.1
     },
     {
@@ -181,11 +181,11 @@
       "settlementDays": 3,
       "distanceKm": 55,
       "_note": "연중 경매하는 공영 도매시장. 청도 공판장이 닫힌 뒤 저장 물량을 내는 곳. 위탁수수료는 청과 법정 상한 7%, 하차비·거리는 추정치 값 배수 priceMultiplier 1.17: 대구 북부 낙찰가 ÷ 청도농협 공판장 (aT 2024, 같은 달, 청도 물량 가중): 반시 10월 1.20 · 11월 1.07 → 1.17, 복숭아 6월 0.99 · 7월 1.23 · 8월 1.17 → 1.17. 산지 공판장은 운송·하차·중간 단계만큼 낮음",
-      "dailyCapKg": 600,
+      "dailyCapKg": 2500,
       "bulkDiscount": 0.05,
       "priceMultiplier": 1.17
     }
   ],
   "transportPerUnitKm": 20,
-  "_capNote": "dailyCapKg: 한 농가가 하루에 작물 하나를 낼 수 있는 양. 산지 공판장은 출하 예약으로 농가별 물량을 배정하고 경매는 하루 한 번이라 처리량에 한계가 있음. 청도 공판장 200kg(5kg 40상자), 대구 도매시장 600kg(1톤 트럭 한 대분 안쪽). bulkDiscount: 배정량을 다 채울 때 그날 내 경락가 하락 비율(물량이 몰리면 값이 깎임). 모두 게임 밸런스용 추정치"
+  "_capNote": "dailyCapKg: 한 농가가 게임 하루(실제 약 4.3일)에 작물 하나를 낼 수 있는 양. 청도 산지 공판장 3,400kg: aT 2024 청도농협 출하자(출하자 번호 + 산지)의 실제 하루 출하량 복숭아 중간 308 · 상위 10% 740kg, 반시 415 · 1,020kg → 실제 하루 약 800kg × 4.3일 (칠성은 같은 값 추정). 대구 도매시장 2,500kg: 1톤 트럭 실제 하루 약 600kg × 4.3일 (추정). bulkDiscount: 배정량을 다 채울 때 그날 내 경락가 하락 비율 (추정)"
 }

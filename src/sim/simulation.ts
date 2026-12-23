@@ -1067,13 +1067,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const over = stored - holdable;
         release = over > 0 ? Math.ceil(over / Math.max(1, Math.min(seasonLeft, peakLeft))) : 0;
       } else if (stored > 0) {
-        // 제철 뒤(또는 값이 뛴 날): 받아 주는 만큼 빨리, 최상 가치가 끝나기 전에
-        release = Math.min(stored, Math.max(Number.isFinite(offCap) ? offCap : 0, Math.ceil(stored / Math.max(1, peakLeft))));
+        // 제철 뒤(또는 값이 뛴 날): 공판장이 받아 주는 만큼 (넘게 풀면 산지유통인에게 헐값으로 감). 한도가 없으면 최상 가치가 끝나기 전에 나눠서
+        release = Math.min(stored, Number.isFinite(offCap) ? offCap : Math.ceil(stored / Math.max(1, peakLeft)));
       }
       const room = inv.stock(cropId) - stored;
       let excess = Math.min(inv.stock(cropId) - reserve, room + release);
-      if (excess > 0 && holdToday(cropId)) {
-        // 보관 기간이 넉넉한 물량만 남김 (곧 상하는 물량은 아래에서 처분)
+      if (excess > 0 && holdToday(cropId) && !(seasonLeft > 0 && seasonLeft <= 1 && Number.isFinite(offCap))) {
+        // 보관 기간이 넉넉한 물량만 남김 (곧 상하는 물량은 아래에서 처분).
+        // 제철 마지막 날에는 남기지 않음: 제철 뒤에는 공판장이 받아 주는 양이 적어 저장 물량과 함께 몰리면 산지유통인으로 감
         const keep = Math.min(excess, room - inv.expiring(cropId, day, intel.shipTiming!.minDaysLeft));
         rec.pricing.heldUnits += Math.max(0, keep);
         excess -= Math.max(0, keep);
