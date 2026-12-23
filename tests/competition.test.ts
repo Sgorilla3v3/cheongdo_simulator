@@ -45,3 +45,15 @@ describe("온라인 판매 농가 비율 (DESIGN 10-30)", () => {
     expect(new Set(counts).size).toBe(1);
   });
 });
+
+describe("같이 지을 수 있는 작목 (DESIGN 10-31)", () => {
+  it("과수만인 기본 시나리오는 경고가 없고, 8종 비교 시나리오는 드문 땅 조합·시설·땅 종류 수를 경고함", async () => {
+    const { validateContent } = await import("../src/content/validate.ts");
+    const msgs = (name: string) => validateContent(c, loadScenario(join(DIR, "scenarios", `${name}.json`)), m).filter((x) => x.msg.startsWith("시나리오:")).map((x) => x.msg);
+    expect(msgs("orchard")).toEqual([]);
+    const mixed = msgs("orchard-mixed").join("\n");
+    expect(mixed).toContain("드문 조합");
+    expect(mixed).toContain("재배사");
+    expect(mixed).toContain("땅 종류가 4가지");
+  });
+});

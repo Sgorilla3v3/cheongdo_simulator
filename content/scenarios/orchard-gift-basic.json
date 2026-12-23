@@ -1,19 +1,11 @@
 {
+  "_cropNote": "과수원 작목만 (청도 대표 조합 반시 + 복숭아 중심). 예전 미나리·표고·감자·고추 15칸은 반시·복숭아로 옮김. 8종 비교는 orchard-mixed (DESIGN 10-31)",
   "_note": "시뮬레이터용 플레이어 봇. 밭 1칸 = 1a(약 30평). month는 1부터 시작하는 진행 개월 수입니다.",
   "seed": 42,
   "years": 2,
   "player": {
     "name": "과수원 + 저장고 + 간이 포장 선물 세트",
-    "plots": {
-      "bansi": 80,
-      "peach": 60,
-      "plum": 15,
-      "jujube": 15,
-      "minari": 3,
-      "shiitake": 2,
-      "potato": 5,
-      "pepper": 5
-    },
+    "plots": {"bansi": 88, "peach": 67, "plum": 15, "jujube": 15},
     "attributes": {
       "quality": 0.65,
       "rating": 0.6,
@@ -142,8 +134,7 @@
     "giftSets": [
       { "crop": "bansi", "reserveUnits": 100 },
       { "crop": "peach" },
-      { "crop": "jujube" },
-      { "crop": "shiitake" }
+      { "crop": "jujube" }
     ],
     "storage": {
       "_note": "예냉기 + 10평형 저온저장고 1동을 첫 달에 설치, 지자체 보조 50%. 저장고는 시세가 평년 이하(지수 1.0 이하)인 날만 채우므로 흉년인 해(시드 42의 1년 차)엔 거의 비어 있고 풍년인 해(2년 차)에 참. 그래서 2년으로 봄",

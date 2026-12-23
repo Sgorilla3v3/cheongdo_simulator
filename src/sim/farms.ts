@@ -37,6 +37,13 @@ export const WHOLESALE: readonly FarmChannel[] = ["auction", "collector", "contr
 
 const pick = <T>(r: Record<string, T>, crop: Crop, fallback: T): T => r[crop.id] ?? r[crop.category] ?? fallback;
 
+/** 두 땅 종류를 한 농가가 같이 쓰는 정도 (같은 땅 1, farms.rotation.landPairs, DESIGN 10-31) */
+export function landPair(c: Content, a: Crop, b: Crop): number {
+  if (a.land === b.land) return 1;
+  const r = c.farms.rotation;
+  return r.landPairs[`${a.land}|${b.land}`] ?? r.landPairs[`${b.land}|${a.land}`] ?? r.landPairDefault;
+}
+
 /** 판매 성향의 작물 선택 배수 */
 export const cropFocus = (fp: FarmerPersona, crop: Crop) => pick(fp.cropFocus, crop, 1);
 
@@ -112,7 +119,7 @@ export function generateFarms(c: Content, m: Marketing, worldSeed: number): Farm
         const w = supplied.map((crop, i) => {
           if (chosen.includes(crop)) return 0;
           if (chosen.length === 0) return base[i]!;
-          return base[i]! * (chosen.some((x) => overlaps(x, crop)) ? rot.overlapPenalty : rot.seasonBonus);
+          return base[i]! * (chosen.some((x) => overlaps(x, crop)) ? rot.overlapPenalty : rot.seasonBonus) * landPair(c, chosen[0]!, crop);
         });
         const total = w.reduce((a, b) => a + b, 0);
         if (total <= 0) break;

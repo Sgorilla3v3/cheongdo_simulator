@@ -102,7 +102,19 @@
     "_note": "농가 한 곳이 계절이 다른 작목을 함께 키움 (예: 벼 + 마늘, 복숭아 + 반시). 부 작목은 주 작목보다 작게.",
     "sidePlotScale": 0.5,
     "seasonBonus": 2.0,
-    "overlapPenalty": 0.5
+    "overlapPenalty": 0.5,
+    "_landNote": "땅 종류 짝: 같은 땅은 1. 과수원+밭(텃밭·고추) 0.4, 논+밭(벼+마늘·양파 이모작) 0.8, 과수원+논 0.2, 시설·재배사는 따로 시설이 있어야 해서 0.2~0.3. 추정 (DESIGN 10-31). 청도 농가의 대표 조합은 반시 + 복숭아(과수원끼리)",
+    "landPairs": {
+      "orchard|field": 0.4,
+      "field|paddy": 0.8,
+      "orchard|paddy": 0.2,
+      "field|greenhouse": 0.4,
+      "orchard|shed": 0.3,
+      "field|shed": 0.3,
+      "paddy|greenhouse": 0.3
+    },
+    "landPairDefault": 0.1,
+    "warnBelow": 0.3
   },
   "origin": {
     "home": 0.85,

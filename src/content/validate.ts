@@ -1,4 +1,5 @@
 import { resolvePath, bounds } from "../sim/variation.ts";
+import { landPair } from "../sim/farms.ts";
 import type { Content, Marketing, Scenario } from "./schema.ts";
 
 export interface Issue { level: "error" | "warn"; msg: string }
@@ -69,6 +70,19 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
 
   if (scenario) {
     for (const id of Object.keys(scenario.player.plots)) if (!crops.has(id)) err(`시나리오: 없는 작물 '${id}'`);
+    // 같이 지을 수 있는 작목인지 (DESIGN 10-31): 가장 큰 작목과 땅 종류 짝이 드물면 경고, 시설 작목은 시설비 미반영
+    const grown = Object.entries(scenario.player.plots).filter(([id, n]) => n > 0 && crops.has(id))
+      .sort((a, b) => b[1] - a[1]).map(([id]) => c.crops.find((x) => x.id === id)!);
+    if (grown.length) {
+      const main = grown[0]!;
+      for (const cr of grown.slice(1)) {
+        const w = landPair(c, main, cr);
+        if (w < c.farms.rotation.warnBelow) warn(`시나리오: ${main.name}(${main.land})와 ${cr.name}(${cr.land})은 같이 짓는 일이 드문 조합 (땅 짝 ${w})`);
+      }
+      for (const cr of grown) if (cr.land === "greenhouse" || cr.land === "shed") warn(`시나리오: ${cr.name}은 ${cr.land === "greenhouse" ? "하우스" : "재배사"}가 있어야 함 (시설비는 아직 반영 안 됨)`);
+      const lands = new Set(grown.map((x) => x.land));
+      if (lands.size > 2) warn(`시나리오: 땅 종류가 ${lands.size}가지 (${[...lands].join(", ")}). 보통 농가는 1~2가지`);
+    }
     for (const f of Object.keys(scenario.player.attributes)) if (!factors.has(f)) err(`시나리오: 없는 결정 요인 '${f}'`);
     for (const e of scenario.player.storage.equipment) if (!c.storage.some((x) => x.id === e.id)) err(`시나리오: 없는 보관 장비 '${e.id}'`);
     if (scenario.player.storage.equipment.filter((e) => c.storage.find((x) => x.id === e.id)?.kind === "precool").length > 1) err("시나리오: 예냉 장비는 하나만");

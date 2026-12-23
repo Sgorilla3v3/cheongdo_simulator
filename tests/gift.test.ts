@@ -88,11 +88,14 @@ describe("선물 세트", () => {
 
   it("선물 목적 구매는 선물 세트끼리 비교: 경쟁 농가 선물 세트도 팔리고, 없애면 선물 구매가 줄어듦 (내 것을 못 보는 고객이 사던 몫, DESIGN 10-30)", () => {
     const occ = (ds: typeof days) => [sum(ds, (d) => d.gift.occasions), sum(ds, (d) => d.gift.rivalSets), sum(ds, (d) => d.gift.sets)] as const;
-    const [o, rival, mine] = occ(days);
+    // 자격 기준을 낮춰 경쟁 선물 세트가 확실히 나오게 함 (과수만인 시나리오에서는 시드에 따라 0일 수 있음)
+    const open = structuredClone(c);
+    open.farms.giftSetRule = { minYearsSelling: 0, minQuality: 0, verified: false };
+    const [o, rival, mine] = occ(simulate(open, m, scenario()).days);
     expect(o).toBeGreaterThan(0);
     expect(rival).toBeGreaterThan(0);
     expect(rival).toBeLessThan(o);
-    const cc = structuredClone(c);
+    const cc = structuredClone(open);
     for (const fp of cc.farmerPersonas) if (fp.online?.giftSet) fp.online.giftSet.offerShare = 0;
     const [o0, rival0] = occ(simulate(cc, m, scenario()).days);
     expect(rival0).toBe(0);
@@ -223,7 +226,8 @@ describe("명절 성수기 시세", () => {
 
 describe("바이어 계정 (content/channels.json)", () => {
   const A = c.channels.account;
-  const base = () => ({ ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 2, seed: 7 });
+  // 납품 계정은 작목이 많을수록 거래가 잦아 신뢰 변화가 잘 보임: 8종 비교 시나리오로 (DESIGN 10-31)
+  const base = () => ({ ...loadScenario(join(DIR, "scenarios", "orchard-mixed.json")), years: 2, seed: 7 });
 
   it("일상 납품: 지난 1년 물량이 많을수록 높은 구간 (단가·판매장려금)", () => {
     const ds = simulate(c, m, base()).days;

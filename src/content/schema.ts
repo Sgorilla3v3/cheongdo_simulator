@@ -88,12 +88,17 @@ export const MeetingSchema = z.object({
   _note: z.string().optional(),
 });
 
+export const LANDS = ["orchard", "field", "paddy", "greenhouse", "shed"] as const;
+export type Land = (typeof LANDS)[number];
+
 export const CropSchema = z.object({
   id: z.string(),
   name: z.string(),
   category: z.string(),
   cheongdo: z.boolean(),
   kind: z.enum(["annual", "perennial"]),
+  /** 땅 종류 (DESIGN 10-31): 과수원 · 밭 · 논(미나리꽝 포함) · 시설(하우스) · 재배사(버섯) */
+  land: z.enum(LANDS).default("field"),
   plantMonths: z.array(Month).min(1),
   harvestMonths: z.array(Month).min(1),
   /**
@@ -278,7 +283,16 @@ export const FarmsSchema = z.object({
     region: z.string(), farms: z.number().int().min(0), verified: z.boolean().default(false), note: z.string().optional(),
   })).min(1),
   /** 작목 구성: 부 작목은 주 작목 규모 × sidePlotScale, 수확기가 겹치지 않으면 고를 확률 × seasonBonus, 겹치면 × overlapPenalty */
-  rotation: z.object({ sidePlotScale: z.number().positive(), seasonBonus: z.number().min(0), overlapPenalty: z.number().min(0) }),
+  rotation: z.object({
+    sidePlotScale: z.number().positive(), seasonBonus: z.number().min(0), overlapPenalty: z.number().min(0),
+    /**
+     * 땅 종류 짝 (DESIGN 10-31): "과수원|밭" → 부 작목을 고를 확률 배수 (같은 땅은 1, 없는 짝은 default).
+     * 플레이어 시나리오에도 같은 표로 경고 (warnBelow 미만이면 같이 짓기 드문 조합)
+     */
+    landPairs: z.record(z.string(), z.number().min(0)).default({}),
+    landPairDefault: z.number().min(0).default(1),
+    warnBelow: z.number().min(0).default(0),
+  }),
   /** 원산지 요인 값: 청도 농가 / 다른 지역 농가 */
   origin: z.object({ home: Unit01, other: Unit01 }),
   /**

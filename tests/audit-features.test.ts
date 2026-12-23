@@ -12,6 +12,7 @@ describe("과수 나무 나이", () => {
   it("새로 심은 과수원(0년)은 첫해 과일 수확이 없고, 한해살이 작물은 수확됨", () => {
     const s = scenario();
     s.player.orchardAgeYears = 0;
+    s.player.plots = { ...s.player.plots, potato: 5 }; // 한해살이 작물 (기본 시나리오는 과수만, DESIGN 10-31)
     const r = simulate(c, m, s);
     const perennial = c.crops.filter((x) => x.kind === "perennial" && x.yearsToFirstHarvest > 0).map((x) => x.id);
     for (const id of perennial) if (s.player.plots[id]) expect(r.cropUnits[id]!.player).toBe(0);

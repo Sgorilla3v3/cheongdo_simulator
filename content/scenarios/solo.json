@@ -1,19 +1,11 @@
 {
+  "_cropNote": "과수원 작목만 (청도 대표 조합 반시 + 복숭아 중심). 예전 미나리·표고·감자·고추 15칸은 반시·복숭아로 옮김. 8종 비교는 orchard-mixed (DESIGN 10-31)",
   "_note": "1인 귀농 시나리오: default와 같고 가족 노동만 1명. 시뮬레이터용 플레이어 봇. 밭 1칸 = 1a(약 30평). month는 1부터 시작하는 진행 개월 수입니다.",
   "seed": 42,
   "years": 1,
   "player": {
     "name": "플레이어 농장",
-    "plots": {
-      "bansi": 30,
-      "peach": 20,
-      "plum": 5,
-      "jujube": 5,
-      "minari": 3,
-      "shiitake": 2,
-      "potato": 5,
-      "pepper": 5
-    },
+    "plots": {"bansi": 38, "peach": 27, "plum": 5, "jujube": 5},
     "attributes": {
       "quality": 0.65,
       "rating": 0.6,

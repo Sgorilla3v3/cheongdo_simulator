@@ -130,7 +130,8 @@ describe("브랜드 전략", () => {
 describe("가격 효과 확대", () => {
   it("시세를 모르면 납품가 협상에서 깎인다", () => {
     const retailPrice = (intel: string) => {
-      const days = run(intel, "market");
+      // 채소·미나리를 섞어야 감으로도 납품하는 날이 생김 (과수만이면 감은 공판장으로만, DESIGN 10-31)
+      const days = run(intel, "market", (s) => { s.player.plots = { ...s.player.plots, pepper: 5, minari: 3 }; });
       const sales = days.flatMap((d) => d.retailSales);
       return sales.reduce((a, x) => a + x.price * x.qty, 0) / sales.reduce((a, x) => a + x.qty, 0);
     };

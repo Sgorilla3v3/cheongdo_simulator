@@ -3,6 +3,7 @@
   "crops": [
     {
       "id": "bansi",
+      "land": "orchard",
       "name": "청도반시",
       "category": "fruit",
       "cheongdo": true,
@@ -73,6 +74,7 @@
     },
     {
       "id": "peach",
+      "land": "orchard",
       "name": "복숭아",
       "category": "fruit",
       "cheongdo": true,
@@ -147,6 +149,7 @@
     },
     {
       "id": "jujube",
+      "land": "orchard",
       "name": "대추",
       "category": "fruit",
       "cheongdo": true,
@@ -214,6 +217,7 @@
     },
     {
       "id": "plum",
+      "land": "orchard",
       "name": "자두",
       "category": "fruit",
       "cheongdo": true,
@@ -268,6 +272,7 @@
     },
     {
       "id": "apricot",
+      "land": "orchard",
       "name": "살구",
       "category": "fruit",
       "cheongdo": true,
@@ -319,6 +324,7 @@
     },
     {
       "id": "maesil",
+      "land": "orchard",
       "name": "매실",
       "category": "fruit",
       "cheongdo": true,
@@ -371,6 +377,7 @@
     },
     {
       "id": "quince",
+      "land": "orchard",
       "name": "모과",
       "category": "fruit",
       "cheongdo": true,
@@ -424,6 +431,7 @@
     },
     {
       "id": "grape",
+      "land": "orchard",
       "name": "포도",
       "category": "fruit",
       "cheongdo": false,
@@ -482,6 +490,7 @@
     },
     {
       "id": "minari",
+      "land": "paddy",
       "name": "한재미나리",
       "category": "herb",
       "cheongdo": true,
@@ -550,6 +559,7 @@
     },
     {
       "id": "dureup",
+      "land": "field",
       "name": "두릅",
       "category": "herb",
       "cheongdo": false,
@@ -602,6 +612,7 @@
     },
     {
       "id": "shiitake",
+      "land": "shed",
       "name": "표고버섯",
       "category": "mushroom",
       "cheongdo": true,
@@ -678,6 +689,7 @@
     },
     {
       "id": "rice",
+      "land": "paddy",
       "name": "쌀",
       "category": "grain",
       "cheongdo": false,
@@ -734,6 +746,7 @@
     },
     {
       "id": "pepper",
+      "land": "field",
       "name": "고추",
       "category": "vegetable",
       "cheongdo": false,
@@ -791,6 +804,7 @@
     },
     {
       "id": "potato",
+      "land": "field",
       "name": "감자",
       "category": "vegetable",
       "cheongdo": false,
@@ -839,6 +853,7 @@
     },
     {
       "id": "cabbage",
+      "land": "field",
       "name": "배추",
       "category": "vegetable",
       "cheongdo": false,
@@ -890,6 +905,7 @@
     },
     {
       "id": "garlic",
+      "land": "field",
       "name": "마늘",
       "category": "vegetable",
       "cheongdo": false,
@@ -942,6 +958,7 @@
     },
     {
       "id": "onion",
+      "land": "field",
       "name": "양파",
       "category": "vegetable",
       "cheongdo": false,
@@ -994,6 +1011,7 @@
     },
     {
       "id": "strawberry",
+      "land": "greenhouse",
       "name": "딸기",
       "category": "fruit",
       "cheongdo": false,
