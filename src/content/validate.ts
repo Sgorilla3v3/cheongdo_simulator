@@ -93,7 +93,11 @@ export function validateContent(c: Content, scenario?: Scenario, m?: Marketing):
         warn(`시나리오: 품질 ${scenario.player.attributes.quality ?? 0.5}이 '${br.name}' 브랜드 기준 ${br.minQuality}보다 낮음 (실망 주문으로 브랜드 신뢰가 깎임)`);
       }
       const pj = m.pricing.developmentProjects;
-      for (const x of scenario.player.projects) if (!pj.some((y) => y.id === x.id)) err(`시나리오: 없는 개발 사업 '${x.id}'`);
+      for (const x of scenario.player.projects) {
+        const y = pj.find((q) => q.id === x.id);
+        if (!y) err(`시나리오: 없는 개발 사업 '${x.id}'`);
+        else if (x.tier && !y.tiers?.[x.tier]) err(`시나리오: 개발 사업 '${x.id}'에 제작 방식 '${x.tier}'가 없음`);
+      }
       for (const g of scenario.player.giftSets) {
         if (!c.crops.some((cr) => cr.id === g.crop)) err(`시나리오: 선물 세트에 없는 작물 '${g.crop}'`);
         else if (!(g.crop in scenario.player.plots)) warn(`시나리오: 선물 세트 작물 '${g.crop}'을 재배하지 않음`);
@@ -166,7 +170,15 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     for (const k of Object.keys(b.attributeBonus)) if (!factorIdSet.has(k)) err(`브랜드 전략 ${b.id}: 없는 결정 요인 '${k}'`);
     for (const r of b.requires) if (!projIds.has(r)) err(`브랜드 전략 ${b.id}: 없는 개발 사업 '${r}'`);
   }
-  for (const pj of m.pricing.developmentProjects) for (const r of pj.requires) if (!projIds.has(r)) err(`개발 사업 ${pj.id}: 없는 선행 사업 '${r}'`);
+  for (const pj of m.pricing.developmentProjects) {
+    for (const r of pj.requires) if (!projIds.has(r)) err(`개발 사업 ${pj.id}: 없는 선행 사업 '${r}'`);
+    if (pj.defaultTier && !pj.tiers?.[pj.defaultTier]) err(`개발 사업 ${pj.id}: 기본 제작 방식 '${pj.defaultTier}'가 tiers에 없음`);
+    if (pj.tiers && !pj.verified) warn(`개발 사업 ${pj.id}: 제작 방식별 비용·완성도 미검증 추정치`);
+    if (pj.tiers) {
+      const ts = Object.values(pj.tiers).sort((a, b) => a.cost - b.cost);
+      for (let i = 1; i < ts.length; i++) if (ts[i]!.quality < ts[i - 1]!.quality) warn(`개발 사업 ${pj.id}: 더 비싼 '${ts[i]!.name}'의 완성도가 '${ts[i - 1]!.name}'보다 낮음`);
+    }
+  }
   const gs = m.pricing.giftSet;
   if (gs) {
     for (const r of gs.requires) if (!projIds.has(r)) err(`선물 세트: 없는 개발 사업 '${r}'`);
@@ -174,6 +186,9 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     if (!factorIdSet.has("presentation")) err("선물 세트: factors.json에 포장·선물 품격 요인 'presentation'이 없음");
     if (gs.attributeBonus.quality) warn("선물 세트: 포장이 과일 품질을 올림 (attributeBonus.quality). 포장은 presentation으로");
     for (const r of gs.retail) if (r.minPresentation > r.expectedPresentation) err(`선물 세트 납품 ${r.buyer}: 포장 기준이 기대 수준보다 높음`);
+    const meets = [...gs.retail.map((r) => [r.buyer, r.meeting] as const), ["기업", gs.corporate?.meeting] as const];
+    for (const [who, mt] of meets) if (mt) for (const id of [...mt.requires, ...mt.materials]) if (!projIds.has(id)) err(`선물 세트 ${who} 상담: 없는 준비물 '${id}'`);
+    if (gs.corporate?.inboundProject && !projIds.has(gs.corporate.inboundProject)) err(`선물 세트 기업: 없는 준비물 '${gs.corporate.inboundProject}'`);
     for (const r of gs.retail) if (r.meeting) {
       if (r.meeting.deadlineDays < r.leadDays) err(`선물 세트 납품 ${r.buyer}: 상담 마감(${r.meeting.deadlineDays}일 전)이 발주(${r.leadDays}일 전)보다 늦음`);
       if (r.meeting.opensDays < r.meeting.deadlineDays) err(`선물 세트 납품 ${r.buyer}: 상담 시작이 마감보다 늦음`);

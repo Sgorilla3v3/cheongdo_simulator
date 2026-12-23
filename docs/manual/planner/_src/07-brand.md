@@ -71,7 +71,7 @@
 - **선물 상자는 {{n(m.pricing.giftSet.lotSize)}}개 단위로 인쇄 주문**합니다 (개당 {{won(m.pricing.giftSet.boxCost)}}, 한 번에 {{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}). 상자가 떨어지는 순간 다음 묶음을 주문하므로, 다 못 쓰면 상자가 남습니다. 포장재 지원사업 대상입니다.
 - **포장 단계** (`giftSet.packages`, 시나리오 `player.giftPackage`): 기본은 위의 고급 포장입니다. {{Object.entries(m.pricing.giftSet.packages).map(([id, p]) => `**${p.name}**(\`${id}\`)은 ${p.requires?.length ? p.requires.map(q => m.pricing.developmentProjects.find(x => x.id === q).name).join(" → ") + "이 필요하고" : "개발 없이 첫 명절부터 쓸 수 있고"}, 포장 품격 ${p.presentation ?? m.pricing.giftSet.presentation}, 값 ${p.priceMultiplier ?? m.pricing.giftSet.priceMultiplier}배, 상자 ${n(p.lotSize ?? m.pricing.giftSet.lotSize)}개 단위 × ${won(p.boxCost ?? m.pricing.giftSet.boxCost)}입니다`).join(". ")}}. {{m.pricing.giftSet.retail.filter(r => r.packages.length).map(r => c.sellerTypes.find(x => x.id === r.buyer).buyer.name).join("·")}}은 고급 포장만 받습니다. 기업 주문은 브랜드가 있어야 받습니다.
 - **상자 값**: 인쇄 주문할 때 현금이 나가고, 경영비(포장비)는 **쓴 상자만큼** 잡습니다. 남은 상자는 다음 시즌에 쓸 재고입니다.
-- 첫 시즌을 준비하는 총비용은 개발 {{won(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0))}} + 상자 {{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}} = **{{won(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}**입니다.
+- 첫 시즌을 준비하는 총비용은 개발 {{won(m.pricing.developmentProjects.filter(x => !x.tiers).reduce((a, x) => a + x.cost, 0))}} + 상자 {{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}} = **{{won(m.pricing.developmentProjects.filter(x => !x.tiers).reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}**입니다. 납품하려면 아래 상담 준비물(업체 소개서 등)이 더 듭니다.
 - **설 선물과 저장고**: 반시 제철은 10~11월이라 설(1월)에 팔려면 저장해야 합니다. 저온저장고({{storageDays(eq("cold_storage"), crop("bansi"))}}일)로는 설까지 못 버티고, CA 저장고({{storageDays(eq("ca_storage"), crop("bansi"))}}일)가 있어야 합니다. `giftSets[].reserveUnits`만큼은 다음 선물 시즌까지 공판장·일반 상품으로 풀지 않고 선물 세트용으로 남깁니다.
 
 **명절 예약 판매** (`giftSet.preorder`, 시나리오 `giftSets[].preorder`)
@@ -104,13 +104,25 @@
 
 백화점·마트 납품은 **상담해서 계약해야** 발주가 옵니다. 상담 기간은 선물 시즌 첫날(납품일) 기준으로 정해져 있고, 마감을 넘기면 그 명절은 놓칩니다. 포장 개발이 끝나야 샘플을 들고 상담할 수 있으므로, **개발을 언제 시작하느냐**가 첫 명절을 잡느냐를 가릅니다.
 
-{{table(["업체", "상담 기간 (납품일 기준)", "한 번에 드는 것", "크게 보는 것", "통과 점수"], m.pricing.giftSet.retail.filter(r => r.meeting).map(r => { const M = r.meeting; const b = c.sellerTypes.find(x => x.id === r.buyer).buyer; const top = Object.entries(M.weights).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => ({ quality: "과일 품질", presentation: "포장", price: "가격 근거", brand: "브랜드", track: "납품 실적" })[k]).join("·"); return [b.name, `${M.opensDays}일 전 ~ ${M.deadlineDays}일 전 (실제 약 ${n(M.opensDays / cal.daysPerMonth)}~${n(M.deadlineDays / cal.daysPerMonth)}달 전)`, `${M.hours}시간, ${won(M.cost)}, 샘플 ${M.sampleSets}세트`, top, M.passScore]; }))}}
+{{table(["업체", "상담 기간 (납품일 기준)", "한 번에 드는 것", "크게 보는 것", "통과 점수"], m.pricing.giftSet.retail.filter(r => r.meeting).map(r => { const M = r.meeting; const b = c.sellerTypes.find(x => x.id === r.buyer).buyer; const top = Object.entries(M.weights).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => ({ quality: "과일 품질", presentation: "포장", price: "가격 근거", brand: "브랜드", track: "납품 실적", materials: "소개 자료" })[k]).join("·"); return [b.name, `${M.opensDays}일 전 ~ ${M.deadlineDays}일 전 (실제 약 ${n(M.opensDays / cal.daysPerMonth)}~${n(M.deadlineDays / cal.daysPerMonth)}달 전)`, `${M.hours}시간, ${won(M.cost)}, 샘플 ${M.sampleSets}세트`, top, M.passScore]; }))}}
 
 - **점수** = 과일 품질 여유(내 품질 − 업체 기준) + 포장 여유(내 포장 − 업체 기대) + 가격 근거(정보 수준 협상) + 브랜드(신뢰 − 0.3) + 납품 실적(다 채운 납품 시즌 수 ÷ 4, 최대 1), 업체마다 가중을 곱해 더합니다. 통과 확률 = 1 ÷ (1 + exp(−(점수 − 통과 점수) ÷ 폭)).
 - 상담할 자격(사업 단계, 과일 품질 기준, 포장 기준, 필요한 개발)이 안 되면 상담 자체를 못 합니다. 떨어지면 {{m.pricing.giftSet.retail[0].meeting.retryDays}}일 뒤 다시 상담하고, **가장 아쉬운 항목**(점수가 가장 낮은 항목)이 기록에 남습니다.
 - 한 번 계약하면 거래가 끊길 때(바이어 계정 신뢰 바닥)까지 이어집니다. 끊기면 다시 상담해야 합니다.
 - 비용(출장·자료 + 샘플 세트 값)은 경영비 광고·판촉비에, 시간은 가족 노동에 잡힙니다.
 - **기업 주문은 견적 경쟁**입니다. 선물 시즌 {{m.pricing.giftSet.corporate.leadDays}}일 전에 견적 요청이 오고, 견적마다 상담 점수로 수주합니다. 비교 대상은 다른 업체 선물 세트(과일 품질 {{m.pricing.giftSet.corporate.meeting.rivalQuality}}, 포장 {{m.pricing.giftSet.corporate.meeting.rivalPresentation}})입니다. 견적 한 번에 {{m.pricing.giftSet.corporate.meeting.hours}}시간, {{won(m.pricing.giftSet.corporate.meeting.cost)}}, 샘플 {{m.pricing.giftSet.corporate.meeting.sampleSets}}세트. 작년에 만족한 회사의 재주문은 상담 없이 받습니다.
+
+**상담 준비물** (`developmentProjects[]`의 `tiers`, 상담 `meeting.requires`·`meeting.materials`)
+
+바이어는 상담 전에 **업체 소개서·상품 소개서**를 보고, 기업 담당자는 **랜딩페이지**를 찾아봅니다. 준비물은 개발 사업처럼 한 번 만들어 두고, **제작 방식**(직접·프리랜서·대행)에 따라 비용·가족 노동·완성도가 다릅니다. 업체마다 **자격**(없으면 상담 못 함)과 **점수**(완성도 평균)로 보는 준비물이 다릅니다. 납품할 업체가 자격으로 요구하는 준비물을 시나리오에 안 넣었으면 첫 달에 기본 방식으로 만듭니다.
+
+{{T.prep()}}
+
+- 점수의 "소개 자료" 항 = 가중 × (점수로 보는 준비물 완성도 평균 − 0.5). 없는 준비물은 0으로 셉니다.
+- **랜딩페이지**가 있으면 기업 견적 요청이 × (1 + {{m.pricing.giftSet.corporate.inboundBoost}} × 완성도) 늘어납니다 (찾아오는 문의). 월 유지비(호스팅·도메인)는 구독비로 잡습니다.
+- 제작비·기간은 해마다 견적 편차가 있습니다 (`variation.json`). 직접 만들면 돈은 안 들지만 가족 노동이 제작 기간에 나눠 들어갑니다.
+- 제작비 근거: `docs/plans/buyer-research.md` (회사소개서 대행 장당 3만 5천 원부터, 프리랜서 홈페이지 평균 약 70만 원, 랜딩페이지 대행 50~200만 원). 완성도와 가족 노동은 추정입니다.
+- 준비물을 더 좋게 만들면 기업 견적이 늘지만, 지금 기업 선물 단가(선물 세트의 {{pct(1 - m.pricing.giftSet.corporate.discount)}}, 받는 사람별 택배비 농가 부담)로는 **세트를 더 보낼수록 덜 남습니다** (`DESIGN.md` 10-25). 견적에 원가를 넣어 손해 주문을 거절하는 판단이 아직 없습니다.
 
 ## 예시 계산
 
@@ -153,9 +165,9 @@ table(["브랜드", "판매가", "점수", "지불의사", "이득"], rows),
 
 - **고객 관리 채널을 일찍 열면** (인스타그램은 개인 단계부터) 첫해 고객을 붙잡아 둘 수 있습니다. 비용은 없지만, 게임에서는 게시물 작성 시간(가족 노동)을 붙일 예정입니다.
 - **브랜드 전략은 품질과 맞아야** 합니다. 예시 농장(품질 {{exS.player.attributes.quality}})이 프리미엄·선물을 고르면 권장 품질({{brand("premium").minQuality}})에 못 미쳐, 비싸게 받고 실망시키는 쪽으로 기웁니다 (06장 표에서 브랜드 신뢰가 0.6~0.7로 떨어짐).
-- **선물 세트**는 첫해에 개발비·상자값 {{man(m.pricing.developmentProjects.reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}이 먼저 나갑니다. 청도 복숭아는 7월, 반시는 10월에 수확이 몰려(aT 2024) 명절에 쓸 물량이 적으므로, **과일 품질에 맞는 포장과 판로**가 결과를 가릅니다. 3년 합계 농업소득, 선물 세트 없을 때 대비:
+- **선물 세트**는 첫해에 개발비·상자값 {{man(m.pricing.developmentProjects.filter(x => !x.tiers).reduce((a, x) => a + x.cost, 0) + m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}이 먼저 나갑니다. 청도 복숭아는 7월, 반시는 10월에 수확이 몰려(aT 2024) 명절에 쓸 물량이 적으므로, **과일 품질에 맞는 포장과 판로**가 결과를 가릅니다. 3년 합계 농업소득, 선물 세트 없을 때 대비:
 
-{{(() => { const none = (s) => { s.player.giftSets = []; s.player.projects = []; s.player.giftRetail = []; s.player.giftCorporate = false; }; const inc = (r) => summary(r.days).income; const d = {}; const rows = []; for (const q of [exS.player.attributes.quality, 0.8]) { const set = (s) => { s.years = 3; s.player.attributes.quality = q; }; const base = inc(run("orchard-gift", s => { set(s); none(s); }, `gift:none:${q}`)); const row = [`과일 품질 ${q}`]; for (const [k, name] of [["premium", "orchard-gift"], ["basic", "orchard-gift-basic"]]) { const r = run(name, set, `${name}:${q}`); d[`${k}:${q}`] = inc(r) - base; row.push(`${man(inc(r) - base)} (납품 ${n(sum(r.days, x => x.gift.retailDelivered))}세트, 반품 ${n(sum(r.days, x => x.gift.retailReturned))})`); } rows.push(row); } const lo = exS.player.attributes.quality; const pick = (q) => d[`premium:${q}`] >= d[`basic:${q}`] ? "고급 포장" : "간이 포장"; return table(["", "고급 포장 + 동네·대형마트·백화점·기업", "간이 포장 + 동네·대형마트 (개발 없음)"], rows) + "\n\n  " + `과일 품질 ${lo}인 예시 농장에는 ${pick(lo)}이, 0.8인 농장에는 ${pick(0.8)}이 더 남았습니다.` + (pick(lo) !== pick(0.8) ? ` 과일 품질이 대형마트·백화점 기준에 못 미치면 고급 포장을 해도 그 판로가 열리지 않기 때문입니다. 품질 기준을 넘는 농장은 고급 포장으로 대형마트·백화점 반품을 줄입니다.` : "") + " 고급 포장 쪽에는 바이어 상담 비용(백화점 출장·샘플, 기업 견적 샘플)이 들어 있습니다. 시드 42 결과이고, 세 시드는 `DESIGN.md` 10-23."; })()}}
+{{(() => { const none = (s) => { s.player.giftSets = []; s.player.projects = []; s.player.giftRetail = []; s.player.giftCorporate = false; }; const inc = (r) => summary(r.days).income; const d = {}; const rows = []; for (const q of [exS.player.attributes.quality, 0.8]) { const set = (s) => { s.years = 3; s.player.attributes.quality = q; }; const base = inc(run("orchard-gift", s => { set(s); none(s); }, `gift:none:${q}`)); const row = [`과일 품질 ${q}`]; for (const [k, name] of [["premium", "orchard-gift"], ["basic", "orchard-gift-basic"]]) { const r = run(name, set, `${name}:${q}`); d[`${k}:${q}`] = inc(r) - base; row.push(`${man(inc(r) - base)} (납품 ${n(sum(r.days, x => x.gift.retailDelivered))}세트, 반품 ${n(sum(r.days, x => x.gift.retailReturned))})`); } rows.push(row); } const lo = exS.player.attributes.quality; const pick = (q) => d[`premium:${q}`] >= d[`basic:${q}`] ? "고급 포장" : "간이 포장"; return table(["", "고급 포장 + 동네·대형마트·백화점·기업", "간이 포장 + 동네·대형마트 (개발 없음)"], rows) + "\n\n  " + `과일 품질 ${lo}인 예시 농장에는 ${pick(lo)}이, 0.8인 농장에는 ${pick(0.8)}이 더 남았습니다.` + (pick(lo) !== pick(0.8) ? ` 과일 품질이 대형마트·백화점 기준에 못 미치면 고급 포장을 해도 그 판로가 열리지 않기 때문입니다. 품질 기준을 넘는 농장은 고급 포장으로 대형마트·백화점 반품을 줄입니다.` : "") + " 고급 포장 쪽에는 바이어 상담 비용(백화점 출장·샘플, 기업 견적 샘플)이 들어 있습니다. 시드 42 결과이고, 세 시드는 `DESIGN.md` 10-25."; })()}}
 
   개발비를 지원사업으로 받으면 그만큼 일찍 남습니다.
 - **명절 예약**은 선물 세트를 50~70% 더 팔고(특히 설), 고객 이탈이 조금 줄지만, {{pct(m.pricing.giftSet.preorder.discount)}} 할인과 상자 추가 주문 때문에 3년 농업소득은 비슷합니다 (`DESIGN.md` 10-11). 물량·고객을 늘리는 선택이지 마진을 늘리는 선택은 아닙니다.

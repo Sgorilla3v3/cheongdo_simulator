@@ -218,6 +218,117 @@
       ],
       "brandEquityBoost": 0.03,
       "note": "선물 상자 구조·디자인(6면 단상자 디자인 45만 원~), 목형(10만 원, 처음 한 번), 인쇄판·후가공·시제품. 브랜드 디자인이 있어야 상자에 얹을 수 있음 (추정, verified: false)"
+    },
+    {
+      "id": "company_profile",
+      "name": "업체 소개서",
+      "cost": 400000,
+      "months": 0,
+      "amortizeYears": 3,
+      "requires": [],
+      "brandEquityBoost": 0,
+      "note": "농장 이야기·면적·생산량·설비·인증·납품 실적. 바이어 상담 자격·자료 점수",
+      "tiers": {
+        "direct": {
+          "name": "직접 만들기",
+          "cost": 0,
+          "months": 0,
+          "hours": 25,
+          "quality": 0.45
+        },
+        "freelance": {
+          "name": "프리랜서",
+          "cost": 400000,
+          "months": 0,
+          "hours": 5,
+          "quality": 0.65
+        },
+        "agency": {
+          "name": "대행사",
+          "cost": 900000,
+          "months": 1,
+          "hours": 3,
+          "quality": 0.85
+        }
+      },
+      "defaultTier": "freelance",
+      "verified": false,
+      "_note": "제작비는 plans/buyer-research.md 1장 (회사소개서 대행 장당 35,000원~, 프리랜서 홈페이지 평균 약 70만 원, 랜딩 대행 50~200만 원). 가족 노동·완성도는 추정"
+    },
+    {
+      "id": "product_sheet",
+      "name": "상품 소개서",
+      "cost": 300000,
+      "months": 0,
+      "amortizeYears": 2,
+      "requires": [],
+      "brandEquityBoost": 0,
+      "note": "규격·등급·가격표·공급 물량·시기·사진·포장 사양",
+      "tiers": {
+        "direct": {
+          "name": "직접 만들기",
+          "cost": 0,
+          "months": 0,
+          "hours": 15,
+          "quality": 0.45
+        },
+        "freelance": {
+          "name": "프리랜서",
+          "cost": 300000,
+          "months": 0,
+          "hours": 4,
+          "quality": 0.65
+        },
+        "agency": {
+          "name": "대행사",
+          "cost": 700000,
+          "months": 1,
+          "hours": 2,
+          "quality": 0.85
+        }
+      },
+      "defaultTier": "freelance",
+      "verified": false,
+      "_note": "제작비는 plans/buyer-research.md 1장 (회사소개서 대행 장당 35,000원~, 프리랜서 홈페이지 평균 약 70만 원, 랜딩 대행 50~200만 원). 가족 노동·완성도는 추정"
+    },
+    {
+      "id": "landing_page",
+      "name": "랜딩페이지",
+      "cost": 700000,
+      "months": 1,
+      "amortizeYears": 3,
+      "requires": [],
+      "brandEquityBoost": 0,
+      "note": "브랜드·상품 소개, 문의·견적 받기. 기업 견적 요청이 늘고 바이어가 미리 찾아봄",
+      "tiers": {
+        "direct": {
+          "name": "직접 만들기",
+          "cost": 0,
+          "months": 1,
+          "hours": 30,
+          "quality": 0.4,
+          "monthlyCost": 20000
+        },
+        "freelance": {
+          "name": "프리랜서",
+          "cost": 700000,
+          "months": 1,
+          "hours": 6,
+          "quality": 0.6,
+          "monthlyCost": 30000
+        },
+        "agency": {
+          "name": "대행사",
+          "cost": 2000000,
+          "months": 1,
+          "hours": 4,
+          "quality": 0.85,
+          "monthlyCost": 50000
+        }
+      },
+      "defaultTier": "freelance",
+      "verified": false,
+      "_note": "제작비는 plans/buyer-research.md 1장 (회사소개서 대행 장당 35,000원~, 프리랜서 홈페이지 평균 약 70만 원, 랜딩 대행 50~200만 원). 가족 노동·완성도는 추정"
     }
   ],
   "giftSet": {
@@ -267,13 +378,23 @@
             "presentation": 1.5,
             "price": 0.5,
             "brand": 1.0,
-            "track": 0.6
+            "track": 0.6,
+            "materials": 0.8
           },
           "passScore": 0.15,
           "spread": 0.08,
           "retryDays": 7,
           "verified": false,
-          "_note": "백화점 명절 선물세트는 몇 달 전 품평회·카탈로그로 정해짐: 납품일 5달 전(35일)부터 3달 전(21일)까지 상담. 서울·대구 출장과 품평회 준비 16시간, 출장·자료 40만 원, 샘플 5세트. 포장·브랜드를 크게 봄. 모두 추정 (verified: false)"
+          "_note": "백화점 명절 선물세트는 몇 달 전 품평회·카탈로그로 정해짐: 납품일 5달 전(35일)부터 3달 전(21일)까지 상담. 서울·대구 출장과 품평회 준비 16시간, 출장·자료 40만 원, 샘플 5세트. 포장·브랜드를 크게 봄. 모두 추정 (verified: false)",
+          "requires": [
+            "company_profile",
+            "product_sheet"
+          ],
+          "materials": [
+            "company_profile",
+            "product_sheet",
+            "landing_page"
+          ]
         }
       },
       {
@@ -298,13 +419,21 @@
             "presentation": 0.8,
             "price": 1.0,
             "brand": 0.5,
-            "track": 0.6
+            "track": 0.6,
+            "materials": 0.6
           },
           "passScore": 0.05,
           "spread": 0.08,
           "retryDays": 7,
           "verified": false,
-          "_note": "대형마트 선물세트 상담: 납품일 4달 전부터 2달 전까지. 가격·물량을 크게 봄. 출장 10시간, 20만 원, 샘플 3세트. 모두 추정 (verified: false)"
+          "_note": "대형마트 선물세트 상담: 납품일 4달 전부터 2달 전까지. 가격·물량을 크게 봄. 출장 10시간, 20만 원, 샘플 3세트. 모두 추정 (verified: false)",
+          "requires": [
+            "product_sheet"
+          ],
+          "materials": [
+            "company_profile",
+            "product_sheet"
+          ]
         }
       },
       {
@@ -329,13 +458,18 @@
             "presentation": 0.5,
             "price": 0.5,
             "brand": 0.3,
-            "track": 0.3
+            "track": 0.3,
+            "materials": 0.3
           },
           "passScore": -0.05,
           "spread": 0.08,
           "retryDays": 7,
           "verified": false,
-          "_note": "하나로마트·동네 마트: 매장 담당자와 상담, 납품일 2달 전부터 1달 전까지. 3시간, 3만 원, 샘플 2세트. 모두 추정 (verified: false)"
+          "_note": "하나로마트·동네 마트: 매장 담당자와 상담, 납품일 2달 전부터 1달 전까지. 3시간, 3만 원, 샘플 2세트. 모두 추정 (verified: false)",
+          "requires": [],
+          "materials": [
+            "product_sheet"
+          ]
         }
       }
     ],
@@ -367,15 +501,24 @@
           "presentation": 1.0,
           "price": 0.5,
           "brand": 0.8,
-          "track": 0.5
+          "track": 0.5,
+          "materials": 0.6
         },
         "passScore": 0.45,
         "spread": 0.12,
         "rivalQuality": 0.6,
         "rivalPresentation": 0.6,
         "verified": false,
-        "_note": "기업 담당자가 여러 곳에서 견적을 받아 비교. 비교 대상(다른 업체 선물 세트)은 과일 품질 0.6, 포장 0.6으로 둠. 견적·샘플 준비 2시간, 2만 원, 샘플 1세트. 통과 점수는 예시 농장(고급 포장)의 수주가 절반 안팎이 되게. 모두 추정 (verified: false)"
-      }
+        "_note": "기업 담당자가 여러 곳에서 견적을 받아 비교. 비교 대상(다른 업체 선물 세트)은 과일 품질 0.6, 포장 0.6으로 둠. 견적·샘플 준비 2시간, 2만 원, 샘플 1세트. 통과 점수는 예시 농장(고급 포장)의 수주가 절반 안팎이 되게. 모두 추정 (verified: false)",
+        "requires": [],
+        "materials": [
+          "company_profile",
+          "landing_page"
+        ]
+      },
+      "inboundProject": "landing_page",
+      "inboundBoost": 0.5,
+      "_inboundNote": "랜딩페이지 완성도 1이면 견적 요청 +50% (추정)"
     },
     "packages": {
       "basic": {

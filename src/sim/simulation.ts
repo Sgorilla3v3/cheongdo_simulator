@@ -185,17 +185,35 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const marketBrand = P.brandStrategies.find((x) => x.id === "market") ?? P.brandStrategies[0]!;
   // 브랜드·포장 개발 사업: 고른 브랜드 전략과 선물 세트에 필요한데 시나리오에 없는 사업은 첫 달에 시작
   const projById = new Map(P.developmentProjects.map((x) => [x.id, x]));
-  const projPlan = s.player.projects.map((x) => ({ ...x, pj: projById.get(x.id) ?? fail(`없는 개발 사업 '${x.id}'`), started: -1, done: false }));
+  /** 제작 방식을 고른 사업은 그 방식의 비용·기간·노동·완성도를 씀 */
+  const projTier = (pj: (typeof P.developmentProjects)[number], tier?: string) => {
+    if (!pj.tiers) return { cost: pj.cost, months: pj.months, hours: 0, quality: 1, monthlyCost: 0 };
+    const id = tier ?? pj.defaultTier ?? Object.keys(pj.tiers)[0]!;
+    return pj.tiers[id] ?? fail(`개발 사업 '${pj.id}'에 제작 방식 '${id}'가 없음`);
+  };
+  const mkPlan = (id: string, startMonth: number, tier?: string) => {
+    const pj = projById.get(id) ?? fail(`없는 개발 사업 '${id}'`);
+    // 해마다 변동(variation.json)이 값을 바꾸므로 쓸 때마다 읽음
+    return { id, startMonth, pj, get t() { return projTier(pj, tier); }, started: -1, startedDay: -1, done: false };
+  };
+  const projPlan = s.player.projects.map((x) => mkPlan(x.id, x.startMonth, x.tier));
   const need = (id: string): void => {
     const pj = projById.get(id) ?? fail(`없는 개발 사업 '${id}'`);
     pj.requires.forEach(need);
-    if (!projPlan.some((x) => x.id === id)) projPlan.push({ id, startMonth: 1, pj, started: -1, done: false });
+    if (!projPlan.some((x) => x.id === id)) projPlan.push(mkPlan(id, 1));
   };
+  /** 끝난 사업의 완성도 (준비물), 끝난 뒤 달마다 드는 유지비 */
+  const projQuality = new Map<string, number>();
   wantedBrand.requires.forEach(need);
   // 선물 세트: 고른 포장 단계의 값을 기본(고급) 포장 위에 덮어씀
   const giftPkg = s.player.giftPackage;
   const GS = P.giftSet && (giftPkg === "premium" ? P.giftSet : { ...P.giftSet, ...(P.giftSet.packages[giftPkg] ?? fail(`pricing.json giftSet.packages에 '${giftPkg}'가 없음`)) });
   if (s.player.giftSets.length) (GS ?? fail("pricing.json에 giftSet이 없음")).requires.forEach(need);
+  // 바이어 상담 자격 준비물 (업체 소개서 등): 납품할 업체가 요구하는데 시나리오에 없으면 첫 달에 기본 제작 방식으로 만듦
+  if (GS && s.player.giftSets.length) {
+    for (const id of s.player.giftRetail) GS.retail.find((x) => x.buyer === id)?.meeting?.requires.forEach(need);
+    if (s.player.giftCorporate) GS.corporate?.meeting?.requires.forEach(need);
+  }
   const doneProjects = new Set<string>();
   const ready = (req: string[]) => req.every((r) => doneProjects.has(r));
   let devAmortPerYear = 0;
@@ -282,7 +300,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   /** 선물 시즌 첫날(출하일)까지 남은 게임 일수 (0 = 오늘) */
   const daysToShip = (e: (typeof giftEvents)[number], day: number) =>
     ((e.month - 1) * cal.daysPerMonth + e.days[0]! - 1 - (day % daysPerYear) + daysPerYear) % daysPerYear;
-  const MEETING_LABEL: Record<string, string> = { quality: "과일 품질", presentation: "포장", price: "가격 근거", brand: "브랜드", track: "납품 실적" };
+  const MEETING_LABEL: Record<string, string> = { quality: "과일 품질", presentation: "포장", price: "가격 근거", brand: "브랜드", track: "납품 실적", materials: "소개 자료" };
   /**
    * 선물 상자 n개를 씀. 떨어지면 lotSize개씩 인쇄 주문 (그때 현금이 나감).
    * 경영비(포장비)는 쓴 상자만큼 (소득조사 방식: 남은 상자는 재고)
@@ -506,15 +524,19 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     if (date.day === 1) {
       for (const x of projPlan) {
         if (x.started < 0 && x.startMonth <= monthNo && ready(x.pj.requires)) {
-          x.started = monthNo;
-          rec.development.investment += x.pj.cost;
-          devAmortPerYear += x.pj.cost / x.pj.amortizeYears;
+          x.started = monthNo; x.startedDay = day;
+          rec.development.investment += x.t.cost;
+          devAmortPerYear += x.t.cost / x.pj.amortizeYears;
           rec.development.started.push(x.id);
         }
-        if (x.started > 0 && !x.done && monthNo >= x.started + x.pj.months) {
+        if (x.started > 0 && !x.done && monthNo >= x.started + x.t.months) {
           x.done = true; doneProjects.add(x.id); rec.development.finished.push(x.id);
+          projQuality.set(x.id, x.t.quality);
           brandEquity = Math.min(P.brandEquity.max, brandEquity + x.pj.brandEquityBoost);
+          // 직접 만들 때 기간이 0달이면 노동을 끝나는 날 한꺼번에
+          if (x.t.months === 0) rec.labor.required += x.t.hours;
         }
+        if (x.done && x.t.monthlyCost) rec.cost.subscriptions += x.t.monthlyCost;
       }
       setBrand();
     }
@@ -578,6 +600,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       }
       if (sorts(cropId)) rec.labor.required += units * m.grades.sorting.hoursPerUnit;
     }
+    // 준비물을 직접·외주로 만드는 동안 드는 가족 노동 (기간에 고르게)
+    for (const x of projPlan) if (x.started > 0 && !x.done && x.t.hours && x.t.months > 0) rec.labor.required += x.t.hours / (x.t.months * cal.daysPerMonth);
     // 가격 조사 시간 (가격을 다시 정하는 날, 온라인에 올린 작물마다)
     const intel = intelAt(stage.order);
     const reviewDay = day % intel.reviewEveryDays === 0;
@@ -597,6 +621,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const parts: Record<string, number> = {
           quality: W.quality * qualityMargin, presentation: W.presentation * (giftPres - expectedPres), price: W.price * intel.negotiation,
           brand: W.brand * (brandEquity - 0.3), track: W.track * Math.min(1, giftTrack / 4),
+          materials: M.materials.length ? W.materials * (M.materials.reduce((a, id) => a + (projQuality.get(id) ?? 0), 0) / M.materials.length - 0.5) : 0,
         };
         const score = Object.values(parts).reduce((a, b) => a + b, 0);
         const won = rng.meeting.next() < 1 / (1 + Math.exp(-(score - M.passScore) / M.spread));
@@ -616,7 +641,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (ga.suspendedUntil > day) { contracts.delete(key); continue; }
         if (contracts.has(key) || (meetingRetryAt.get(key) ?? -1) > day) continue;
         // 상담을 받을 자격: 사업 단계, 과일 품질, 포장 기준, 필요한 개발 (샘플이 있어야 상담함)
-        if (stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || fruitQ < plan.b.minQuality - 1e-9 || giftPres < plan.r.minPresentation - 1e-9 || !ready(plan.r.requires)) continue;
+        if (stage.order < (stageOrder.get(plan.b.minStage) ?? 0) || fruitQ < plan.b.minQuality - 1e-9 || giftPres < plan.r.minPresentation - 1e-9 || !ready(plan.r.requires) || !ready(M.requires)) continue;
         if (!giftEvents.some((e) => { const k = daysToShip(e, day); return k >= M.deadlineDays && k <= M.opensDays; })) continue;
         if (meet(M, plan.r.buyer, fruitQ - plan.b.minQuality, plan.r.expectedPresentation)) contracts.add(key);
         else meetingRetryAt.set(key, day + M.retryDays);
@@ -625,11 +650,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       if (CORP && ready(CORP.requires)) for (const e of giftEvents) {
         if (!CORP.events.includes(e.id) || daysToShip(e, day) !== CORP.leadDays) continue;
         const loyal = customers.filter((x) => x.stage === "repeat" || x.stage === "advocate").length;
-        const n = rng.corporate.poisson((CORP.ordersBase + CORP.ordersPerHundredLoyal * loyal / 100) * (1 + chan("corporate").brandWeight * brandEquity) * Math.max(0, 1 + CORP.presentationWeight * (giftPres - presBase)));
+        // 랜딩페이지가 있으면 찾아오는 견적 요청이 늘어남 (완성도에 비례)
+        const inbound = CORP.inboundProject ? 1 + CORP.inboundBoost * (projQuality.get(CORP.inboundProject) ?? 0) : 1;
+        const n = rng.corporate.poisson((CORP.ordersBase + CORP.ordersPerHundredLoyal * loyal / 100) * (1 + chan("corporate").brandWeight * brandEquity) * Math.max(0, 1 + CORP.presentationWeight * (giftPres - presBase)) * inbound);
         const sizes: number[] = [];
         for (let k = 0; k < n; k++) {
           const size = CORP.minSets + Math.floor(rng.corporate.next() * (CORP.maxSets - CORP.minSets + 1));
           const CM = CORP.meeting;
+          if (CM && !ready(CM.requires)) continue;
           if (!CM || meet(CM, "corporate", fruitQ - (CM.rivalQuality ?? (QIx >= 0 ? c.factors[QIx]!.baseline : 0.5)), CM.rivalPresentation ?? presBase)) sizes.push(size);
         }
         corpNew.set(e.id, sizes);

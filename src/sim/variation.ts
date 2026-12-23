@@ -1,5 +1,5 @@
 import type { Content, Marketing, Variation } from "../content/schema.ts";
-import type { Rng } from "./rng.ts";
+import { Rng } from "./rng.ts";
 
 /**
  * 요인 값의 변동: 데이터의 값은 평균(기준)이고, 해마다 범위 안에서 새로 뽑습니다.
@@ -25,6 +25,8 @@ export function resolvePath(roots: { c: unknown; m: unknown }, path: string): Sl
           const [k, val] = sel.split("=");
           for (const x of v) if (String((x as Record<string, unknown>)[k!]) === val) next.push({ v: x, label: `${label}[${(x as { id?: string }).id ?? val}]` });
         }
+      } else if (p === "*" && v && typeof v === "object" && !Array.isArray(v)) {
+        for (const [k, x] of Object.entries(v)) if (x && typeof x === "object") next.push({ v: x, label: `${label}.${k}` });
       } else if (v && typeof v === "object") {
         const x = (v as Record<string, unknown>)[p];
         if (x !== undefined) next.push({ v: x, label: `${label}.${p}` });
@@ -48,13 +50,20 @@ export function bounds(v: Variation, base: number): [number, number] {
  */
 export function drawVariation(list: Variation[], base: { c: Content; m: Marketing }, target: { c: Content; m: Marketing }, rng: Rng): Record<string, number> {
   const out: Record<string, number> = {};
+  // 해마다 난수 하나만 쓰고, 값마다 (그 해 난수, 값 이름)으로 뽑음: 데이터에 항목을 더해도 다른 값의 변동은 그대로
+  const year = Math.floor(rng.next() * 4294967296);
+  const unit = (label: string) => {
+    let h = year ^ 0x811c9dc5;
+    for (let i = 0; i < label.length; i++) h = Math.imul(h ^ label.charCodeAt(i), 0x01000193);
+    return new Rng(h >>> 0).next();
+  };
   for (const v of list) {
     const from = resolvePath(base, v.path), to = resolvePath(target, v.path);
     from.forEach((s, i) => {
       const t = to[i];
       if (!t) return;
       const [lo, hi] = bounds(v, s.obj[s.key] as number);
-      const x = lo + (hi - lo) * rng.next();
+      const x = lo + (hi - lo) * unit(s.label);
       const val = v.integer ? Math.round(x) : x;
       t.obj[t.key] = val;
       out[s.label] = val;

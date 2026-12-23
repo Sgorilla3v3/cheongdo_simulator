@@ -65,8 +65,32 @@ integer: true 이면 반올림              (예: 개발 기간 개월 수)
 | `pricing.giftSet.corporate.repeatRate` | 0.60 | 0.40 ~ 0.80 | 기업 재주문 |
 | `pricing.developmentProjects[brand_identity].cost` | 500만 원 | 400만 원 ~ 650만 원 | 개발비 견적 편차 (넘치기 쉬움) |
 | `pricing.developmentProjects[gift_package].cost` | 200만 원 | 160만 원 ~ 260만 원 | 개발비 견적 편차 (넘치기 쉬움) |
+| `pricing.developmentProjects[company_profile].cost` | 40만 원 | 32만 원 ~ 52만 원 | 개발비 견적 편차 (넘치기 쉬움) |
+| `pricing.developmentProjects[product_sheet].cost` | 30만 원 | 24만 원 ~ 39만 원 | 개발비 견적 편차 (넘치기 쉬움) |
+| `pricing.developmentProjects[landing_page].cost` | 70만 원 | 56만 원 ~ 91만 원 | 개발비 견적 편차 (넘치기 쉬움) |
 | `pricing.developmentProjects[brand_identity].months` | 2 | 2 ~ 3 | 개발 기간 (늦어지기 쉬움) |
 | `pricing.developmentProjects[gift_package].months` | 1 | 1 ~ 2 | 개발 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[company_profile].months` | 0 | 0 ~ 0 | 개발 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[product_sheet].months` | 0 | 0 ~ 0 | 개발 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[landing_page].months` | 1 | 1 ~ 2 | 개발 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[company_profile].tiers.direct.cost` | 0.00 | 0.00 ~ 0.00 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[company_profile].tiers.freelance.cost` | 40만 원 | 32만 원 ~ 52만 원 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[company_profile].tiers.agency.cost` | 90만 원 | 72만 원 ~ 117만 원 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[product_sheet].tiers.direct.cost` | 0.00 | 0.00 ~ 0.00 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[product_sheet].tiers.freelance.cost` | 30만 원 | 24만 원 ~ 39만 원 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[product_sheet].tiers.agency.cost` | 70만 원 | 56만 원 ~ 91만 원 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[landing_page].tiers.direct.cost` | 0.00 | 0.00 ~ 0.00 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[landing_page].tiers.freelance.cost` | 70만 원 | 56만 원 ~ 91만 원 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[landing_page].tiers.agency.cost` | 200만 원 | 160만 원 ~ 260만 원 | 준비물 제작비 견적 편차 (제작 방식마다) |
+| `pricing.developmentProjects[company_profile].tiers.direct.months` | 0 | 0 ~ 0 | 준비물 제작 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[company_profile].tiers.freelance.months` | 0 | 0 ~ 0 | 준비물 제작 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[company_profile].tiers.agency.months` | 1 | 1 ~ 2 | 준비물 제작 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[product_sheet].tiers.direct.months` | 0 | 0 ~ 0 | 준비물 제작 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[product_sheet].tiers.freelance.months` | 0 | 0 ~ 0 | 준비물 제작 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[product_sheet].tiers.agency.months` | 1 | 1 ~ 2 | 준비물 제작 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[landing_page].tiers.direct.months` | 1 | 1 ~ 2 | 준비물 제작 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[landing_page].tiers.freelance.months` | 1 | 1 ~ 2 | 준비물 제작 기간 (늦어지기 쉬움) |
+| `pricing.developmentProjects[landing_page].tiers.agency.months` | 1 | 1 ~ 2 | 준비물 제작 기간 (늦어지기 쉬움) |
 | `pricing.brandStrategies[value].adLift` | 0.00 | 0.00 ~ 0.00 | 브랜드의 광고 효과 |
 | `pricing.brandStrategies[market].adLift` | 0.00 | 0.00 ~ 0.00 | 브랜드의 광고 효과 |
 | `pricing.brandStrategies[premium].adLift` | 0.20 | 0.14 ~ 0.26 | 브랜드의 광고 효과 |

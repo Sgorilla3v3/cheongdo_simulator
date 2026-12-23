@@ -26,13 +26,18 @@ describe("브랜드·포장 개발 사업", () => {
     const finished = days.filter((d) => d.development.finished.length);
     const at = (rs: typeof days, id: string, key: "started" | "finished") => rs.find((d) => d.development[key].includes(id))!.day;
     expect(at(started, "gift_package", "started")).toBeGreaterThanOrEqual(at(finished, "brand_identity", "finished"));
-    expect(sum(days, (d) => d.development.investment)).toBe(proj("brand_identity").cost + proj("gift_package").cost);
+    // 준비물(업체 소개서 등)은 제작 방식의 비용
+    const cost = (id: string) => { const pj = proj(id); return pj.tiers ? pj.tiers[pj.defaultTier!]!.cost : pj.cost; };
+    const ids = new Set(days.flatMap((d) => d.development.started));
+    expect(ids.has("brand_identity") && ids.has("gift_package")).toBe(true);
+    expect(sum(days, (d) => d.development.investment)).toBe([...ids].reduce((a, id) => a + cost(id), 0));
   });
 
   it("개발비는 감가상각으로 나눠 경영비에 잡힌다", () => {
     const base = simulate(c, m, plain()).days;
     const dep = (ds: typeof days, y: number) => sum(ds.filter((d) => d.year === ds[0]!.year + y), (d) => d.cost.depreciation);
-    const perYear = proj("brand_identity").cost / proj("brand_identity").amortizeYears + proj("gift_package").cost / proj("gift_package").amortizeYears;
+    const cost = (id: string) => { const pj = proj(id); return pj.tiers ? pj.tiers[pj.defaultTier!]!.cost : pj.cost; };
+    const perYear = [...new Set(days.flatMap((d) => d.development.started))].reduce((a, id) => a + cost(id) / proj(id).amortizeYears, 0);
     expect(dep(days, 1) - dep(base, 1)).toBeCloseTo(perYear, -2);
   });
 
@@ -256,7 +261,8 @@ describe("선물 세트 포장 단계", () => {
 
   it("간이 포장은 포장 개발 없이 첫 명절부터 팔고, 상자는 간이 상자 값으로 셈", () => {
     const ds = simulate(c, m, basic()).days;
-    expect(sum(ds, (d) => d.development.investment)).toBe(0);
+    const started = new Set(ds.flatMap((d) => d.development.started));
+    expect(started.has("brand_identity") || started.has("gift_package")).toBe(false);
     expect(sum(ds, (d) => d.gift.sets)).toBeGreaterThan(0);
     const used = sum(ds, (d) => d.gift.sets + d.gift.retailDelivered + d.gift.corpSets);
     expect(sum(ds, (d) => d.gift.boxUsedCost)).toBe(used * pk.boxCost!);
@@ -349,4 +355,54 @@ describe("바이어 상담", () => {
     };
     expect(rate(0.9)).toBeGreaterThan(rate(0.5));
   }, 120_000);
+});
+
+describe("상담 준비물 (업체 소개서·상품 소개서·랜딩페이지)", () => {
+  const prep = (id: string) => P.developmentProjects.find((x) => x.id === id)!;
+  const high = (seed = 7) => {
+    const s = { ...scenario(), years: 2, seed };
+    s.player.attributes.quality = 0.85;
+    return s;
+  };
+
+  it("제작 방식마다 비용과 가족 노동이 다름 (직접은 돈 0, 노동 많음)", () => {
+    const withTier = (tier: string) => {
+      const s = high(); s.player.projects = [...s.player.projects.filter((x) => x.id !== "company_profile"), { id: "company_profile", startMonth: 1, tier }];
+      return simulate(c, m, s).days;
+    };
+    const direct = withTier("direct"), agency = withTier("agency");
+    const t = prep("company_profile").tiers!;
+    const inv = (ds: typeof direct) => sum(ds, (d) => d.development.investment);
+    expect(inv(agency) - inv(direct)).toBe(t.agency!.cost - t.direct!.cost);
+    const hours = (ds: typeof direct) => sum(ds.slice(0, 2 * c.calendar.daysPerMonth), (d) => d.labor.required);
+    expect(hours(direct) - hours(agency)).toBeCloseTo(t.direct!.hours - t.agency!.hours, 0);
+  }, 60_000);
+
+  it("자격 준비물이 끝나기 전에는 그 업체와 상담하지 않음", () => {
+    const s = high(); s.player.giftRetail = ["department_store"]; s.player.giftCorporate = false;
+    s.player.projects = [...s.player.projects, { id: "company_profile", startMonth: 13 }];
+    const ds = simulate(c, m, s).days;
+    const done = ds.find((d) => d.development.finished.includes("company_profile"))!.day;
+    const meets = ds.filter((d) => d.meetingLog.length);
+    expect(meets.length).toBeGreaterThan(0);
+    expect(meets.every((d) => d.day >= done)).toBe(true);
+  }, 60_000);
+
+  it("랜딩페이지가 있으면 기업 견적 요청이 늘고, 소개 자료 완성도가 높으면 수주율이 오름", () => {
+    const run = (projects: { id: string; tier: string }[], seed: number) => {
+      const s = high(seed); s.player.giftRetail = [];
+      s.player.projects = [...s.player.projects, ...projects.map((x) => ({ ...x, startMonth: 1 }))];
+      return simulate(c, m, s).days.flatMap((d) => d.meetingLog.filter((x) => x.buyer === "corporate"));
+    };
+    let none = 0, lp = 0, wonLow = 0, allLow = 0, wonHigh = 0, allHigh = 0;
+    for (const seed of [42, 7, 99]) {
+      none += run([], seed).length;
+      lp += run([{ id: "landing_page", tier: "freelance" }], seed).length;
+      const lo = run([{ id: "company_profile", tier: "direct" }, { id: "landing_page", tier: "direct" }], seed);
+      const hi = run([{ id: "company_profile", tier: "agency" }, { id: "landing_page", tier: "agency" }], seed);
+      wonLow += lo.filter((x) => x.won).length; allLow += lo.length; wonHigh += hi.filter((x) => x.won).length; allHigh += hi.length;
+    }
+    expect(lp).toBeGreaterThan(none);
+    expect(wonHigh / allHigh).toBeGreaterThan(wonLow / allLow);
+  }, 180_000);
 });

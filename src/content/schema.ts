@@ -63,7 +63,15 @@ export const MeetingSchema = z.object({
   hours: z.number().min(0),
   cost: z.number().min(0),
   sampleSets: z.number().int().min(0),
-  weights: z.object({ quality: z.number().min(0), presentation: z.number().min(0), price: z.number().min(0), brand: z.number().min(0), track: z.number().min(0) }),
+  weights: z.object({
+    quality: z.number().min(0), presentation: z.number().min(0), price: z.number().min(0), brand: z.number().min(0), track: z.number().min(0),
+    /** 준비물(materials) 완성도 평균 − 0.5 (없는 준비물은 0) */
+    materials: z.number().min(0).default(0),
+  }),
+  /** 상담할 자격: 끝나 있어야 하는 준비물·개발 사업 (developmentProjects id) */
+  requires: z.array(z.string()).default([]),
+  /** 점수에 들어가는 준비물 (완성도 평균) */
+  materials: z.array(z.string()).default([]),
   passScore: z.number(),
   spread: z.number().positive(),
   /** 기업 견적: 비교 대상(다른 업체 선물 세트)의 과일 품질·포장 품격. 점수 항목은 내 값 − 이 값 */
@@ -412,7 +420,8 @@ export const ScenarioSchema = z.object({
       brand: z.string().default("market"),
     }).prefault({}),
     /** 브랜드·포장 개발 사업 (pricing.json developmentProjects). startMonth는 시나리오 시작부터 1, 2, … */
-    projects: z.array(z.object({ id: z.string(), startMonth: z.number().int().min(1).default(1) })).default([]),
+    /** 개발 사업·준비물. tier는 제작 방식 (pricing.json developmentProjects[].tiers의 id, 없으면 defaultTier) */
+    projects: z.array(z.object({ id: z.string(), startMonth: z.number().int().min(1).default(1), tier: z.string().optional() })).default([]),
     /** 선물 세트로 팔 작물 (선물 포장 개발이 끝나야 팔 수 있음) */
     giftSets: z.array(z.object({
       crop: z.string(), priceMultiplier: z.number().positive().optional(),
@@ -792,6 +801,16 @@ export const PricingSchema = z.object({
     /** 끝나면 브랜드 신뢰에 더함 (디자인이 생겨 상품 페이지·상자가 달라 보임) */
     brandEquityBoost: z.number().min(0).default(0),
     note: z.string().default(""),
+    /**
+     * 제작 방식 (직접·프리랜서·대행). 고르면 cost·months 대신 이 값을 씀.
+     * hours: 가족 노동(제작 기간에 나눠 씀), quality: 완성도 0~1 (바이어 상담 "자료" 항, 랜딩페이지 문의 수), monthlyCost: 끝난 뒤 달마다 (구독·유지)
+     */
+    tiers: z.record(z.string(), z.object({
+      name: z.string(), cost: z.number().min(0), months: z.number().int().min(0), hours: z.number().min(0).default(0),
+      quality: Unit01, monthlyCost: z.number().min(0).default(0), note: z.string().optional(),
+    })).optional(),
+    defaultTier: z.string().optional(),
+    verified: z.boolean().default(true),
   })).default([]),
   /** 선물 세트 상품 (명절·선물 시즌에만, 선물 고객에게 팜) */
   giftSet: z.object({
@@ -853,6 +872,9 @@ export const PricingSchema = z.object({
       settlementDays: z.number().int().min(0),
       /** 주문 수 × (1 + presentationWeight × (포장 품격 − 기준값)). 담당자가 견적 비교 때 포장을 봄 */
       presentationWeight: z.number().min(0).default(0),
+      /** 랜딩페이지(개발 사업 id)가 있으면 견적 요청 수 × (1 + inboundBoost × 완성도) */
+      inboundProject: z.string().optional(),
+      inboundBoost: z.number().min(0).default(0),
       /** 새 주문은 견적 요청: 견적마다 상담 점수로 수주 확률을 정함 (재주문은 그대로 받음) */
       meeting: MeetingSchema.optional(),
       _note: z.string().optional(),

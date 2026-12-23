@@ -200,7 +200,7 @@ const T = {
     ];
     // 선행 사업까지 펼쳐서, 마지막으로 끝내야 하는 사업 기준으로 묶음
     const all = (ids: string[]): string[] => [...new Set(ids.flatMap((id) => [...all(P.developmentProjects.find((x) => x.id === id)?.requires ?? []), id]))];
-    return table(["끝낸 개발", "열리는 판매처·전략"], P.developmentProjects.map((pj) => [
+    return table(["끝낸 개발", "열리는 판매처·전략"], P.developmentProjects.filter((pj) => !pj.tiers).map((pj) => [
       all([pj.id]).map(name).join(" → "),
       items.filter((it) => { const a = all(it.req); return a[a.length - 1] === pj.id || (a.includes(pj.id) && a.every((x) => all([pj.id]).includes(x))); }).map((it) => it.what).join("<br>") || "—",
     ]));
@@ -211,7 +211,16 @@ const T = {
     x.shipTiming ? `평균의 ${pct(x.shipTiming.holdBelow)} 아래` : "안 함",
     x.monthlyCost ? `월 ${man(x.monthlyCost)}` : x.hoursPerReviewPerCrop ? `작물당 ${x.hoursPerReviewPerCrop}시간` : "없음",
     m.stages.find((s) => s.id === x.minStage)!.name])),
-  projects: () => table(["개발 사업", "비용", "기간", "먼저 끝낼 것", "감가상각", "브랜드 신뢰", "근거"], m.pricing.developmentProjects.map((x) => [
+  /** 상담 준비물: 제작 방식별 비용·기간·가족 노동·완성도, 어느 업체가 자격·점수로 보는지 */
+  prep: () => {
+    const gs = m.pricing.giftSet!;
+    const meets = [...gs.retail.filter((r) => r.meeting).map((r) => [c.sellerTypes.find((x) => x.id === r.buyer)!.buyer!.name, r.meeting!] as const), ...(gs.corporate?.meeting ? [["기업", gs.corporate.meeting] as const] : [])];
+    return table(["준비물", "제작 방식", "비용", "기간", "가족 노동", "완성도", "월 유지비", "자격으로 보는 곳", "점수로 보는 곳"], m.pricing.developmentProjects.filter((x) => x.tiers).flatMap((x) =>
+      Object.entries(x.tiers!).map(([id, t], i) => [i ? "" : x.name, `${t.name}${id === x.defaultTier ? " (기본)" : ""}`, man(t.cost), `${t.months}개월`, `${t.hours}시간`, t.quality, t.monthlyCost ? won(t.monthlyCost) : "—",
+        i ? "" : meets.filter(([, mt]) => mt.requires.includes(x.id)).map(([nm]) => nm).join(", ") || "—",
+        i ? "" : meets.filter(([, mt]) => mt.materials.includes(x.id)).map(([nm]) => nm).join(", ") || "—"])));
+  },
+  projects: () => table(["개발 사업", "비용", "기간", "먼저 끝낼 것", "감가상각", "브랜드 신뢰", "근거"], m.pricing.developmentProjects.filter((x) => !x.tiers).map((x) => [
     x.name, man(x.cost), `${x.months}개월`, x.requires.map((r) => m.pricing.developmentProjects.find((y) => y.id === r)?.name ?? r).join(", ") || "없음",
     `${x.amortizeYears}년 (연 ${man(x.cost / x.amortizeYears)})`, `+${x.brandEquityBoost}`, x.note])),
   brands: () => table(["전략", "가격", "요인 보너스", "이벤트 점수", "단골 가격 민감도", "광고 전환", "추가 포장비", "월 비용", "권장 품질", "필요한 개발"], m.pricing.brandStrategies.map((b) => [

@@ -44,4 +44,16 @@ describe("요인 값 변동 (content/variation.json)", () => {
     const fruit = c.crops.find((x) => x.category === "fruit")!.id;
     expect(first.priceLift[fruit]).toBeCloseTo(1 + ys[0]!["c.calendar.events[chuseok].priceLift"]!, 6);
   });
+
+  it("데이터에 변동 항목·개발 사업을 더해도 다른 값의 변동은 그대로", () => {
+    const cc = structuredClone(c), mm = structuredClone(m);
+    mm.pricing.developmentProjects.push({ ...structuredClone(mm.pricing.developmentProjects[0]!), id: "zz_extra" });
+    cc.variation = [{ path: "m.pricing.developmentProjects[*].amortizeYears", scale: [0.5, 2], note: "" } as (typeof cc.variation)[number], ...cc.variation];
+    const other = simulate(cc, mm, { ...loadScenario(join(DIR, "scenarios", "orchard.json")), years: 3, seed: 7 }).days.filter((d) => d.variation).map((d) => d.variation!);
+    for (const [y, v] of ys.entries()) for (const [k, x] of Object.entries(v)) expect(other[y]![k]).toBe(x);
+  }, 60_000);
+
+  it("준비물 제작 방식의 비용도 해마다 범위 안에서 뽑는다", () => {
+    expect(Object.keys(ys[0]!).some((k) => k.includes(".tiers.") && k.endsWith(".cost"))).toBe(true);
+  });
 });
