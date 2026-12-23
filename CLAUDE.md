@@ -62,3 +62,4 @@ npm run typecheck && npm test && npm run validate
 - `docs/manual/planner/`: 기획자 노트 (창업 단계 순)
 - `docs/ROADMAP.md`: 추가 개발 목록
 - `docs/SETUP.md`: 내 컴퓨터 환경 구성
+- `docs/api/`: 외부 자료 API 명세서와 요약 (공판장 경락 자료)
