@@ -108,6 +108,13 @@
     "home": 0.85,
     "other": 0.3
   },
+  "onlineAdoption": {
+    "start": [0.15, 0.2],
+    "yearlyGain": 0.01,
+    "maxGain": 0.05,
+    "verified": false,
+    "note": "게임 설정 (사용자 결정 2026-12-23): 시작 때 전체 농가의 15~20%가 온라인 판매, 해마다 1%p씩 최대 +5%p. 실제는 약 2~3%로 추정(2019 정보화 기기 활용 농가 47.5% × 전자상거래 활용 5.1%)이나 늘어나는 추세라 게임성을 위해 높게 둠 (DESIGN 10-30)"
+  },
   "retailStock": {
     "storedShare": 0.3,
     "carryShare": 0.5,

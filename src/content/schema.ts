@@ -289,6 +289,14 @@ export const FarmsSchema = z.object({
    * 유통업체 제철 뒤 재고 (DESIGN 10-29): 저장 장비 최대 보관 일수 안이면 제철 하루 평균 물량 × supplyShare × storedShare,
    * 제철이 끝난 뒤 지난 일수만큼 줄어듦. 농가 재고 이월: 안 팔린 온라인 물량 중 carryShare를 다음 날로 (상온 보관 일수가 게임 하루보다 길 때)
    */
+  /**
+   * 온라인 판매 농가 비율 (DESIGN 10-30): 전체 농가 중 온라인을 하는 농가가 시작 때 start 범위(시드마다 뽑음),
+   * 해마다 yearlyGain씩 늘어 최대 maxGain까지. 온라인을 할 수 있는 성향의 농가 중에서만 고름. 하지 않는 해의 온라인 물량은 직거래(local)로
+   */
+  onlineAdoption: z.object({
+    start: z.tuple([Unit01, Unit01]), yearlyGain: Unit01, maxGain: Unit01,
+    verified: z.boolean().default(false), note: z.string().optional(),
+  }).optional(),
   retailStock: z.object({
     storedShare: Unit01, carryShare: Unit01,
     verified: z.boolean().default(false), note: z.string().optional(),

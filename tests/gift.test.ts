@@ -86,7 +86,7 @@ describe("선물 세트", () => {
     expect(total("orchard-gift-basic", 0.65)).toBeGreaterThan(total("orchard-gift", 0.65));
   }, 120_000);
 
-  it("선물 목적 구매는 선물 세트끼리 비교: 경쟁 농가 선물 세트가 일부를 가져가고, 경쟁 선물 세트가 없으면 내 선물 세트가 더 팔림", () => {
+  it("선물 목적 구매는 선물 세트끼리 비교: 경쟁 농가 선물 세트도 팔리고, 없애면 선물 구매가 줄어듦 (내 것을 못 보는 고객이 사던 몫, DESIGN 10-30)", () => {
     const occ = (ds: typeof days) => [sum(ds, (d) => d.gift.occasions), sum(ds, (d) => d.gift.rivalSets), sum(ds, (d) => d.gift.sets)] as const;
     const [o, rival, mine] = occ(days);
     expect(o).toBeGreaterThan(0);
@@ -94,9 +94,10 @@ describe("선물 세트", () => {
     expect(rival).toBeLessThan(o);
     const cc = structuredClone(c);
     for (const fp of cc.farmerPersonas) if (fp.online?.giftSet) fp.online.giftSet.offerShare = 0;
-    const [, rival0, mine0] = occ(simulate(cc, m, scenario()).days);
+    const [o0, rival0] = occ(simulate(cc, m, scenario()).days);
     expect(rival0).toBe(0);
-    expect(mine0).toBeGreaterThan(mine);
+    expect(o0).toBeLessThan(o);
+    expect(mine).toBeGreaterThan(0);
   }, 120_000);
 
   it("경쟁 농가는 업력·품질 자격을 넘어야 선물 세트를 냄 (기준을 아무도 못 넘으면 경쟁 선물 세트 0)", () => {

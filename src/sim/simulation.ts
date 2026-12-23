@@ -11,7 +11,7 @@ import { SupportState, type ApplicationResult } from "./support.ts";
 import { NEUTRAL, satisfaction, surplus, valueRef, type BuyContext, type Listing } from "./market.ts";
 import { drawVariation } from "./variation.ts";
 import { Rng, hashSeed, median } from "./rng.ts";
-import { generateFarms, type Farm } from "./farms.ts";
+import { generateFarms, type Farm, onlineActive, sellingYears } from "./farms.ts";
 import { MarketIndex } from "./marketIndex.ts";
 import type { Crop, GameEvent } from "../content/schema.ts";
 import { createPlayerSeller, generateNpcSellers, type Channel, type Seller } from "./sellers.ts";
@@ -268,7 +268,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     const farm = sel.farmId ? farmById.get(sel.farmId) : undefined;
     if (!g || !farm) return undefined;
     const rule = c.farms.giftSetRule;
-    if (rule && ((farm.yearsSelling ?? 0) + simYear - 1 < rule.minYearsSelling || (QI >= 0 ? sel.attributes[QI]! : 1) < rule.minQuality)) return undefined;
+    if (rule && (sellingYears(farm, simYear) < rule.minYearsSelling || (QI >= 0 ? sel.attributes[QI]! : 1) < rule.minQuality)) return undefined;
     if (!npcGiftDraw.has(sel.id)) npcGiftDraw.set(sel.id, new Rng(hashSeed(s.seed, "npc-gift", sel.id)).next());
     return npcGiftDraw.get(sel.id)! < g.offerShare ? g : undefined;
   }
@@ -806,6 +806,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           const season = inSeason(crop, date.month);
           if (!season && !sel.sellsOutOfSeason) continue;
           const farm = sel.farmId ? farmById.get(sel.farmId) : undefined;
+          if (farm && !onlineActive(farm, year)) continue; // 아직 온라인을 안 하는 농가 (DESIGN 10-30)
           const stock = farm ? farmStock(farm, crop) + Math.floor(npcLeft.get(`${farm.id}|${crop.id}`) ?? 0)
             : sel.supplyShare !== undefined ? retailStockOf(sel, crop, ch)
             : sel.stockPerDay < 0 ? Infinity : sel.stockPerDay;

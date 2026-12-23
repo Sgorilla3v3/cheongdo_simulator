@@ -10,6 +10,7 @@ import { join, relative } from "node:path";
 import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
 import { validateContent, validateMarketing } from "../src/content/validate.ts";
 import { FUNNEL_ORDER, simulate, type DayRecord, type SimResult } from "../src/sim/simulation.ts";
+import { onlineActive } from "../src/sim/farms.ts";
 import { CONTENT, ROOT, arg } from "./paths.ts";
 
 const dir = arg("content") ?? CONTENT;
@@ -222,6 +223,8 @@ for (const x of r.npc) {
   byType.set(x.typeId, v);
 }
 const avg = (a: number[]) => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length) : NaN);
+const onl = (y: number) => r.farms.filter((f) => onlineActive(f, y)).length;
+L.push(`온라인 판매 농가: 1년 차 ${onl(1)}곳 (${pct(onl(1), r.farms.length)}) → ${Math.ceil(years)}년 차 ${onl(Math.ceil(years))}곳 (${pct(onl(Math.ceil(years)), r.farms.length)}). 아래 "수"는 온라인을 할 수 있는 성향의 농가 전부입니다.`, "");
 L.push(`전국 농가 ${n0(r.farms.length)}곳 (실제의 ${c.farms.scale}). 온라인 판매 농가와 유통업체만 내 고객과 경쟁합니다.${rule ? ` 선물 세트 자격: 직거래 업력 ${rule.minYearsSelling}년 이상 · 품질 ${rule.minQuality} 이상.` : ""}`, "");
 L.push(table(["판매자 종류", "수", "평균 품질", "평균 업력(년)", "판매 단위", "그중 온라인", "매출", "선물 세트 판 곳", "선물 세트", "품절(상품·일)"], [...byType].sort((a, b) => b[1].online - a[1].online).map(([k, v]) => [
   typeName(k), v.n, Number.isNaN(avg(v.q)) ? "–" : avg(v.q).toFixed(2), Number.isNaN(avg(v.yrs)) ? "–" : avg(v.yrs).toFixed(1),

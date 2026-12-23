@@ -22,7 +22,16 @@ export interface Farm {
   seller?: Seller; // 온라인 판매 농가만
   /** 직거래 판매 업력, 년 (시뮬레이션 시작 때, 온라인 판매 농가만) */
   yearsSelling?: number;
+  /** 온라인을 시작하는 해 (1 = 처음부터, Infinity = 안 함). 온라인을 할 수 있는 성향만 (DESIGN 10-30) */
+  onlineFromYear?: number;
 }
+
+/** 이 해에 온라인 판매를 하는가 (온라인 성향이 아니면 false) */
+export const onlineActive = (f: Farm, simYear: number) => !!f.seller && (f.onlineFromYear ?? 1) <= simYear;
+
+/** 이 해 온라인 판매 업력 (처음부터 하던 농가는 뽑은 업력 + 지난 해, 중간에 시작한 농가는 시작한 뒤 해) */
+export const sellingYears = (f: Farm, simYear: number) =>
+  (f.onlineFromYear ?? 1) <= 1 ? (f.yearsSelling ?? 0) + simYear - 1 : Math.max(0, simYear - f.onlineFromYear!);
 
 export const WHOLESALE: readonly FarmChannel[] = ["auction", "collector", "contract"];
 
@@ -82,11 +91,16 @@ export function generateFarms(c: Content, m: Marketing, worldSeed: number): Farm
   for (const reg of c.farms.regions) {
     if (!m.regions.regions.some((r) => r.id === reg.region)) continue;
     const n = Math.round(reg.farms * c.farms.scale);
+    // 성향 수를 비율대로 고정 (최대 나머지 방식) 뒤 순서만 섞음: 시드마다 성향 구성이 흔들리지 않게 (DESIGN 10-30)
+    const quota = fps.map((p) => (n * p.share) / shareSum);
+    const cnt = quota.map(Math.floor);
+    [...quota.keys()].sort((a, b) => (quota[b]! - cnt[b]!) - (quota[a]! - cnt[a]!)).slice(0, n - cnt.reduce((a, b) => a + b, 0)).forEach((i) => cnt[i]!++);
+    const order = cnt.flatMap((x, i) => Array<number>(x).fill(i));
+    const sr = new Rng(hashSeed(worldSeed, "farm-order", reg.region));
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(sr.next() * (i + 1)); [order[i], order[j]] = [order[j]!, order[i]!]; }
     for (let k = 0; k < n; k++) {
       const r = new Rng(hashSeed(worldSeed, "farm", reg.region, k));
-      let u = r.next() * shareSum;
-      let pi = 0;
-      while (pi < fps.length - 1 && (u -= fps[pi]!.share) > 0) pi++;
+      const pi = order[k]!;
       const fp = fps[pi]!;
       // 작목 구성: 재배 비중 × 지역 집중도 × 성향 배수로 주 작목을 뽑고,
       // 부 작목은 이미 고른 작목과 수확기가 다를수록 잘 뽑힘 (계절에 따라 다른 작목을 키움)
@@ -122,6 +136,19 @@ export function generateFarms(c: Content, m: Marketing, worldSeed: number): Farm
       }
       farms.push(farm);
     }
+  }
+  // 온라인 판매 시작 해: 온라인 성향 농가에 고정 순번(해시)을 주고, 그해 목표 비율(전체 농가 대비)만큼 앞 순번부터 온라인
+  const ad = c.farms.onlineAdoption;
+  const able = farms.filter((f) => f.seller);
+  if (ad && able.length) {
+    const start = ad.start[0] + (ad.start[1] - ad.start[0]) * new Rng(hashSeed(worldSeed, "online-start")).next();
+    const ranked = able.map((f) => ({ f, u: new Rng(hashSeed(worldSeed, "online-rank", f.id)).next() })).sort((a, b) => a.u - b.u);
+    const target = (y: number) => Math.min(able.length, Math.round(farms.length * (start + Math.min(ad.maxGain, ad.yearlyGain * (y - 1)))));
+    ranked.forEach(({ f }, i) => {
+      let y = 1;
+      while (i >= target(y) && y <= 1 + Math.ceil(ad.maxGain / Math.max(ad.yearlyGain, 1e-9))) y++;
+      f.onlineFromYear = i < target(y) ? y : Infinity;
+    });
   }
   return farms;
 }
