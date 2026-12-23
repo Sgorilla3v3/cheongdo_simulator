@@ -69,6 +69,13 @@ export function arrivalValue(cal: Calendar, crop: Crop, part: { wear: number; sh
   return valueAt(crop, wear, part.shelf, part.peakShare);
 }
 
+/**
+ * 선별한 물량을 꺼내는 순서: high = 큰 등급부터 (선물), low = 작은 등급부터 (값이 등급과 무관한 판로),
+ * 숫자 = 그 등급 이상 중 가장 작은 것부터, 모자라면 그 아래 큰 것부터 (내건 등급 상품),
+ * { skipTop } = 큰 등급 skipTop단위를 남기고 나머지 중 큰 등급부터 (공판장: 온라인 몫은 남기고 큰 과일은 웃돈 받는 곳으로)
+ */
+export type GradeOrder = "high" | "low" | number | { skipTop: number };
+
 /** 플레이어 창고. 작물별 수확 묶음을 남은 보관 기간이 짧은 것부터 꺼냅니다 (선입선출이 아니라 선만료선출). */
 export class Inventory {
   private batches = new Map<string, Batch[]>();
@@ -218,6 +225,17 @@ export class Inventory {
     return bs.filter((b) => b.qty > 0).sort((a, b) => this.daysLeft(a) - this.daysLeft(b) || a.harvestDay - b.harvestDay);
   }
 
+  /**
+   * 큰 등급부터 n단위를 채울 때 가장 작은 등급의 값 배수 (선별한 온라인 상품에 내걸 등급).
+   * 오늘 팔릴 만큼은 그 등급 이상을 보낼 수 있음. 재고가 없으면 1
+   */
+  gradeCovering(cropId: string, n: number): number {
+    const bs = (this.batches.get(cropId) ?? []).filter((b) => b.qty > 0).sort((a, b) => (b.grade ?? 1) - (a.grade ?? 1));
+    let left = Math.max(1, n), g = 1;
+    for (const b of bs) { g = b.grade ?? 1; left -= b.qty; if (left <= 0) break; }
+    return g;
+  }
+
   /** 다음에 팔 묶음(가장 먼저 만료)의 현재 가치 = 온라인 상품의 신선도 */
   oldestValue(cropId: string, day: number): number {
     const b = this.ordered(cropId, day)[0];
@@ -225,11 +243,44 @@ export class Inventory {
   }
 
   /** 먼저 만료되는 것부터 n개 꺼내고, 꺼낸 묶음별 가치를 돌려줍니다. */
-  take(cropId: string, n: number, day: number, freshestFirst = false): TakenPart[] {
+  take(cropId: string, n: number, day: number, freshestFirst = false, gradeOrder?: GradeOrder): TakenPart[] {
     const out: TakenPart[] = [];
     const list = this.ordered(cropId, day);
     // 택배 주문은 가장 싱싱한 것부터 (배송 중에 더 상하므로). 남은 오래된 물량은 직매장·공판장으로
     if (freshestFirst) list.sort((a, b) => valueAt(this.crops.get(cropId)!, b.wear, b.shelf, b.peakShare) - valueAt(this.crops.get(cropId)!, a.wear, a.shelf, a.peakShare) || this.daysLeft(b) - this.daysLeft(a));
+    // 선별한 물량: 오늘 안에 만료될 묶음을 먼저(택배 판로는 맨 뒤), 그다음 gradeOrder 순서 (GradeOrder 참고)
+    if (gradeOrder !== undefined) {
+      // 택배로 가는 상품(숫자·high)은 만료 임박 묶음을 맨 뒤로 (배송 중에 상함), 나머지 판로는 맨 앞으로
+      const parcel = gradeOrder === "high" || typeof gradeOrder === "number";
+      const urgent = (b: Batch) => (this.daysLeft(b) <= 1 ? (parcel ? 2 : 0) : 1);
+      const key = (b: Batch): number => {
+        const g = b.grade ?? 1;
+        if (gradeOrder === "high") return -g;
+        if (gradeOrder === "low") return g;
+        if (typeof gradeOrder === "number") return g >= gradeOrder - 1e-9 ? g : 100 - g;
+        return -g;
+      };
+      // 제철 뒤를 노린 저장 묶음은 지금처럼 맨 뒤 (등급 순서는 같은 보관 종류 안에서만)
+      const stored = (b: Batch) => (b.store !== "room" && !b.hold ? 1 : 0);
+      list.sort((a, b) => urgent(a) - urgent(b) || stored(a) - stored(b) || key(a) - key(b));
+      // 큰 등급 skipTop단위는 남겨 둠 (온라인 몫). 만료 임박 묶음은 남기지 않음
+      if (typeof gradeOrder === "object" && gradeOrder.skipTop > 0) {
+        let keep = gradeOrder.skipTop;
+        const kept = new Map<Batch, number>();
+        // 남길 몫: 큰 등급 중 가장 오래 가는 것 (온라인은 싱싱한 것부터 보내므로). 오래된 큰 과일은 공판장으로
+        const cand = list.filter((b) => urgent(b) !== 0 && stored(b) === 0).sort((a, b) => (b.grade ?? 1) - (a.grade ?? 1) || this.daysLeft(b) - this.daysLeft(a));
+        for (const b of cand) { if (keep <= 0) break; const k = Math.min(keep, b.qty); kept.set(b, k); keep -= k; }
+        for (const b of list) {
+          if (n <= 0) break;
+          const k = Math.min(n, b.qty - (kept.get(b) ?? 0));
+          if (k <= 0) continue;
+          out.push({ qty: k, value: valueAt(this.crops.get(cropId)!, b.wear, b.shelf, b.peakShare), store: b.store, wear: b.wear, shelf: b.shelf, peakShare: b.peakShare, harvestDay: b.harvestDay, grade: b.grade ?? 1 });
+          b.qty -= k; n -= k;
+        }
+        this.batches.set(cropId, (this.batches.get(cropId) ?? []).filter((b) => b.qty > 0));
+        return out;
+      }
+    }
     for (const b of list) {
       if (n <= 0) break;
       const k = Math.min(n, b.qty);

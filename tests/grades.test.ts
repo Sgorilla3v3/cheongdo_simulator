@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadContent, loadMarketing, loadScenario } from "../src/content/load.ts";
-import { dailyGradeFactor, expectedMix, gradeShares, mixFactor } from "../src/sim/grades.ts";
+import { dailyGradeFactor, expectedMix, gradeShares, mixFactor, splitByGrade } from "../src/sim/grades.ts";
 import { Inventory } from "../src/sim/inventory.ts";
 import { Rng } from "../src/sim/rng.ts";
 import { simulate } from "../src/sim/simulation.ts";
@@ -47,4 +47,40 @@ describe("크기 등급 (품질 Q1)", () => {
     expect(g[Math.floor(g.length * 0.9)]!).toBeGreaterThan(1.1);
     expect(g[Math.floor(g.length * 0.9)]!).toBeLessThan(1.3);
   }, 60000);
+});
+
+describe("선별 (품질 Q3)", () => {
+  const cropsMap = new Map(c.crops.map((x) => [x.id, x]));
+  it("수확을 등급별로 나누면 수량 합이 같고 비중대로 나뉨", () => {
+    const lots = splitByGrade(m.grades, "peach", 100, 0);
+    expect(lots.reduce((a, x) => a + x.qty, 0)).toBe(100);
+    expect(lots[1]!.qty).toBeGreaterThan(lots[3]!.qty);
+    expect(lots[0]!.factor).toBeGreaterThan(lots[3]!.factor);
+  });
+  it("내건 등급 상품은 그 등급 이상 중 가장 작은 것부터, 공판장은 온라인 몫을 남기고 큰 것부터, 마트는 작은 것부터", () => {
+    const inv = new Inventory(c.calendar, cropsMap);
+    inv.add("peach", 3, 0, false, false, 1.4);
+    inv.add("peach", 3, 0, false, false, 1.1);
+    inv.add("peach", 3, 0, false, false, 0.6);
+    expect(inv.gradeCovering("peach", 2)).toBe(1.4);
+    expect(inv.gradeCovering("peach", 5)).toBe(1.1);
+    expect(inv.take("peach", 1, 0, true, 1.0)[0]!.grade).toBe(1.1);
+    const au = inv.take("peach", 2, 0, false, { skipTop: 3 });
+    expect(au.reduce((a, p) => a + p.qty, 0)).toBe(2);
+    for (const p of au) expect(p.grade).toBe(1.1);
+    expect(inv.take("peach", 1, 0, false, "low")[0]!.grade).toBe(0.6);
+  });
+  it("선별하면 온라인 고객이 보여 준 등급 이상을 받아 감점이 줄고, 공판장 값은 큰 과일 웃돈을 받음", () => {
+    const run = (sort: boolean) => {
+      const s = loadScenario(join(DIR, "scenarios/orchard.json"));
+      s.years = 1; s.player.sales.sortGrades = sort;
+      const ds = simulate(c, m, s).days;
+      const q = ds.reduce((a, d) => ({ n: a.n + d.quality.onlineOrders, gap: a.gap + d.quality.shortfallSum, sorted: a.sorted + d.quality.sortedUnits }), { n: 0, gap: 0, sorted: 0 });
+      return { ...q, gapPer: q.gap / Math.max(1, q.n) };
+    };
+    const off = run(false), on = run(true);
+    expect(off.sorted).toBe(0);
+    expect(on.sorted).toBeGreaterThan(0);
+    expect(on.gapPer).toBeLessThan(off.gapPer);
+  }, 120000);
 });

@@ -3,8 +3,8 @@ import { createLatentPool, runCampaign, toInt, type LatentPool } from "./acquisi
 import { auctionPrice, auctionRate, expectedAuctionPrice, bulkFactor, openAuctionMarkets, collectorPrice } from "./auction.ts";
 import { dateOf, harvestsPerSeason, inSeason } from "./calendar.ts";
 import { createCustomer, representative, type Buyer, type Customer } from "./customers.ts";
-import { dailyGradeFactor } from "./grades.ts";
-import { Inventory, storageDays, arrivalValue, type TakenPart } from "./inventory.ts";
+import { drawScore, gradeGap, mixedFactor, onlinePremium, splitByGrade } from "./grades.ts";
+import { Inventory, storageDays, arrivalValue, type TakenPart, type GradeOrder } from "./inventory.ts";
 import { chooseMethod, parcelQuote, volumeBase } from "./parcel.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
@@ -76,6 +76,8 @@ export interface DayRecord {
   lostAdOrders: number; // 광고로 사려던 고객이 재고가 없어 못 산 수
   crmJoins: Record<string, number>; // 고객 관리 채널별 새 가입
   /** grade: 낸 상자들의 크기 등급 값 배수 평균 (price에는 안 들어감) */
+  /** 크기 등급·선별 (품질 Q3): 선별한 수량, 등급표 있는 작물의 온라인 주문 수, 받은 상자 등급 배수 합, 보여 준 등급 배수 합, 만족도 감점 합 */
+  quality: { sortedUnits: number; onlineOrders: number; receivedSum: number; shownSum: number; shortfallSum: number };
   auctionSales: { market: string; crop: string; qty: number; price: number; grade: number }[];
   events: string[];
   /** 수확기 작물의 도매 시세 지수 (1 = 평년) */
@@ -131,6 +133,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const catIdx = new Map(c.categories.map((x, i) => [x.id, i]));
   const fi = (id: string) => c.factors.findIndex((f) => f.id === id);
   const QI = fi("quality"), FI = fi("freshness");
+  /** 선별하는 작물 (등급표가 있고 시나리오에서 선별을 켬) */
+  const sorts = (cropId: string) => s.player.sales.sortGrades && !!m.grades.crops[cropId];
+  /** 선별했으면 판로별로 꺼낼 등급 순서 */
+  const gradeOrderFor = (cropId: string, order: GradeOrder) => (sorts(cropId) ? order : undefined);
 
   const npc = generateNpcSellers(c, s.seed);
   const farms = generateFarms(c, m, s.seed);
@@ -370,6 +376,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       labor: { required: 0, family: 0, seasonal: 0, day: 0, shortage: 0, seasonalIdle: 0, research: 0 },
       pricing: { intel: "", brand: "", brandEquity: 0, prices: {}, heldUnits: 0 },
       storage: { placed: 0, coldHeld: 0, harvestKg: 0, notPrecooledKg: 0, usedKg: {}, soldFromStorage: 0, offSeasonUnits: 0, storedUnits: 0, investment: 0 }, familyLaborCost: 0, retailSales: [],
+      quality: { sortedUnits: 0, onlineOrders: 0, receivedSum: 0, shownSum: 0, shortfallSum: 0 },
       cashIn: pendingCash[day] ?? 0, newCustomers: {}, firstOrders: {}, lostAdOrders: 0, crmJoins: {}, auctionSales: [],
       events: [], marketIndex: {}, support: { stipend: 0, subsidies: 0, loanIn: 0, interest: 0, principal: 0 }, cash: 0,
     };
@@ -405,8 +412,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       return price;
     };
     /** 재고에서 꺼내며 저장고 물량·제철 외 판매를 기록 */
-    const takeInv = (id: string, qty: number, freshestFirst = false) => {
-      const parts = inv.take(id, qty, day, freshestFirst);
+    const takeInv = (id: string, qty: number, freshestFirst = false, gradeOrder?: GradeOrder) => {
+      const parts = inv.take(id, qty, day, freshestFirst, gradeOrder);
       const off = !inSeason(crops.get(id)!, date.month);
       for (const p of parts) {
         if (p.store !== "room") rec.storage.soldFromStorage += p.qty;
@@ -545,6 +552,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         rec.cost.operating += (units * crop.operatingCostPerPlot * hs * costMul) / perPlotYear;
         rec.labor.required += (units * crop.laborHoursPerPlot * hs) / perPlotYear;
       }
+      if (sorts(cropId)) rec.labor.required += units * m.grades.sorting.hoursPerUnit;
     }
     // 가격 조사 시간 (가격을 다시 정하는 날, 온라인에 올린 작물마다)
     const intel = intelAt(stage.order);
@@ -592,7 +600,16 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       // 저장고에 넣을지: 넣어서 제철 뒤까지 버틸 수 있을 때만. 시세를 매일 보면 시세가 낮은 날만 넣음
       const left = daysToSeasonEnd(crop, date.month, date.day);
       const cheapToday = !intel.shipTiming || (market.index.get(cropId) ?? 1) <= s.player.storage.fillBelowIndex;
-      const placed = inv.add(cropId, units - lost, day, cheapToday && storageReaches(crop, left), s.player.storage.coldHold, dailyGradeFactor(m.grades, cropId, rng.grade));
+      // 크기 등급: 오늘 수확의 크기 점수. 선별하면 등급별 묶음으로, 아니면 섞인 묶음 하나로 (content/grades.json)
+      const score = m.grades.crops[cropId] ? drawScore(m.grades, rng.grade) : 0;
+      const toStore = cheapToday && storageReaches(crop, left);
+      const placed: Record<string, number> = {};
+      const lots = sorts(cropId) ? splitByGrade(m.grades, cropId, units - lost, score) : [{ qty: units - lost, factor: mixedFactor(m.grades, cropId, score) }];
+      if (sorts(cropId)) rec.quality.sortedUnits += units - lost;
+      // 작은 등급부터 넣어 저장고(제철 뒤 판매)에 작은 과일이 먼저 들어가게 함. 큰 등급은 제철 온라인·공판장 웃돈 몫
+      for (const lot of [...lots].reverse()) {
+        for (const [k, v] of Object.entries(inv.add(cropId, lot.qty, day, toStore, s.player.storage.coldHold, lot.factor))) placed[k] = (placed[k] ?? 0) + v;
+      }
       rec.storage.placed += Object.values(placed).reduce((a, b) => a + b, 0);
       rec.storage.coldHeld += inv.takeHeldCount();
     }
@@ -647,13 +664,21 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       if (gr <= 0 || !GS || !ready(GS.requires)) return 0;
       return daysToGiftSeason(crops.get(cropId)!, day) < inv.storedDaysLeft(cropId, day) ? Math.min(inv.stored(cropId), gr) : 0;
     };
+    /** 오늘 온라인 상품 정보에 보여 준 등급 값 배수 (작물별) */
+    const listedGrade = new Map<string, number>();
     const buildPlayerListings = () => {
     playerListings.clear();
     if (player.channels.includes("online")) {
       for (const cropId of inv.cropIds()) {
         const crop = crops.get(cropId)!;
         const ratio = packRatio(crop);
-        const ref = market.retailRef(crop, date.month) * ratio;
+        // 선별한 작물은 오늘 팔릴 만큼(최근 7일 하루 평균)을 큰 등급부터 채운 등급을 등급 상품으로 (값·고객 기준가 모두 등급만큼). 선별 안 하면 평균 상품
+        const recent = recentOnline.get(cropId) ?? [];
+        const expected = recent.length ? Math.ceil(recent.reduce((x, y) => x + y, 0) / recent.length) : 1;
+        const listed = sorts(cropId) ? inv.gradeCovering(cropId, expected) : 1;
+        listedGrade.set(cropId, listed);
+        const prem = onlinePremium(m.grades, listed);
+        const ref = market.retailRef(crop, date.month) * ratio * prem;
         const attrs = Float64Array.from(player.attributes);
         if (FI >= 0) attrs[FI] = player.attributes[FI]! * inv.oldestValue(cropId, day);
         for (let f = 0; f < attrs.length; f++) attrs[f] = Math.min(1, attrs[f]! + brandBonus[f]! * brandEquity);
@@ -661,7 +686,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (!playerListings.has(ci)) playerListings.set(ci, []);
         const listing: Listing = {
           seller: player, crop, channel: "online", categoryIndex: ci, ref,
-          price: Math.round(playerPrice(crop, ci) * ratio), stock: Math.floor((inv.stock(cropId) + (openUnit.get(cropId)?.kg ?? 0) / (crop.farming?.unitKg ?? 5)) / ratio), attributes: attrs,
+          price: Math.round(playerPrice(crop, ci) * ratio * prem), stock: Math.floor((inv.stock(cropId) + (openUnit.get(cropId)?.kg ?? 0) / (crop.farming?.unitKg ?? 5)) / ratio), attributes: attrs,
         };
         const allStock = listing.stock;
         listing.stock = Math.max(0, allStock - Math.ceil((giftHoldOf(cropId) + reservedOf(cropId)) / ratio));
@@ -690,7 +715,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 선물 세트 납품: 납품일에 발주 수량을 보냄. 특약매입이라 안 팔린 만큼은 반품(폐기, 돈 없음). 못 채우면 1년 거래 중단
     for (const o of retailOrders.filter((x) => x.shipDay === day)) {
       reserved.set(o.crop.id, Math.max(0, reservedOf(o.crop.id) - o.qty));
-      const parts = takeInv(o.crop.id, o.qty);
+      const parts = takeInv(o.crop.id, o.qty, false, gradeOrderFor(o.crop.id, "high"));
       const sent = parts.reduce((a, p) => a + p.qty, 0);
       if (sent) useGiftBoxes(rec, sent, year);
       // 매장 판매율: 기본(1 − 반품률)에 브랜드(선물 세트 납품의 brandWeight)와 납품가 ÷ 바이어 기준가가 더해짐. 안 팔린 만큼 반품
@@ -716,7 +741,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     // 기업 선물: 납품일에 받는 사람마다 택배로 보냄 (일반 포장 택배비 + 선물 상자, 배송비는 농가 부담). 다 보내면 다음 해 재주문 기회
     for (const o of corpOrders.filter((x) => x.shipDay === day)) {
       reserved.set(o.crop.id, Math.max(0, reservedOf(o.crop.id) - o.qty));
-      const parts = takeInv(o.crop.id, o.qty);
+      const parts = takeInv(o.crop.id, o.qty, false, gradeOrderFor(o.crop.id, "high"));
       const sent = parts.reduce((a, p) => a + p.qty, 0);
       if (sent) useGiftBoxes(rec, sent, year);
       const valueAvg = sent ? parts.reduce((a, p) => a + p.qty * p.value, 0) / sent : 0;
@@ -873,6 +898,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     const retailDay = new Map<string, { a: Account; crop: string; order: number; sent: number }>(); // 오늘 발주와 보낸 양
     const offered = new Map<string, number>(); // 오늘 팔려고 내놓은 양 (작물별)
     const auctionUsed = new Map<string, number>(); // `${공판장}|${crop}` → 오늘 낸 단위
+    const onlineKeep = new Map<string, number>(); // 선별: 공판장에 내지 않고 남길 큰 등급 수량 (온라인 몫)
     const outletsFor = (cropId: string): Outlet[] => {
       const crop = crops.get(cropId)!;
       const ref = market.retailRef(crop, date.month);
@@ -895,7 +921,11 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
             const price = Math.round(auctionPrice(m.auctions, crop, idx, rng.auction, mk) * bulkFactor(mk, before, qty, capUnits));
             auctionYesterday.set(id, (auctionYesterday.get(id) ?? 0) + qty);
             let gradeSum = 0, partQty = 0;
-            for (const part of takeInv(id, qty)) {
+            // 선별: 온라인 몫(큰 등급)은 남기고 큰 등급부터. 남긴 몫 때문에 모자라면 나머지는 작은 등급부터 채움
+            const auctionParts = takeInv(id, qty, false, gradeOrderFor(id, { skipTop: onlineKeep.get(id) ?? 0 }));
+            const shortQty = qty - auctionParts.reduce((a, p) => a + p.qty, 0);
+            if (shortQty > 0) auctionParts.push(...takeInv(id, shortQty, false, gradeOrderFor(id, "low")));
+            for (const part of auctionParts) {
               // 크기 등급 구성만큼 값이 달라짐 (같은 날 평균 대비, content/grades.json)
               const gross = part.qty * Math.round(price * part.value * part.grade);
               gradeSum += part.grade * part.qty; partQty += part.qty;
@@ -932,7 +962,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
               a.history.push({ day, qty });
               const rd = retailDay.get(key);
               if (rd) rd.sent += qty;
-              for (const part of takeInv(id, qty)) {
+              for (const part of takeInv(id, qty, false, gradeOrderFor(id, "low"))) {
                 const gross = part.qty * Math.round(price * part.value);
                 rec.units.retail += part.qty;
                 countCrop(id, part.qty, true);
@@ -959,7 +989,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         sell: (id, qty) => {
           localCap.set(id, localCap.get(id)! - qty);
           localUsed += qty;
-          for (const part of takeInv(id, qty)) {
+          for (const part of takeInv(id, qty, false, gradeOrderFor(id, "low"))) {
             const gross = part.qty * Math.round(localPrice * part.value);
             rec.units.local += part.qty;
             countCrop(id, part.qty, true);
@@ -974,7 +1004,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       out.push({
         name: "collector", net: colPrice, cap: Infinity,
         sell: (id, qty) => {
-          for (const part of takeInv(id, qty)) {
+          for (const part of takeInv(id, qty, false, gradeOrderFor(id, "low"))) {
             const gross = part.qty * Math.round(colPrice * part.value);
             rec.units.collector += part.qty;
             rec.collectorByCrop[id] = (rec.collectorByCrop[id] ?? 0) + part.qty;
@@ -1020,6 +1050,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const hist = recentOnline.get(cropId) ?? [];
       const avg = hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : 0;
       const reserve = (player.channels.includes("online") ? Math.ceil(avg * s.player.sales.onlineReserveDays) : 0) + Math.ceil(reservedOf(cropId));
+      onlineKeep.set(cropId, reserve);
       // 저장 물량: 제철 뒤까지 버틸 수 있고 시세가 아주 높지 않으면 붙잡아 둠. 아니면 상하기 전에 나눠서 풂
       const crop = crops.get(cropId)!;
       const storedLeft = inv.storedDaysLeft(cropId, day);
@@ -1166,7 +1197,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const med = marketMedianToday.get(l.crop.id);
       if (!med) return 1;
       const pc = P.priceComparison;
-      return Math.min(pc.max, Math.max(pc.min, 1 - pc.sensitivity * priceSensitivity * (l.price / med - 1)));
+      // 선별한 등급 상품은 같은 등급끼리 비교한다고 봄: 등급만큼 올린 값은 비싼 것으로 치지 않음
+      const prem = l.seller.isPlayer ? onlinePremium(m.grades, listedGrade.get(l.crop.id) ?? 1) : 1;
+      return Math.min(pc.max, Math.max(pc.min, 1 - pc.sensitivity * priceSensitivity * (l.price / prem / med - 1)));
     }
 
     /** 광고를 보고 바로 사기로 한 고객: 플레이어 재고 중 가장 끌리는 상품을 산다 */
@@ -1213,10 +1246,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           if (o && day - o.day > 2) { rec.parcel.trimKg += o.kg; o = undefined; openUnit.delete(l.crop.id); }
           if (o && o.kg >= packKg - 1e-9) { o.kg -= packKg; parts = [o.part]; }
           else {
-            parts = takeInv(l.crop.id, 1, true); unitsTaken = parts.length ? 1 : 0;
+            parts = takeInv(l.crop.id, 1, true, gradeOrderFor(l.crop.id, listedGrade.get(l.crop.id) ?? 1)); unitsTaken = parts.length ? 1 : 0;
             if (parts[0]) openUnit.set(l.crop.id, { kg: (o?.kg ?? 0) + unitKg - packKg, part: parts[0], day });
           }
-        } else { parts = takeInv(l.crop.id, 1, online); unitsTaken = parts.length ? 1 : 0; }
+        } else { parts = takeInv(l.crop.id, 1, online, online ? gradeOrderFor(l.crop.id, listedGrade.get(l.crop.id) ?? 1) : undefined); unitsTaken = parts.length ? 1 : 0; }
       }
       let arrived: number | undefined;
       let rotten = false;
@@ -1254,7 +1287,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       }
       // 만족도: 상품 정보(보여 준 신선도) 기준으로 매기고, 받은 상품이 그보다 못한 만큼 깎음. 상해서 오면 0
       const shown = FI >= 0 ? l.attributes[FI]! : 0.5;
-      const sat = rotten ? 0 : Math.max(0, satisfaction(l, v, QI, FI) - eco.arrivalGapWeight * Math.max(0, shown - (arrived ?? shown)));
+      // 받은 상자의 크기 등급: 꺼낸 묶음의 등급 (선별 안 하면 날마다 섞인 구성). 보여 준 등급보다 작으면 깎음
+      let qGap = 0;
+      if (online && sel.isPlayer && parts[0] && m.grades.crops[l.crop.id]) {
+        const shownG = listedGrade.get(l.crop.id) ?? 1, got = parts[0].grade;
+        qGap = gradeGap(m.grades, shownG, got);
+        rec.quality.onlineOrders++; rec.quality.receivedSum += got; rec.quality.shownSum += shownG; rec.quality.shortfallSum += qGap;
+      }
+      const sat = rotten ? 0 : Math.max(0, satisfaction(l, v, QI, FI) - eco.arrivalGapWeight * (Math.max(0, shown - (arrived ?? shown)) + qGap));
       if (sel.ratingIndex >= 0 && rng.crm.next() < cu.persona.reviewPropensity) {
         const r = sel.attributes[sel.ratingIndex]!;
         sel.attributes[sel.ratingIndex] = (r * sel.ratingCount + sat) / (sel.ratingCount + 1);

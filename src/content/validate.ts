@@ -245,6 +245,7 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     for (let i = 1; i < g.grades.length; i++) if (g.grades[i]!.priceFactor > g.grades[i - 1]!.priceFactor) warn(`크기 등급 ${id}: ${g.grades[i]!.id}가 더 큰 등급보다 값이 높음`);
     if (!g.verified) warn(`크기 등급 ${id}: 미검증`);
   }
+  if (!m.grades.sorting.verified) warn("선별 (grades.sorting): 노동 시간·등급 상품 값·감점 미검증");
   for (const mk of m.auctions.markets) {
     for (const id of mk.crops) if (!cropIds.has(id)) err(`공판장 ${mk.id}: 없는 작물 '${id}'`);
     if (!mk.verified) warn(`공판장 ${mk.id}: 운영 정보 미검증`);

@@ -37,6 +37,43 @@ export function expectedMix(g: GradeTable, sd: number): number {
   return v;
 }
 
+/** 오늘 수확의 크기 점수 (평균 0). 관리 수준 등은 offset으로 옮김 (Q2) */
+export function drawScore(grades: Grades, rng: Rng, offset = 0): number {
+  return offset + rng.normal(0, grades.dailyScoreSd);
+}
+
+/**
+ * 선별한 수확: 등급별 수량과 값 배수 (같은 날 평균 대비, 기대값으로 나눔).
+ * 수량은 비중대로 나누고 나머지는 큰 몫부터 하나씩 (합 = qty)
+ */
+export function splitByGrade(grades: Grades, cropId: string, qty: number, score: number): { qty: number; factor: number }[] {
+  const g = grades.crops[cropId]!;
+  const norm = expectedMix(g, grades.dailyScoreSd);
+  const sh = gradeShares(g, score);
+  const raw = sh.map((s) => s * qty);
+  const out = raw.map((x, i) => ({ qty: Math.floor(x), factor: g.grades[i]!.priceFactor / norm }));
+  let left = qty - out.reduce((a, x) => a + x.qty, 0);
+  const order = raw.map((x, i) => [x - Math.floor(x), i] as const).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) { if (left <= 0) break; out[i]!.qty++; left--; }
+  return out;
+}
+
+/** 섞인 상자(선별 안 함)의 값 배수 */
+export function mixedFactor(grades: Grades, cropId: string, score: number): number {
+  const g = grades.crops[cropId];
+  return g ? mixFactor(g, score) / expectedMix(g, grades.dailyScoreSd) : 1;
+}
+
+/** 선별한 온라인 상품의 값 배수 (평균 상품 대비) */
+export function onlinePremium(grades: Grades, listedGrade: number): number {
+  return Math.pow(listedGrade, grades.sorting.onlinePriceElasticity);
+}
+
+/** 받은 상자가 보여 준 등급보다 작을 때 만족도 감점 */
+export function gradeGap(grades: Grades, listedGrade: number, gotGrade: number): number {
+  return grades.sorting.gapPerLogGrade * Math.max(0, Math.log(listedGrade / gotGrade));
+}
+
 /**
  * 오늘 수확 묶음의 등급 값 배수. 등급표가 없는 작물은 1.
  * offset: 관리 수준 등으로 크기 점수를 옮기는 값 (Q2, 지금은 0)

@@ -23,6 +23,7 @@
 | 경락 비율 (작물별) | 반시 {{arate("bansi")}} · 복숭아 {{arate("peach")}} · 대추 {{arate("jujube")}} · 미나리 {{arate("minari")}} | aT 공판장 경락 2024 | 청도농협 산지공판장, 가락·강서·대구 북부 도매시장 (`docs/api/analysis-2024.md`) |
 | 크기 등급 값 배수 | 복숭아 특대 {{f(m.grades.crops.peach.grades[0].priceFactor)}} ~ 소 {{f(m.grades.crops.peach.grades[3].priceFactor)}} | aT 산지공판장 청도농협 2024 | 같은 날 평균 대비 kg당 값. 반시는 크기 표시가 11%뿐 (미검증) |
 | 하루 등급 구성 흔들림 | 크기 점수 표준편차 {{m.grades.dailyScoreSd}} | 같은 자료 | 같은 출하자의 날마다 등급 구성 값 배수 (로그 표준편차 0.17) |
+| 선별 노동 · 등급 상품 값 · 등급 감점 | 단위당 {{m.grades.sorting.hoursPerUnit}}시간 · 등급 배수^{{m.grades.sorting.onlinePriceElasticity}} · {{m.grades.sorting.gapPerLogGrade}} × ln(보여 준 ÷ 받은) | 추정 | 온라인 크기별 상품 값으로 확인 필요 |
 | 시세 신축성 | {{c.farms.market.flexibility}} | 추정 | KAMIS 경락 자료로 맞출 예정 |
 | 경쟁 농가 풀 | 실제 농가 × 1/1000 | 추정 (구성) | 통계청 농림어업조사 작목별 농가 수 기반 |
 | 광고 단가 | 채널별 | 추정 | 네이버 쇼핑검색·인스타그램 공개 사례 범위 |

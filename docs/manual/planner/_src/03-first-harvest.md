@@ -44,7 +44,22 @@
 
 하루 수확한 상자의 등급 구성은 날마다 달라집니다 (크기 점수 표준편차 {{m.grades.dailyScoreSd}}). 그래서 같은 농가라도 공판장에 낸 묶음 값이 평균보다 20% 안팎 오르내립니다. 평균은 1이라 오래 보면 소득은 같습니다. 풍년·흉년은 모든 농가의 과일 크기를 함께 바꾸므로 등급 배수가 아니라 시세 지수에 들어갑니다. 반시도 등급표가 있지만 크기 표시가 물량의 11%뿐이라 미검증입니다. 등급표가 없는 작물은 배수 1입니다.
 
-지금은 등급을 섞어서 냅니다. 등급별로 골라 좋은 것은 직판, 나머지는 공판장으로 보내는 선별과 관리 수준 선택은 다음 단계입니다 (`docs/plans/quality.md` Q2·Q3).
+### 선별: 등급별로 판로 나누기
+
+시나리오의 `sales.sortGrades`를 켜면 수확을 등급별 묶음으로 나눕니다 (등급표가 있는 복숭아·반시만, 수확 단위당 {{m.grades.sorting.hoursPerUnit}}시간 더 듦).
+
+| 판로 | 선별 안 함 | 선별함 |
+|---|---|---|
+| 온라인 | 평균 상품, 섞인 상자 | 오늘 팔릴 만큼(최근 7일 하루 평균)을 큰 등급부터 채운 등급의 **등급 상품**. 값과 고객 기준가 × 등급 배수^{{m.grades.sorting.onlinePriceElasticity}} (복숭아 특대 {{f(Math.pow(m.grades.crops.peach.grades[0].priceFactor, m.grades.sorting.onlinePriceElasticity))}}배). 그 등급 이상 중 가장 작은 것부터 보냄 |
+| 선물 세트·기업 주문 | 섞인 상자 | 큰 등급부터 |
+| 공판장 | 섞인 상자 (등급 배수 그대로) | 온라인 몫은 남기고 큰 등급부터 (큰 과일 웃돈) |
+| 마트 납품·직매장·산지유통인 | 섞인 상자 | 작은 등급부터 (값이 등급과 무관) |
+
+받은 상자가 상품 정보의 등급보다 작으면 만족도가 {{m.grades.sorting.gapPerLogGrade}} × ln(보여 준 등급 ÷ 받은 등급)만큼 깎입니다. 선별 안 한 섞인 상자는 평균(1)으로 팔기 때문에 평균보다 작은 날 깎입니다.
+
+{{(() => { const rows = []; const res = {}; for (const sort of [false, true]) { const y = year(run(EX, s => { s.player.sales.sortGrades = sort; }, `sort:${sort}`), 2); const q = y.days.reduce((a, d) => ({ n: a.n + d.quality.onlineOrders, g: a.g + d.quality.shortfallSum, sh: a.sh + d.quality.shownSum }), { n: 0, g: 0, sh: 0 }); res[sort] = y.income; rows.push([sort ? "선별함" : "선별 안 함", n(y.units.online), y.units.online ? won(y.rev.online / y.units.online) : "—", man(y.rev.auction), q.n ? f(q.sh / q.n) : "—", q.n ? f(q.g / q.n, 3) : "—", `**${man(y.income)}**`]); } return table(["", "온라인 판매", "단위당 온라인 매출", "공판장 매출", "보여 준 등급 (복숭아·반시)", "주문당 만족도 감점", "농업소득"], rows) + "\n\n" + (res[true] > res[false] ? `예시 농장 2년 차에는 선별이 ${man(res[true] - res[false])} 더 남았습니다. 큰 과일은 웃돈을 주는 공판장과 등급 상품으로, 작은 과일은 값이 같은 마트·직매장으로 보낸 몫입니다.` : `예시 농장 2년 차에는 선별이 ${man(res[false] - res[true])} 덜 남았습니다. 이 해에는 등급 상품 웃돈보다 공판장에서 잃은 큰 과일 웃돈이 컸습니다.`) + " 세 시드 결과는 설계 기록 10-20절."; })()}}
+
+등급별로 값이 다른 온라인 상품을 여러 개 함께 파는 것과, 관리 수준으로 크기를 바꾸는 것은 다음 단계입니다 (`docs/plans/quality.md` Q2, 작업 순서 3-2).
 
 ### 공판장 하루 배정량
 

@@ -466,6 +466,8 @@ export const ScenarioSchema = z.object({
        * 수확 단위보다 작으면 단위를 열어 나눠 담고, 남은 양은 다음 주문에 씀. 값과 고객 기준가는 무게 비율만큼 줄어듦
        */
       onlinePackKg: z.record(z.string(), z.number().positive()).default({}),
+      /** 크기 선별 (content/grades.json 등급표가 있는 작물만): 큰 등급은 온라인·선물, 작은 등급은 공판장 쪽으로 */
+      sortGrades: z.boolean().default(false),
     }),
   }),
 });
@@ -819,6 +821,16 @@ export type Pricing = z.infer<typeof PricingSchema>;
 export const GradesSchema = z.object({
   /** 하루 수확 묶음의 크기 점수 표준편차 (등급 구성을 큰 쪽·작은 쪽으로 옮김) */
   dailyScoreSd: z.number().min(0),
+  /** 선별 (Q3) */
+  sorting: z.object({
+    /** 수확 단위당 선별 추가 노동 시간 */
+    hoursPerUnit: z.number().min(0),
+    /** 선별한 온라인 상품 값·기준가 = 평균 상품 × 등급 값 배수^onlinePriceElasticity */
+    onlinePriceElasticity: z.number().min(0),
+    /** 받은 상자 등급이 보여 준 등급보다 작을 때 만족도 감점 = gapPerLogGrade × ln(보여 준 ÷ 받은) */
+    gapPerLogGrade: z.number().min(0),
+    verified: z.boolean().default(false),
+  }),
   crops: z.record(z.string(), z.object({
     verified: z.boolean().default(false),
     source: z.string(),
