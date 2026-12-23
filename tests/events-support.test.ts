@@ -13,12 +13,15 @@ const scenario = (name = "default") => loadScenario(join(DIR, `scenarios/${name}
 const persona = (id: string) => c.personas.find((p) => p.id === id)!;
 
 describe("시즌 이벤트", () => {
-  it("추석에는 선물 태그 고객의 과일 수요·예산이 늘고 가격 민감도가 낮아짐", () => {
+  it("추석에는 선물 태그 고객에게 선물 필요도가 따로 쌓이고, 선물 구매의 예산이 늘고 가격 민감도가 낮아짐 (자기 소비는 그대로)", () => {
     const fx = eventEffect(c, activeEvents(c, 9, 4), persona("student"));
     const fruit = c.categories.findIndex((x) => x.id === "fruit");
-    expect(fx.need[fruit]).toBeGreaterThan(1);
-    expect(fx.budget).toBeGreaterThan(1);
-    expect(fx.priceSensitivity).toBeLessThan(1);
+    expect(fx.giftNeed[fruit]).toBeGreaterThan(1);
+    expect(fx.giftBudget).toBeGreaterThan(1);
+    expect(fx.giftPriceSensitivity).toBeLessThan(1);
+    expect(fx.need[fruit]).toBe(1);
+    expect(fx.budget).toBe(1);
+    expect(fx.priceSensitivity).toBe(1);
   });
   it("선물 태그가 없는 고객에게는 선물 이벤트가 적용되지 않음", () => {
     const fx = eventEffect(c, activeEvents(c, 9, 4), persona("restaurant"));

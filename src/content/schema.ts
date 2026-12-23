@@ -250,6 +250,14 @@ export const FarmerPersonaSchema = z.object({
     attributes: z.record(z.string(), Unit01),
     exposure: Unit01,
     customerShippingFee: z.number().min(0),
+    /**
+     * 선물 시즌에 선물 세트를 내는가 (구매 목적 분리, DESIGN 10-27). offerShare: 이 성향 농가 중 선물 세트를 내는 비율,
+     * stockShare: 그날 온라인 물량 중 선물 세트로 돌리는 몫, presentation: 포장 품격, priceMultiplier: 일반 상품 값 대비
+     */
+    giftSet: z.object({
+      offerShare: Unit01, stockShare: Unit01, presentation: Unit01, priceMultiplier: z.number().positive(),
+      verified: z.boolean().default(false), note: z.string().optional(),
+    }).optional(),
   }).nullable().default(null),
   verified: z.boolean().default(false),
 });

@@ -86,16 +86,17 @@ describe("선물 세트", () => {
     expect(total("orchard-gift-basic", 0.65)).toBeGreaterThan(total("orchard-gift", 0.65));
   }, 120_000);
 
-  it("과일 품질이 업체 기준을 넘는 농장은 3년 합계 농업소득이 선물 세트를 하는 쪽이 높다 (개발비를 내고도)", () => {
-    const inc = (ds: typeof days) => sum(ds, (d) => Object.values(d.revenue).reduce((a, b) => a + b, 0) - Object.values(d.cost).reduce((a, b) => a + b, 0));
-    let gift = 0, none = 0;
-    for (const seed of [42, 7, 99]) {
-      const g = { ...scenario(), seed, years: 3 }, p = { ...plain(), seed, years: 3 };
-      g.player.attributes.quality = 0.8; p.player.attributes.quality = 0.8;
-      gift += inc(simulate(c, m, g).days);
-      none += inc(simulate(c, m, p).days);
-    }
-    expect(gift).toBeGreaterThan(none);
+  it("선물 목적 구매는 선물 세트끼리 비교: 경쟁 농가 선물 세트가 일부를 가져가고, 경쟁 선물 세트가 없으면 내 선물 세트가 더 팔림", () => {
+    const occ = (ds: typeof days) => [sum(ds, (d) => d.gift.occasions), sum(ds, (d) => d.gift.rivalSets), sum(ds, (d) => d.gift.sets)] as const;
+    const [o, rival, mine] = occ(days);
+    expect(o).toBeGreaterThan(0);
+    expect(rival).toBeGreaterThan(0);
+    expect(rival).toBeLessThan(o);
+    const cc = structuredClone(c);
+    for (const fp of cc.farmerPersonas) if (fp.online?.giftSet) fp.online.giftSet.offerShare = 0;
+    const [, rival0, mine0] = occ(simulate(cc, m, scenario()).days);
+    expect(rival0).toBe(0);
+    expect(mine0).toBeGreaterThan(mine);
   }, 120_000);
 
   it("없는 작물·개발 사업은 검증 오류", () => {

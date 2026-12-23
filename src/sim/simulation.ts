@@ -6,7 +6,7 @@ import { createCustomer, representative, type Buyer, type Customer } from "./cus
 import { drawScore, gradeGap, mixedFactor, onlinePremium, splitByGrade } from "./grades.ts";
 import { Inventory, storageDays, arrivalValue, type TakenPart, type GradeOrder } from "./inventory.ts";
 import { chooseMethod, parcelQuote, volumeBase } from "./parcel.ts";
-import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
+import { activeEvents, channelNeed, eventEffect, giftNeedExtra, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
 import { NEUTRAL, satisfaction, surplus, valueRef, type BuyContext, type Listing } from "./market.ts";
 import { drawVariation } from "./variation.ts";
@@ -41,7 +41,7 @@ export interface DayRecord {
   variation?: Record<string, number>;
   development: { investment: number; started: string[]; finished: string[] };
   /** 선물 세트: 판 세트 수, 매출, 인쇄 주문한 상자 수, 남은 상자 */
-  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 선물 상자 인쇄 주문 금액(현금), 쓴 상자 비용(경영비 포장비에 포함) */ boxPurchase: number; boxUsedCost: number; /** 바이어 상담: 한 상담(기업은 견적), 계약·수주, 든 비용(출장·샘플, 경영비 광고·판촉에 포함), 가족 노동 시간 */ meetings: number; meetingsWon: number; meetingCost: number; meetingHours: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number; /** 선물 세트 납품: 발주, 납품, 반품, 못 채운 수량, 받은 돈 */ retailOrdered: number; retailDelivered: number; retailReturned: number; retailShort: number; retailRevenue: number; /** 기업 선물: 들어온 주문, 재고가 없어 못 받은 주문, 보낸 세트, 못 채운 세트, 받은 돈 */ corpOrders: number; corpDeclined: number; corpSets: number; corpShort: number; corpRevenue: number };
+  gift: { sets: number; revenue: number; boxesOrdered: number; boxStock: number; /** 선물 상자 인쇄 주문 금액(현금), 쓴 상자 비용(경영비 포장비에 포함) */ boxPurchase: number; boxUsedCost: number; /** 바이어 상담: 한 상담(기업은 견적), 계약·수주, 든 비용(출장·샘플, 경영비 광고·판촉에 포함), 가족 노동 시간 */ meetings: number; meetingsWon: number; meetingCost: number; meetingHours: number; /** 명절 예약: 받은 예약, 출하일에 보낸 예약, 재고가 없어 취소한 예약 */ preorders: number; preorderShipped: number; cancelled: number; /** 선물 세트 납품: 발주, 납품, 반품, 못 채운 수량, 받은 돈 */ retailOrdered: number; retailDelivered: number; retailReturned: number; retailShort: number; retailRevenue: number; /** 기업 선물: 들어온 주문, 재고가 없어 못 받은 주문, 보낸 세트, 못 채운 세트, 받은 돈 */ corpOrders: number; corpDeclined: number; corpSets: number; corpShort: number; corpRevenue: number; /** 구매 목적 분리: 나를 아는 고객의 선물 구매(온라인), 그중 경쟁 농가 선물 세트를 산 수 */ occasions: number; rivalSets: number };
   parcel: { boxes: number; cold: number; tiers: Record<string, number>; base: number; /** 나눠 담고 남아 버린 양 (kg) */ trimKg: number };
   /**
    * 경영비 (농가 소득 조사 방식). depreciation만 현금이 나가지 않는 비용입니다.
@@ -237,6 +237,17 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const giftProductBonus = (pb: Float64Array) => Float64Array.from(pb, (v, i) => v + giftBonus[i]!);
   /** 포장·선물 품격 요인 (없으면 −1). 일반 상품은 baseline, 선물 세트는 포장 단계의 값 */
   const PRI = c.factors.findIndex((f) => f.id === "presentation");
+  /** 경쟁 농가 선물 세트 조건 (그 농가 성향이 선물 세트를 내고, 이 농가가 내는 쪽에 뽑혔으면). 농가 id 해시로 고정 */
+  const npcGiftCache = new Map<string, ReturnType<typeof npcGiftCalc>>();
+  function npcGiftCalc(sel: Seller) {
+    const fp = sel.typeId.startsWith("farm:") ? c.farmerPersonas.find((x) => `farm:${x.id}` === sel.typeId) : undefined;
+    const g = fp?.online?.giftSet;
+    if (!g) return undefined;
+    let h = 0x811c9dc5 ^ s.seed;
+    for (let i = 0; i < sel.id.length; i++) h = Math.imul(h ^ sel.id.charCodeAt(i), 0x01000193);
+    return new Rng(h >>> 0).next() < g.offerShare ? g : undefined;
+  }
+  const npcGiftOf = (sel: Seller) => { if (!npcGiftCache.has(sel.id)) npcGiftCache.set(sel.id, npcGiftCalc(sel)); return npcGiftCache.get(sel.id); };
   const presBase = PRI >= 0 ? c.factors[PRI]!.baseline : 0;
   const giftPres = GS?.presentation ?? presBase;
   const giftCrops = new Map(s.player.giftSets.map((g) => [g.crop, g.priceMultiplier ?? GS!.priceMultiplier]));
@@ -411,7 +422,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       arrival: { orders: 0, valueSum: 0, spoiled: 0, delayed: 0, damaged: 0 },
       priceLift: {}, accounts: {}, accountSuspended: 0,
       development: { investment: 0, started: [], finished: [] },
-      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, boxPurchase: 0, boxUsedCost: 0, meetings: 0, meetingsWon: 0, meetingCost: 0, meetingHours: 0, preorders: 0, preorderShipped: 0, cancelled: 0, retailOrdered: 0, retailDelivered: 0, retailReturned: 0, retailShort: 0, retailRevenue: 0, corpOrders: 0, corpDeclined: 0, corpSets: 0, corpShort: 0, corpRevenue: 0 },
+      gift: { sets: 0, revenue: 0, boxesOrdered: 0, boxStock: 0, boxPurchase: 0, boxUsedCost: 0, meetings: 0, meetingsWon: 0, meetingCost: 0, meetingHours: 0, preorders: 0, preorderShipped: 0, cancelled: 0, retailOrdered: 0, retailDelivered: 0, retailReturned: 0, retailShort: 0, retailRevenue: 0, corpOrders: 0, corpDeclined: 0, corpSets: 0, corpShort: 0, corpRevenue: 0, occasions: 0, rivalSets: 0 },
       parcel: { boxes: 0, cold: 0, tiers: {}, trimKg: 0, base: eco.parcel ? volumeBase(eco.parcel, parcelPrevMonth) : eco.shippingCostPerUnit },
       cost: {
         operating: 0, seasonalLabor: 0, dayLabor: 0, platformFee: 0, packaging: 0, shipping: 0, auctionFee: 0, handling: 0, localFee: 0, retailLogistics: 0, rebate: 0,
@@ -759,6 +770,27 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         }
       }
     }
+    // 경쟁 농가 선물 세트: 선물 목적 구매(오늘 선물 이벤트·명절 예약 기간)가 있으면, 선물 세트를 내는 농가는
+    // 그날 온라인 물량의 일부를 선물 세트로 올림 (선물 목적 고객만 봄, 그룹 `gift:${category}`)
+    const giftDayToday = todays.some((e) => e.kind === "gift");
+    const giftMedianToday = new Map<string, number>();
+    if (giftDayToday) {
+      for (const l of [...npcGroups.entries()].filter(([k]) => k.startsWith("online:")).flatMap(([, ls]) => ls)) {
+        const g = npcGiftOf(l.seller);
+        if (!g || !todays.some((e) => e.kind === "gift" && (e.crops.includes(l.crop.id) || e.categories.includes(l.crop.category)))) continue;
+        const qty = Math.floor(l.stock * g.stockShare);
+        if (qty <= 0) continue;
+        l.stock -= qty;
+        const a = Float64Array.from(l.attributes);
+        if (PRI >= 0) a[PRI] = g.presentation;
+        const key = `gift:${l.categoryIndex}`;
+        if (!npcGroups.has(key)) npcGroups.set(key, []);
+        npcGroups.get(key)!.push({ ...l, stock: qty, attributes: a, price: Math.round(l.price * g.priceMultiplier), packageRef: l.ref * ((GS?.refMultiplier ?? g.priceMultiplier) - 1), gift: true });
+      }
+      const byCrop = new Map<string, number[]>();
+      for (const [k, ls] of npcGroups) if (k.startsWith("gift:")) for (const l of ls) byCrop.set(l.crop.id, [...(byCrop.get(l.crop.id) ?? []), l.price]);
+      for (const [id, ps] of byCrop) { ps.sort((x, y) => x - y); giftMedianToday.set(id, ps[Math.floor(ps.length / 2)]!); }
+    }
     const playerListings = new Map<number, Listing[]>(); // category → 플레이어 온라인 상품
     /** 플레이어 온라인 상품을 지금 재고·신선도로 다시 만듦 (회차마다) */
     const giftSeasonToday = activeEvents(c, date.month, date.day).some((e) => e.kind === "gift");
@@ -970,7 +1002,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const base = latent * rep.needRate[ci]!;
         if (base <= 0) continue;
         for (const [ch, share] of [["online", rep.onlinePreference], ["local", 1 - rep.onlinePreference]] as const) {
-          npcAggregate(rep, ch, ci, base * share * channelNeed(fx, ch, ci), fx);
+          npcAggregate(rep, `${ch}:${ci}`, base * share * channelNeed(fx, ch, ci), { ...NEUTRAL, budgetMultiplier: fx.budget, priceSensitivityMultiplier: fx.priceSensitivity, cropBoost: fx.cropBoost });
+          // 선물 목적: 온라인은 선물 세트끼리, 오프라인은 그 시장의 일반 상품 (상자째 선물)
+          const gx = giftNeedExtra(fx, ci);
+          if (gx > 0) npcAggregate(rep, ch === "online" ? `gift:${ci}` : `${ch}:${ci}`, base * share * gx, { ...NEUTRAL, budgetMultiplier: fx.giftBudget, priceSensitivityMultiplier: fx.giftPriceSensitivity, cropBoost: fx.cropBoost });
         }
       }
     }
@@ -993,6 +1028,19 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (!best) continue;
         buy(cu, best.l, best.v);
         cu.need[ci]! -= 1;
+      }
+      // 선물 목적 구매: 선물 시즌에만 쌓이고, 온라인이면 선물 세트끼리(내 것 + 경쟁 농가) 비교. 못 사면 선물할 일은 사라짐
+      for (let ci = 0; ci < c.categories.length; ci++) {
+        const gx = giftNeedExtra(fx, ci);
+        if (gx <= 0 || cu.needRate[ci] === 0) { cu.giftNeed[ci] = 0; continue; }
+        cu.giftNeed[ci] = Math.min(3, cu.giftNeed[ci]! + cu.needRate[ci]! * gx);
+        if (cu.giftNeed[ci]! < 1) continue;
+        cu.giftNeed[ci]! -= 1;
+        const ch: Channel = rng.demand.next() < cu.onlinePreference ? "online" : "local";
+        const best = chooseFor(cu, ch, ci, true);
+        if (!best) continue;
+        if (ch === "online") { rec.gift.occasions++; if (!best.l.seller.isPlayer) rec.gift.rivalSets++; }
+        buy(cu, best.l, best.v);
       }
     }
     };
@@ -1260,43 +1308,49 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     days.push(rec);
 
     // ---- 하루 안에서 쓰는 함수들 ----
-    function ctxFor(cu: Customer, sel: Seller, cropId: string): BuyContext {
+    /** gift: 선물 목적 구매 (선물 이벤트의 예산·가격 민감도·브랜드 선물 이벤트 점수는 이때만) */
+    function ctxFor(cu: Customer, sel: Seller, cropId: string, gift = false): BuyContext {
       const region = pool.regions[cu.regionIndex]!;
       const fs = sel.isPlayer ? funnel.get(cu.stage)! : undefined;
+      const fx = fxOf(cu.personaIndex);
       return {
         relation: cu.relation.get(sel.id) ?? 0,
         trustPenalty: fs?.trustPenalty ?? 0,
-        priceSensitivityMultiplier: (fs?.priceSensitivityMultiplier ?? 1) * fxOf(cu.personaIndex).priceSensitivity
+        priceSensitivityMultiplier: (fs?.priceSensitivityMultiplier ?? 1) * (gift ? fx.giftPriceSensitivity : fx.priceSensitivity)
           * (sel.isPlayer ? crmOf(cu).reduce((a, x) => a * x.priceSensitivityMultiplier, 1) : 1)
           * (sel.isPlayer && (cu.stage === "repeat" || cu.stage === "advocate") ? 1 - brand.loyalty * brandEquity : 1),
         extraShipping: region.extraShipping,
         deliveryDays: region.deliveryDays,
-        budgetMultiplier: fxOf(cu.personaIndex).budget,
+        budgetMultiplier: gift ? fx.giftBudget : fx.budget,
         cropBoost: fxOf(cu.personaIndex).cropBoost,
         rememberedPrice: cu.lastPaid.get(cropId) ?? NaN,
         memoryWeight: P.referenceMemory.weight,
         lossAversion: P.referenceMemory.lossAversion,
         brandBoost: sel.isPlayer
-          ? [...fxOf(cu.personaIndex).kinds].reduce((a, k) => a + (brand.eventBonus[k as "gift"] ?? 0), 0) * brandEquity
+          ? [...fx.kinds].filter((k) => (k === "gift") === gift).reduce((a, k) => a + (brand.eventBonus[k as "gift"] ?? 0), 0) * brandEquity
           : 0,
       };
     }
 
-    function chooseFor(cu: Customer, ch: Channel, ci: number) {
+    /**
+     * 고를 상품: 자기 소비는 일반 상품끼리, 선물 목적(gift)은 온라인이면 선물 세트끼리(내 것 + 경쟁 농가),
+     * 오프라인이면 그 시장의 일반 상품(상자째 선물)
+     */
+    function chooseFor(cu: Customer, ch: Channel, ci: number, gift = false) {
       let best: { l: Listing; v: number } | undefined;
       const consider = (l: Listing, visible: number) => {
         if (l.stock <= 0 || rng.demand.next() >= visible) return;
-        const v = surplus(c, cu, l, ctxFor(cu, l.seller, l.crop.id), FI) + rng.demand.normal(0, 0.03 * valueRef(l));
+        const v = surplus(c, cu, l, ctxFor(cu, l.seller, l.crop.id, gift), FI) + rng.demand.normal(0, 0.03 * valueRef(l));
         if (v > 0 && (!best || v > best.v)) best = { l, v };
       };
-      for (const l of npcGroups.get(`${ch}:${ci}`) ?? []) consider(l, l.seller.exposure);
+      const giftSets = gift && ch === "online";
+      for (const l of npcGroups.get(giftSets ? `gift:${ci}` : `${ch}:${ci}`) ?? []) consider(l, l.seller.exposure);
       if (ch === "online") {
         const vis = funnel.get(cu.stage)!.playerVisibility;
         const knowsMe = crmOf(cu).some((x) => x.alwaysVisible);
         const loyal = cu.stage === "repeat" || cu.stage === "advocate";
-        const giftBuyer = fxOf(cu.personaIndex).kinds.has("gift");
         for (const l of playerListings.get(ci) ?? []) {
-          if (l.gift && !giftBuyer) continue;
+          if (!!l.gift !== giftSets) continue;
           consider(l, knowsMe ? 1 : loyal ? vis : vis * priceExposure(l, cu.priceSensitivity));
         }
       }
@@ -1305,7 +1359,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
 
     /** 가격 비교 노출: 경쟁 중앙값보다 비싸면 검색 순위가 밀리고, 싸면 더 보임 */
     function priceExposure(l: Listing, priceSensitivity: number): number {
-      const med = marketMedianToday.get(l.crop.id);
+      // 선물 세트는 경쟁 선물 세트 값과 비교 (없으면 노출 그대로)
+      const med = l.gift ? giftMedianToday.get(l.crop.id) : marketMedianToday.get(l.crop.id);
       if (!med) return 1;
       const pc = P.priceComparison;
       // 선별한 등급 상품은 같은 등급끼리 비교한다고 봄: 등급만큼 올린 값은 비싼 것으로 치지 않음
@@ -1320,7 +1375,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (cu.needRate[ci] === 0) continue;
         for (const l of ls) {
           if (l.stock <= 0 || (l.gift && !fxOf(cu.personaIndex).kinds.has("gift"))) continue;
-          const v = surplus(c, cu, l, ctxFor(cu, player, l.crop.id), FI);
+          const v = surplus(c, cu, l, ctxFor(cu, player, l.crop.id, !!l.gift), FI);
           if (v > -Infinity && (!best || v > best.v)) best = { l, v };
         }
       }
@@ -1467,9 +1522,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
 
     /** 대표 구매자 기준으로 NPC 상품에 수요를 나눕니다 (softmax, 사지 않음 선택지 포함). */
-    function npcAggregate(rep: Buyer, ch: Channel, ci: number, want: number, fx: EventEffect) {
-      const ctx: BuyContext = { ...NEUTRAL, budgetMultiplier: fx.budget, priceSensitivityMultiplier: fx.priceSensitivity, cropBoost: fx.cropBoost };
-      const ls = (npcGroups.get(`${ch}:${ci}`) ?? []).filter((l) => l.stock > 0);
+    function npcAggregate(rep: Buyer, key: string, want: number, ctx: BuyContext) {
+      const ls = (npcGroups.get(key) ?? []).filter((l) => l.stock > 0);
       const T = eco.npcMarket.softmaxTemperature;
       const ws = ls.map((l) => {
         const v = surplus(c, rep, l, ctx, FI);
@@ -1485,7 +1539,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         countCrop(l.crop.id, q, false);
         const st = npcStats.get(l.seller.id)!;
         st.units += q; st.revenue += q * (l.price + l.seller.customerShippingFee);
-        if (ch === "online") st.onlineUnits += q;
+        if (l.channel === "online") st.onlineUnits += q;
       });
       npcUnmet += Math.max(0, Math.round(want) - sold);
     }

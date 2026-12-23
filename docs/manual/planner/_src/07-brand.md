@@ -24,6 +24,14 @@
 
 이벤트 기간에는 대상 페르소나의 필요도·예산·가격 민감도와 대상 작물 선호가 바뀝니다. 대상이 정해진 이벤트(선물 등)는 태그가 맞는 페르소나에만 적용됩니다.
 
+**구매 목적: 자기가 먹을 것과 선물할 것** (`DESIGN.md` 10-27)
+- 선물 이벤트의 필요도 배수는 자기 소비 필요도를 늘리지 않습니다. 평소 필요도 × (배수 − 1)만큼 **선물 필요도**가 따로 쌓이고, 1이 되면 선물을 하나 삽니다. 예산·가격 민감도 배수도 선물 구매에만 붙습니다.
+- 선물 구매는 온라인이면 **선물 세트끼리** 비교합니다: 내 선물 세트와 경쟁 농가 선물 세트. 오프라인(시장·마트)이면 그곳의 일반 상품을 상자째 선물합니다. 자기 소비 구매에는 선물 세트가 안 보입니다.
+- 내 선물 세트가 없으면 온라인 선물 수요는 경쟁 농가 선물 세트로 갑니다. 선물할 일은 그날 못 사면 사라집니다 (다른 날로 미루지 않음).
+- **경쟁 농가 선물 세트**: 온라인 농가 성향마다 선물 세트를 내는 비율, 그날 물량 중 선물 세트 몫, 포장 품격, 값 배수가 있습니다 (`farmerPersonas.json` `online.giftSet`, 추정).
+
+{{table(["농가 성향", "선물 세트 내는 비율", "물량 몫", "포장 품격", "값 배수"], c.farmerPersonas.filter(x => x.online?.giftSet).map(x => { const g = x.online.giftSet; return [x.name, pct(g.offerShare), pct(g.stockShare), g.presentation, `× ${g.priceMultiplier}`]; }))}}
+
 **명절 성수기 시세**: 명절에는 출하도 늘지만 수요가 더 늘어 값이 오릅니다. 이벤트 기간과 그 며칠 전(대목) 동안 대상 작물의 도매 시세·소매 기준가·경쟁 상품 값이 함께 오릅니다 (가격 고정 모드는 무시). 오르는 폭은 해마다 범위 안에서 새로 정해집니다 (부록 A "요인 값의 변동"). 공판장에 내든 온라인으로 팔든 이때 팔 재고가 있으면 이득입니다.
 
 {{T.events()}}
@@ -65,7 +73,7 @@
 - **브랜드 전략도 개발이 필요합니다**: {{m.pricing.brandStrategies.filter(b => b.requires.length).map(b => `${b.name}(${b.requires.map(r => m.pricing.developmentProjects.find(x => x.id === r).name).join(" → ")})`).join(", ")}} 전략은 괄호 안의 개발이 끝나야 쓸 수 있고, 그 전에는 시장가로 팝니다. 시나리오에 개발 사업을 안 넣었으면 첫 달에 자동으로 시작합니다.
 
 **선물 세트 규칙** (`pricing.json` `giftSet`, 시나리오 `player.giftSets`)
-- 선물 포장 개발이 끝난 뒤, **선물 시즌**(설·어버이날·추석·연말)에만 온라인에 올라가고, **선물 고객**(선물 태그 페르소나)만 봅니다.
+- 선물 포장 개발이 끝난 뒤, **선물 시즌**(설·어버이날·추석·연말)에만 온라인에 올라가고, **선물 목적 구매**(선물 태그 페르소나의 선물 필요도)에서만 경쟁 농가 선물 세트와 비교됩니다.
 - 값은 일반 상품의 {{m.pricing.giftSet.priceMultiplier}}배, 선물 고객이 선물 세트에 두는 기준가도 {{m.pricing.giftSet.refMultiplier}}배입니다.
 - **포장은 과일 품질을 올리지 않습니다.** 포장은 따로 **포장·선물 품격** 요인(`presentation`)입니다: 일반 택배 상자 {{c.factors.find(x => x.id === "presentation").baseline}}(기준), 고급 포장 {{m.pricing.giftSet.presentation}}. 선물을 사는 고객만 이 요인을 봅니다 (선물 전문 고객 가중 {{c.personas.find(x => x.id === "gift_buyer").weights.presentation.mean}}). 고급 포장은 디자인에 산지 이야기를 담아 {{Object.entries(m.pricing.giftSet.attributeBonus).map(([k, v]) => `${c.factors.find(x => x.id === k).name} +${v}`).join(", ")}}.
 - **선물 상자는 {{n(m.pricing.giftSet.lotSize)}}개 단위로 인쇄 주문**합니다 (개당 {{won(m.pricing.giftSet.boxCost)}}, 한 번에 {{won(m.pricing.giftSet.lotSize * m.pricing.giftSet.boxCost)}}). 상자가 떨어지는 순간 다음 묶음을 주문하므로, 다 못 쓰면 상자가 남습니다. 포장재 지원사업 대상입니다.

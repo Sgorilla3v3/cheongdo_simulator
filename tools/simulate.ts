@@ -165,6 +165,8 @@ const h = (f: (d: DayRecord) => number) => Math.round(sum(all, f));
     console.log(`[선물 세트] ${sets.toLocaleString()}세트 · 매출 ${won(sum(all, (d) => d.gift.revenue))} · 달별 ${[...byMonth].map(([mo, q]) => `${mo}월 ${q}`).join(", ") || "없음"} · 선물 상자 인쇄 ${sum(all, (d) => d.gift.boxesOrdered).toLocaleString()}개, 남은 상자 ${all.at(-1)!.gift.boxStock.toLocaleString()}개`);
     const pre = sum(all, (d) => d.gift.preorders);
     const ro = sum(all, (d) => d.gift.retailOrdered);
+    const occ = sum(all, (d) => d.gift.occasions);
+    if (occ) console.log(`  선물 목적 구매(온라인, 나를 아는 고객) ${occ.toLocaleString()}건 · 경쟁 농가 선물 세트로 간 것 ${sum(all, (d) => d.gift.rivalSets).toLocaleString()}건`);
     if (ro) console.log(`  선물 세트 납품: 발주 ${ro.toLocaleString()} · 납품 ${sum(all, (d) => d.gift.retailDelivered).toLocaleString()} · 반품(폐기) ${sum(all, (d) => d.gift.retailReturned).toLocaleString()} · 못 채움 ${sum(all, (d) => d.gift.retailShort).toLocaleString()} · 받은 돈 ${won(sum(all, (d) => d.gift.retailRevenue))} (수수료 뗀 뒤)`);
     const co = sum(all, (d) => d.gift.corpOrders);
     if (co) console.log(`  기업·단체 주문: ${co.toLocaleString()}건 (재고가 없어 못 받음 ${sum(all, (d) => d.gift.corpDeclined).toLocaleString()}) · 보낸 세트 ${sum(all, (d) => d.gift.corpSets).toLocaleString()} · 받은 돈 ${won(sum(all, (d) => d.gift.corpRevenue))} (배송비 농가 부담)`);

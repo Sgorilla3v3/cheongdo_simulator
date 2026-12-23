@@ -115,7 +115,8 @@
           "freshness": 0.7
         },
         "exposure": 0.05,
-        "customerShippingFee": 3500
+        "customerShippingFee": 3500,
+        "giftSet": { "offerShare": 0.3, "stockShare": 0.3, "presentation": 0.5, "priceMultiplier": 1.4, "verified": false, "note": "직거래 겸업: 일부만 간이 선물 상자. 비율·포장 품격·값 배수 모두 추정 (구매 목적 분리, DESIGN 10-27)" }
       },
       "cropsPerFarm": {
         "min": 2,
@@ -155,7 +156,8 @@
           "freshness": 0.75
         },
         "exposure": 0.15,
-        "customerShippingFee": 3000
+        "customerShippingFee": 3000,
+        "giftSet": { "offerShare": 0.6, "stockShare": 0.4, "presentation": 0.7, "priceMultiplier": 1.5, "verified": false, "note": "온라인 전문: 명절 기획전 참여. 비율·포장 품격·값 배수 모두 추정 (구매 목적 분리, DESIGN 10-27)" }
       },
       "cropsPerFarm": {
         "min": 2,
@@ -194,7 +196,8 @@
           "freshness": 0.7
         },
         "exposure": 0.1,
-        "customerShippingFee": 3000
+        "customerShippingFee": 3000,
+        "giftSet": { "offerShare": 0.7, "stockShare": 0.4, "presentation": 0.7, "priceMultiplier": 1.45, "verified": false, "note": "영농법인·작목반: 공동 선물 상자. 비율·포장 품격·값 배수 모두 추정 (구매 목적 분리, DESIGN 10-27)" }
       },
       "cropsPerFarm": {
         "min": 1,
@@ -238,7 +241,8 @@
           "freshness": 0.8
         },
         "exposure": 0.5,
-        "customerShippingFee": 0
+        "customerShippingFee": 0,
+        "giftSet": { "offerShare": 0.9, "stockShare": 0.5, "presentation": 0.85, "priceMultiplier": 1.6, "verified": false, "note": "브랜드 농장: 디자인 선물 세트. 비율·포장 품격·값 배수 모두 추정 (구매 목적 분리, DESIGN 10-27)" }
       },
       "cropsPerFarm": {
         "min": 1,

@@ -168,7 +168,7 @@ const T = {
   personas: () => table(["페르소나", "비율", "온라인 선호", "가격 민감도", "품질 가중치", "원산지 가중치", "태그"], c.personas.map((p) => [
     p.name, pct(p.share), f(p.onlinePreference.mean), f(p.priceSensitivity.mean), f(p.weights["quality"]?.mean ?? 0), f(p.weights["origin"]?.mean ?? 0), (p.tags ?? []).join(", ")])),
   events: () => table(["이벤트", "달", "대상", "필요도", "예산", "가격 민감도", "성수기 시세"], c.calendar.events.map((e) => [
-    e.name, `${e.month}월`, e.tags.length ? e.tags.join(", ") : "모두", `× ${e.needMultiplier}`, `× ${e.budgetMultiplier}`, `× ${e.priceSensitivityMultiplier}`,
+    e.name, `${e.month}월`, e.tags.length ? e.tags.join(", ") : "모두", e.kind === "gift" ? `선물 필요도 + ${e.needMultiplier - 1}배` : `× ${e.needMultiplier}`, `× ${e.budgetMultiplier}`, `× ${e.priceSensitivityMultiplier}`,
     e.priceLift ? `+${varRange(`c.calendar.events[${e.id}].priceLift`, e.priceLift)} (${e.priceLeadDays}일 전부터)` : "—"])),
   /** 해마다 다시 뽑는 요인 값의 범위 (content/variation.json) */
   variation: () => table(["값", "평균 (데이터)", "해마다 범위", "메모"], c.variation.flatMap((v) => resolvePath({ c, m }, v.path).map((s) => {
