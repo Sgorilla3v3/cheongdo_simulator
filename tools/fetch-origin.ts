@@ -23,7 +23,9 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const ROOT = join(import.meta.dirname, "..");
-const BASE = "https://apis.data.go.kr/B552845/originTrialHall";
+// --url 로 요청 주소 전체를 주면 그 주소를 씀 (마이페이지 활용신청 현황·명세서에 있는 주소, ? 앞까지)
+const URL_ARG = (() => { const i = process.argv.indexOf("--url"); return i >= 0 ? process.argv[i + 1]?.split("?")[0]?.replace(/\/+$/, "") : undefined; })();
+let BASE = URL_ARG ?? "https://apis.data.go.kr/B552845/originTrialHall";
 const OUT = join(ROOT, "data", "origin");
 const PAGE = 1000;
 const OPS = ["trades", "trade", "list", "info", "getTrades", "originTrialHall", ""];
@@ -40,7 +42,7 @@ const key = process.env.DATA_GO_KR_ORIGIN_KEY || process.env.DATA_GO_KR_KEY;
 if (!key) { console.error(`인증키가 없습니다. ${ENV_FILE} 에 DATA_GO_KR_KEY=인증키 를 적어 주세요.`); process.exit(1); }
 
 type Row = Record<string, string>;
-type Api = { op: string; dateFmt: "compact" | "dash"; fields?: string[]; halls?: string[]; hallNames?: Record<string, string> };
+type Api = { base?: string; op: string; dateFmt: "compact" | "dash"; fields?: string[]; halls?: string[]; hallNames?: Record<string, string> };
 class ApiError extends Error { constructor(public kind: "noService" | "limit" | "key" | "param" | "other", msg: string) { super(msg); } }
 let calls = 0;
 
@@ -105,9 +107,9 @@ const csvCell = (v: unknown) => { const s = String(v ?? ""); return /[",\n\r]/.t
 /** 기능 경로·날짜 형식 찾기 */
 async function probe(day: string, halls: string[]): Promise<Api> {
   const apiPath = join(OUT, "api.json");
-  if (existsSync(apiPath)) return JSON.parse(readFileSync(apiPath, "utf8"));
-  console.log("[1/3] 기능 경로 찾기 (처음 한 번)");
-  for (const op of OPS) {
+  if (existsSync(apiPath) && !URL_ARG) { const saved: Api = JSON.parse(readFileSync(apiPath, "utf8")); if (saved.base) BASE = saved.base; return saved; }
+  console.log(`[1/3] 기능 경로 찾기 (${BASE})`);
+  for (const op of URL_ARG ? [""] : OPS) {
     for (const dateFmt of ["compact", "dash"] as const) {
       const cond: Record<string, string> = { "clcln_ymd::EQ": fmt(day, dateFmt) };
       if (halls[0]) cond["trhl_cd::EQ"] = halls[0];
@@ -115,11 +117,11 @@ async function probe(day: string, halls: string[]): Promise<Api> {
         const { rows, total } = await call(op, cond, 1, 10);
         console.log(`  /${op} (날짜 ${fmt(day, dateFmt)}): 응답 있음, ${total}행`);
         if (!rows.length && dateFmt === "compact") continue; // 다른 날짜 형식도 해 봄
-        return { op, dateFmt, fields: rows[0] ? Object.keys(rows[0]) : undefined };
+        return { base: BASE, op, dateFmt, fields: rows[0] ? Object.keys(rows[0]) : undefined };
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
         if (e.kind === "noService") { console.log(`  /${op}: 없음`); break; }
-        if (e.kind === "param") { console.log(`  /${op}: 응답 있음 (${e.message}), 공판장 코드가 필요할 수 있음`); return { op, dateFmt }; }
+        if (e.kind === "param") { console.log(`  /${op}: 응답 있음 (${e.message}), 공판장 코드가 필요할 수 있음`); return { base: BASE, op, dateFmt }; }
         throw e;
       }
     }
@@ -182,6 +184,8 @@ async function fetchRange(api: Api, halls: string[], from: string, to: string) {
 }
 
 function gitPush() {
+  const changed = execFileSync("git", ["status", "--porcelain", "data/origin"], { cwd: ROOT, encoding: "utf8" }).trim();
+  if (!changed) { console.log("올릴 새 자료가 없어 push하지 않았습니다."); return; }
   const git = (...a: string[]) => execFileSync("git", a, { stdio: "inherit", cwd: ROOT });
   try {
     git("add", "data/origin");
@@ -223,7 +227,7 @@ try {
 
   if (e instanceof ApiError && e.kind === "limit") console.error("\n하루 호출 한도에 닿았습니다. 받은 만큼 저장했습니다. 내일 같은 명령을 다시 실행하면 이어 받습니다.");
   else if (e instanceof ApiError && e.kind === "key") console.error(`\n인증키가 이 API에 아직 등록되지 않았습니다. 데이터포털에서 '전국 산지공판장 거래정보 조회' 활용신청을 했는지, 승인 뒤 1~2시간 지났는지 확인해 주세요.\n${e.message}`);
-  else if (e instanceof ApiError && e.kind === "noService") console.error("\n기능 경로를 찾지 못했습니다. 데이터포털 마이페이지 활용신청 현황에서 이 API의 요청 주소 전체(인증키 빼고)나 첨부 명세서를 알려 주세요.");
+  else if (e instanceof ApiError && e.kind === "noService") console.error(`\n이 주소에는 서비스가 없습니다 (${BASE}).\n데이터포털 마이페이지 → 활용신청 현황 → 이 API → 요청 주소(또는 명세서의 "요청주소")를 찾아 이렇게 실행해 주세요:\n  npm run fetch-origin -- auto --url https://apis.data.go.kr/.../... --push`);
   else console.error("\n오류:", (e as Error).message);
 }
 console.log(`호출 ${calls}건`);
