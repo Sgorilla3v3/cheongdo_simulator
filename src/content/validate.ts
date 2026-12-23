@@ -184,6 +184,7 @@ export function validateMarketing(c: Content, m: Marketing): Issue[] {
     for (const r of gs.requires) if (!projIds.has(r)) err(`선물 세트: 없는 개발 사업 '${r}'`);
     for (const k of Object.keys(gs.attributeBonus)) if (!factorIdSet.has(k)) err(`선물 세트: 없는 결정 요인 '${k}'`);
     if (!factorIdSet.has("presentation")) err("선물 세트: factors.json에 포장·선물 품격 요인 'presentation'이 없음");
+    else if (c.factors.find((f) => f.id === "presentation")!.scope !== "package") err("factors.json: 포장·선물 품격 'presentation'은 scope 'package'여야 함 (포장 몫에만 붙음)");
     if (gs.attributeBonus.quality) warn("선물 세트: 포장이 과일 품질을 올림 (attributeBonus.quality). 포장은 presentation으로");
     for (const r of gs.retail) if (r.minPresentation > r.expectedPresentation) err(`선물 세트 납품 ${r.buyer}: 포장 기준이 기대 수준보다 높음`);
     const meets = [...gs.retail.map((r) => [r.buyer, r.meeting] as const), ["기업", gs.corporate?.meeting] as const];

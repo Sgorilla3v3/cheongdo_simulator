@@ -263,7 +263,7 @@ const T = {
  * 구매 판단 풀이: 페르소나 대표 고객이 이 가격의 상품을 볼 때 지불의사와 이득을 단계별로 계산
  * attrs: 결정 요인 값 (없으면 예시 농장 값), extra: 퍼널·관계·기억 등 상황
  */
-function explainBuy(personaId: string, cropId: string, price: number, opts: { attrs?: Record<string, number>; ref?: number; ship?: number; ctx?: Partial<BuyContext> } = {}) {
+function explainBuy(personaId: string, cropId: string, price: number, opts: { attrs?: Record<string, number>; ref?: number; packageRef?: number; productBonus?: Record<string, number>; ship?: number; ctx?: Partial<BuyContext> } = {}) {
   const pi = c.personas.findIndex((p) => p.id === personaId);
   const b = representative(c, pi);
   const cr = crop(cropId);
@@ -272,11 +272,17 @@ function explainBuy(personaId: string, cropId: string, price: number, opts: { at
   const ctx: BuyContext = { ...NEUTRAL, ...opts.ctx };
   const ship = opts.ship ?? exS.player.customerShippingFee;
   const seller = { customerShippingFee: ship } as never;
-  const listing = { seller, crop: cr, channel: "online" as const, categoryIndex: 0, price, ref, stock: 1, attributes: Float64Array.from(attrs) };
-  const terms = c.factors.map((fa, i) => ({ name: fa.name, w: b.weights[i]!, a: attrs[i]!, base: fa.baseline, v: b.weights[i]! * (attrs[i]! - fa.baseline) }));
-  const score = 1 + b.relationWeight * ctx.relation - ctx.trustPenalty + ctx.brandBoost + terms.reduce((a, x) => a + x.v, 0);
+  const pb = c.factors.map((fa) => opts.productBonus?.[fa.id] ?? 0);
+  const pkg = opts.packageRef ?? 0;
+  const listing = { seller, crop: cr, channel: "online" as const, categoryIndex: 0, price, ref, packageRef: pkg, productBonus: Float64Array.from(pb), stock: 1, attributes: Float64Array.from(attrs) };
+  const terms = c.factors.map((fa, i) => ({ name: fa.name, scope: fa.scope, w: b.weights[i]!, a: attrs[i]!, base: fa.baseline, v: b.weights[i]! * (attrs[i]! - fa.baseline) + (fa.scope === "listing" ? b.weights[i]! * pb[i]! : 0) }));
+  // 상품 전체 항 (관계·신뢰·이벤트·평점·상품 가산), 원물 항, 포장 항
+  const whole = b.relationWeight * ctx.relation - ctx.trustPenalty + ctx.brandBoost + terms.filter((x) => x.scope === "listing").reduce((a, x) => a + x.v, 0) + c.factors.reduce((a, fa, i) => a + (fa.scope === "listing" ? 0 : b.weights[i]! * pb[i]!), 0);
+  const raw = terms.filter((x) => x.scope === "raw").reduce((a, x) => a + x.v, 0), pack = terms.filter((x) => x.scope === "package").reduce((a, x) => a + x.v, 0);
+  /** 원물 점수 (포장 몫이 없으면 이것이 전체 점수) */
+  const score = 1 + whole + raw;
   const affinity = b.persona.cropAffinity[cropId] ?? 1;
-  const wtp = ref * affinity * score;
+  const wtp = affinity * (ref * score + pkg * (1 + whole + pack));
   const ps = b.priceSensitivity * ctx.priceSensitivityMultiplier;
   return { persona: b.persona, b, terms, score, affinity, wtp, ps, cost: price + ship, surplus: surplus(c, b, listing, ctx, -1), budget: b.budget };
 }

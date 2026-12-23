@@ -1,5 +1,5 @@
 {
-  "_note": "needRate: 게임 하루당 품목군 필요도 증가량(1.0이 되면 1단위 구매 검토). weights 평균/편차로 고객 개인차를 만듭니다. presentation(포장·선물 품격) 가중은 선물을 사는 페르소나에만, 선물 전문 0.6, 나머지 0.2~0.3 (추정, verified: false).",
+  "_note": "needRate: 게임 하루당 품목군 필요도 증가량(1.0이 되면 1단위 구매 검토). weights 평균/편차로 고객 개인차를 만듭니다. presentation(포장·선물 품격) 가중은 선물을 사는 페르소나에만, 선물 전문 0.6, 나머지 0.2~0.3 (추정, verified: false). origin(원산지·청도) 가중은 DESIGN 10-26에서 약 절반으로 낮춤: 원산지표시 지불의사는 판매가의 2.4~3.2%, 인증마크 7~32%(KREI). 청도 농가(0.85)의 가산이 고객 평균 약 5%, 특산물 마니아 약 22%가 되게 (추정, verified: false).",
   "personas": [
     {
       "id": "thrifty_parent",
@@ -25,8 +25,8 @@
           "sd": 0.1
         },
         "origin": {
-          "mean": 0.05,
-          "sd": 0.05
+          "mean": 0.03,
+          "sd": 0.025
         },
         "freshness": {
           "mean": 0.2,
@@ -88,8 +88,8 @@
           "sd": 0.1
         },
         "origin": {
-          "mean": 0.05,
-          "sd": 0.05
+          "mean": 0.03,
+          "sd": 0.025
         },
         "freshness": {
           "mean": 0.4,
@@ -155,8 +155,8 @@
           "sd": 0.1
         },
         "origin": {
-          "mean": 0.3,
-          "sd": 0.1
+          "mean": 0.15,
+          "sd": 0.05
         },
         "freshness": {
           "mean": 0.5,
@@ -220,8 +220,8 @@
           "sd": 0.1
         },
         "origin": {
-          "mean": 0.4,
-          "sd": 0.1
+          "mean": 0.2,
+          "sd": 0.05
         },
         "freshness": {
           "mean": 0.2,
@@ -286,8 +286,8 @@
           "sd": 0.1
         },
         "origin": {
-          "mean": 0.2,
-          "sd": 0.1
+          "mean": 0.1,
+          "sd": 0.05
         },
         "freshness": {
           "mean": 0.3,
@@ -348,8 +348,8 @@
           "sd": 0.15
         },
         "origin": {
-          "mean": 0.1,
-          "sd": 0.05
+          "mean": 0.05,
+          "sd": 0.025
         },
         "freshness": {
           "mean": 0.3,
@@ -408,8 +408,8 @@
           "sd": 0.1
         },
         "origin": {
-          "mean": 1.0,
-          "sd": 0.15
+          "mean": 0.4,
+          "sd": 0.075
         },
         "freshness": {
           "mean": 0.3,
@@ -475,8 +475,8 @@
           "sd": 0.15
         },
         "origin": {
-          "mean": 0.05,
-          "sd": 0.05
+          "mean": 0.03,
+          "sd": 0.025
         },
         "freshness": {
           "mean": 0.2,
@@ -541,8 +541,8 @@
           "sd": 0.15
         },
         "origin": {
-          "mean": 0.1,
-          "sd": 0.05
+          "mean": 0.05,
+          "sd": 0.025
         },
         "freshness": {
           "mean": 0.3,
@@ -608,8 +608,8 @@
           "sd": 0.05
         },
         "origin": {
-          "mean": 0.3,
-          "sd": 0.1
+          "mean": 0.15,
+          "sd": 0.05
         },
         "freshness": {
           "mean": 0.3,
@@ -670,8 +670,8 @@
           "sd": 0.05
         },
         "origin": {
-          "mean": 0.1,
-          "sd": 0.05
+          "mean": 0.05,
+          "sd": 0.025
         },
         "freshness": {
           "mean": 0.3,

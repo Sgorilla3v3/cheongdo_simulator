@@ -50,7 +50,12 @@ export const CalendarSchema = z.object({
 
 export const CategorySchema = z.object({ id: z.string(), name: z.string() });
 
-export const FactorSchema = z.object({ id: z.string(), name: z.string(), baseline: Unit01 });
+/**
+ * 결정 요인. scope = 어디에 붙는 값인가:
+ * raw 원물(과일 자체: 품질·신선도·원산지) → 과일 값에만 곱함, package 포장(선물 품격) → 포장·선물 값에만,
+ * listing 상품·판매자 전체(리뷰 평점) → 둘 다
+ */
+export const FactorSchema = z.object({ id: z.string(), name: z.string(), baseline: Unit01, scope: z.enum(["raw", "package", "listing"]).default("raw") });
 /**
  * 바이어 상담 (선물 세트 납품·기업 견적). 점수 = Σ 가중 × 항목, 통과 확률 = 1 / (1 + exp(−(점수 − passScore) ÷ spread)).
  * 항목: quality 과일 품질 − 업체 기준, presentation 포장 품격 − 업체 기대, price 정보 수준 협상(가격표 근거), brand 브랜드 신뢰 − 0.3, track 납품 실적(시즌 수 ÷ 4, 최대 1)

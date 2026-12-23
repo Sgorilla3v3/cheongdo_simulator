@@ -8,7 +8,7 @@ import { Inventory, storageDays, arrivalValue, type TakenPart, type GradeOrder }
 import { chooseMethod, parcelQuote, volumeBase } from "./parcel.ts";
 import { activeEvents, channelNeed, eventEffect, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
-import { NEUTRAL, satisfaction, surplus, type BuyContext, type Listing } from "./market.ts";
+import { NEUTRAL, satisfaction, surplus, valueRef, type BuyContext, type Listing } from "./market.ts";
 import { drawVariation } from "./variation.ts";
 import { Rng, hashSeed, median } from "./rng.ts";
 import { generateFarms, type Farm } from "./farms.ts";
@@ -233,6 +233,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   setBrand();
   const giftBonus = new Float64Array(c.factors.length);
   for (const [k, v] of Object.entries(GS?.attributeBonus ?? {})) { const i = c.factors.findIndex((f) => f.id === k); if (i >= 0) giftBonus[i] = v; }
+  /** 선물 세트 상품 가산 = 브랜드 가산 + 선물 디자인 가산 */
+  const giftProductBonus = (pb: Float64Array) => Float64Array.from(pb, (v, i) => v + giftBonus[i]!);
   /** 포장·선물 품격 요인 (없으면 −1). 일반 상품은 baseline, 선물 세트는 포장 단계의 값 */
   const PRI = c.factors.findIndex((f) => f.id === "presentation");
   const presBase = PRI >= 0 ? c.factors[PRI]!.baseline : 0;
@@ -782,12 +784,14 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         const ref = market.retailRef(crop, date.month) * ratio * prem;
         const attrs = Float64Array.from(player.attributes);
         if (FI >= 0) attrs[FI] = player.attributes[FI]! * inv.oldestValue(cropId, day);
-        for (let f = 0; f < attrs.length; f++) attrs[f] = Math.min(1, attrs[f]! + brandBonus[f]! * brandEquity);
+        // 브랜드는 과일을 바꾸지 않고 상품을 바꿈: 요인 값이 아니라 상품 가산으로 (만족도·입점 심사는 과일 그대로)
+        const pb = Float64Array.from(brandBonus, (v) => v * brandEquity);
         const ci = catIdx.get(crop.category)!;
         if (!playerListings.has(ci)) playerListings.set(ci, []);
         const listing: Listing = {
           seller: player, crop, channel: "online", categoryIndex: ci, ref,
           price: Math.round(playerPrice(crop, ci) * ratio * prem), stock: Math.floor((inv.stock(cropId) + (openUnit.get(cropId)?.kg ?? 0) / (crop.farming?.unitKg ?? 5)) / ratio), attributes: attrs,
+          productBonus: pb.some((v) => v !== 0) ? pb : undefined,
         };
         const allStock = listing.stock;
         listing.stock = Math.max(0, allStock - Math.ceil((giftHoldOf(cropId) + reservedOf(cropId)) / ratio));
@@ -795,10 +799,10 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         // 선물 세트: 선물 포장 개발이 끝났고 오늘이 선물 시즌이면 같은 재고로 선물 세트도 올림 (선물 고객만 봄)
         const gm = giftCrops.get(cropId);
         if (gm && GS && ready(GS.requires) && giftSeasonToday) {
+          // 선물 세트 = 같은 과일(원물 값 ref) + 포장·선물 몫(ref × (배수 − 1)). 디자인 가산은 상품 가산
           const ga = Float64Array.from(attrs);
-          for (let f = 0; f < ga.length; f++) ga[f] = Math.min(1, ga[f]! + giftBonus[f]!);
           if (PRI >= 0) ga[PRI] = giftPres;
-          playerListings.get(ci)!.push({ ...listing, stock: Math.max(0, allStock - Math.ceil(reservedOf(cropId) / ratio)), ref: ref * GS.refMultiplier, price: Math.round(listing.price * gm), attributes: ga, gift: true });
+          playerListings.get(ci)!.push({ ...listing, stock: Math.max(0, allStock - Math.ceil(reservedOf(cropId) / ratio)), packageRef: ref * (GS.refMultiplier - 1), productBonus: giftProductBonus(pb), price: Math.round(listing.price * gm), attributes: ga, gift: true });
         }
         // 명절 예약: 출하일까지 버틸 재고(예약분 제외)만큼 예약을 받음. 예약가는 할인
         if (gm && GS && PRE && preorderCrops.has(cropId) && ready(GS.requires)) {
@@ -806,9 +810,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
             if (!(w.e.crops.includes(cropId) || w.e.categories.includes(crop.category))) continue;
             const lasting = inv.stock(cropId) - inv.expiring(cropId, day, w.shipDay - day) - reservedOf(cropId);
             const ga = Float64Array.from(attrs);
-            for (let f = 0; f < ga.length; f++) ga[f] = Math.min(1, ga[f]! + giftBonus[f]!);
-          if (PRI >= 0) ga[PRI] = giftPres;
-            playerListings.get(ci)!.push({ ...listing, stock: Math.max(0, Math.floor(lasting / ratio)), ref: ref * GS.refMultiplier,
+            if (PRI >= 0) ga[PRI] = giftPres;
+            playerListings.get(ci)!.push({ ...listing, stock: Math.max(0, Math.floor(lasting / ratio)), packageRef: ref * (GS.refMultiplier - 1), productBonus: giftProductBonus(pb),
               price: Math.round(listing.price * gm * (1 - PRE.discount)), attributes: ga, gift: true, preorderDay: w.shipDay });
           }
         }
@@ -1283,7 +1286,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       let best: { l: Listing; v: number } | undefined;
       const consider = (l: Listing, visible: number) => {
         if (l.stock <= 0 || rng.demand.next() >= visible) return;
-        const v = surplus(c, cu, l, ctxFor(cu, l.seller, l.crop.id), FI) + rng.demand.normal(0, 0.03 * l.ref);
+        const v = surplus(c, cu, l, ctxFor(cu, l.seller, l.crop.id), FI) + rng.demand.normal(0, 0.03 * valueRef(l));
         if (v > 0 && (!best || v > best.v)) best = { l, v };
       };
       for (const l of npcGroups.get(`${ch}:${ci}`) ?? []) consider(l, l.seller.exposure);
@@ -1384,7 +1387,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           // 오늘 딴 상온 물량은 당일 포장·발송 (게임 회차가 실제 2일이 넘어 회차 노화를 그대로 쓰면 지나치게 상함)
           const p0 = parts[0];
           const val = transit(p0.harvestDay === day && p0.store === "room" ? { ...p0, wear: 0 } : p0);
-          arrived = Math.min(1, player.attributes[FI]! * val + brandBonus[FI]! * brandEquity);
+          arrived = Math.min(1, player.attributes[FI]! * val);
           rec.arrival.orders++; rec.arrival.valueSum += val;
           if (val <= 0) { rec.arrival.spoiled++; rotten = true; }
         } else if (!sel.isPlayer) {
@@ -1470,7 +1473,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       const T = eco.npcMarket.softmaxTemperature;
       const ws = ls.map((l) => {
         const v = surplus(c, rep, l, ctx, FI);
-        return v > 0 ? l.seller.exposure * Math.exp(Math.min(50, v / (T * l.ref))) : 0;
+        return v > 0 ? l.seller.exposure * Math.exp(Math.min(50, v / (T * valueRef(l)))) : 0;
       });
       const total = 1 + ws.reduce((a, b) => a + b, 0); // 1 = 사지 않음
       let sold = 0;

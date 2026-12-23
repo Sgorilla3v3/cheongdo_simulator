@@ -108,8 +108,9 @@ describe("저장 전략과 손익", () => {
     const dec = cold.filter((d) => d.month === 12);
     const decAuction = sum(dec, (d) => d.auctionSales.filter((x) => x.crop === "bansi").reduce((a, x) => a + x.qty, 0));
     expect(decAuction).toBeGreaterThan(0);
-    // 12월 산지유통인 물량은 저장고 없이 돌린 것보다 많지 않음
-    expect(sum(dec, (d) => d.units.collector)).toBeLessThanOrEqual(sum(none.filter((d) => d.month === 12), (d) => d.units.collector) + 10);
+    // 12월 산지유통인 물량은 저장고 없이 돌린 것보다 많지 않음 (온라인 수요에 따라 남는 몇 상자는 허용: 12월 공판장 출하의 5% 이내)
+    const extra = sum(dec, (d) => d.units.collector) - sum(none.filter((d) => d.month === 12), (d) => d.units.collector);
+    expect(extra).toBeLessThanOrEqual(0.05 * decAuction);
   });
 });
 

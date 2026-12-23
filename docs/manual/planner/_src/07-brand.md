@@ -139,12 +139,12 @@
 
 ### 설날 시즌, 명절 선물 구매자가 내 반시를 볼 때 (선물 브랜드 vs 시장가)
 
-{{(() => { const ev = c.calendar.events.find(e => e.id === "seollal"); const price = crop("bansi").basePrice * eco.outOfSeasonPriceMultiplier; const eqv = 0.6; const rows = [["market", price], ["gift", price * brand("gift").priceIndex]].map(([bid, pr]) => { const b = brand(bid); const attrs = {}; for (const fa of c.factors) attrs[fa.id] = Math.min(1, (exS.player.attributes[fa.id] ?? fa.baseline) + (b.attributeBonus[fa.id] ?? 0)); const st = m.funnel.stages.find(s => s.id === "repeat"); const x = explainBuy("gift_buyer", "bansi", pr, { attrs, ref: price, ctx: { trustPenalty: st.trustPenalty, priceSensitivityMultiplier: st.priceSensitivityMultiplier * ev.priceSensitivityMultiplier * (1 - b.loyalty), relation: 0.3, budgetMultiplier: ev.budgetMultiplier, brandBoost: (b.eventBonus.gift ?? 0) * eqv } }); return [b.name, won(pr), f(x.score, 3), won(x.wtp), won(x.surplus)]; }); return [
+{{(() => { const ev = c.calendar.events.find(e => e.id === "seollal"); const price = crop("bansi").basePrice * eco.outOfSeasonPriceMultiplier; const eqv = 0.6; const sur = []; const rows = [["market", price], ["gift", price * brand("gift").priceIndex]].map(([bid, pr]) => { const b = brand(bid); const attrs = {}; for (const fa of c.factors) attrs[fa.id] = exS.player.attributes[fa.id] ?? fa.baseline; const productBonus = {}; for (const [k, v] of Object.entries(b.attributeBonus)) productBonus[k] = v * eqv; const st = m.funnel.stages.find(s => s.id === "repeat"); const x = explainBuy("gift_buyer", "bansi", pr, { attrs, productBonus, ref: price, ctx: { trustPenalty: st.trustPenalty, priceSensitivityMultiplier: st.priceSensitivityMultiplier * ev.priceSensitivityMultiplier * (1 - b.loyalty), relation: 0.3, budgetMultiplier: ev.budgetMultiplier, brandBoost: (b.eventBonus.gift ?? 0) * eqv } }); sur.push(x.surplus); return [b.name, won(pr), f(x.score, 3), won(x.wtp), won(x.surplus)]; }); return [
 `조건: 재구매 단계, 관계 0.3, 브랜드 신뢰 ${eqv}, 제철 외 기준가 ${won(price)} (반시 ${won(crop("bansi").basePrice)} × ${eco.outOfSeasonPriceMultiplier}). 설날 이벤트: 예산 × ${ev.budgetMultiplier}, 가격 민감도 × ${ev.priceSensitivityMultiplier}.`,
 "",
 table(["브랜드", "판매가", "점수", "지불의사", "이득"], rows),
 "",
-`선물 브랜드는 ${pct(brand("gift").priceIndex - 1)} 비싸게 받지만 품질·원산지 보너스, 이벤트 점수(${brand("gift").eventBonus.gift} × ${eqv}), 단골 가격 민감도 감소(${pct(brand("gift").loyalty)}) 덕에, 이 상황에서는 고객의 이득이 오히려 큽니다. 대신 평소에는 비싼 값 때문에 신규 고객이 덜 들어옵니다 (06장 표에서 온라인 판매량이 가장 적음). 선물 브랜드가 값을 하려면 **명절에 팔 물건**(저장 반시, 선물 세트)이 있어야 합니다.`,
+`선물 브랜드는 ${pct(brand("gift").priceIndex - 1)} 비싸게 받고, 상품 가산(품질·원산지, 과일 값은 그대로), 이벤트 점수(${brand("gift").eventBonus.gift} × ${eqv}), 단골 가격 민감도 감소(${pct(brand("gift").loyalty)})가 붙습니다. 이 상황에서 고객의 이득은 시장가보다 ${sur[1] > sur[0] ? "큽니다" : "작습니다"}. 대신 평소에는 비싼 값 때문에 신규 고객이 덜 들어옵니다 (06장 표에서 온라인 판매량이 가장 적음). 선물 브랜드가 값을 하려면 **명절에 팔 물건**(저장 반시, 선물 세트)이 있어야 합니다.`,
 ].join("\n"); })()}}
 
 ## 조정 값

@@ -14,6 +14,13 @@ export interface Listing {
   attributes: Float64Array;
   /** 선물 세트 (선물 시즌의 선물 고객만 봄) */
   gift?: boolean;
+  /**
+   * 포장·선물 값 (원물 값 ref 위에 얹히는 몫, 일반 상품은 0). 포장 요인(scope package)은 이 몫에만 곱함.
+   * 원물 요인(품질·신선도·원산지)은 ref에만 곱하므로, 선물 포장이 과일 요인의 가산을 부풀리지 않음
+   */
+  packageRef?: number;
+  /** 상품 가산 (브랜드 전략·선물 세트 디자인): 과일 값을 바꾸지 않고 상품 전체에 Σ 고객 가중 × 가산을 더함 */
+  productBonus?: Float64Array;
   /** 명절 예약 상품: 이 날(게임 일) 출하 */
   preorderDay?: number;
 }
@@ -46,20 +53,27 @@ export const NEUTRAL: BuyContext = {
  * 지불의사 = 기준가 × 작물선호 × (1 + Σ 가중치 × (요인값 − 기준값) + 관계 − 신뢰감점)
  * 이득     = 지불의사 − 가격민감도 × (판매가 + 택배비 + 추가 운임 + 손실회피 × 지난번보다 오른 금액)
  */
+/** 고객이 이 상품에 두는 기준 값 전체 (원물 + 포장·선물 몫) */
+export const valueRef = (l: Listing): number => l.ref + (l.packageRef ?? 0);
+
 export function surplus(c: Content, b: Buyer, l: Listing, ctx: BuyContext, freshnessIndex: number): number {
   const cost = l.price + l.seller.customerShippingFee + (l.channel === "online" ? ctx.extraShipping : 0);
   if (cost > b.budget * ctx.budgetMultiplier) return -Infinity;
   const remembered = Number.isNaN(ctx.rememberedPrice) ? undefined : ctx.rememberedPrice;
   const ref = remembered === undefined ? l.ref : (1 - ctx.memoryWeight) * l.ref + ctx.memoryWeight * remembered;
   const rise = remembered === undefined ? 0 : Math.max(0, l.price - remembered);
-  let score = 1 + b.relationWeight * ctx.relation - ctx.trustPenalty + ctx.brandBoost;
+  // 상품 전체 항(관계·신뢰·이벤트·평점·브랜드 가산) + 원물 항(과일 값에만) + 포장 항(포장 값에만)
+  let whole = b.relationWeight * ctx.relation - ctx.trustPenalty + ctx.brandBoost, raw = 0, pack = 0;
   for (let f = 0; f < b.weights.length; f++) {
     let a = l.attributes[f]!;
     if (f === freshnessIndex && l.channel === "online") a = Math.max(0, a - 0.05 * (ctx.deliveryDays - 1));
-    score += b.weights[f]! * (a - c.factors[f]!.baseline);
+    const term = b.weights[f]! * (a - c.factors[f]!.baseline);
+    const scope = c.factors[f]!.scope;
+    if (scope === "listing") whole += term; else if (scope === "package") pack += term; else raw += term;
+    if (l.productBonus) whole += b.weights[f]! * l.productBonus[f]!;
   }
   const boost = ctx.cropBoost.has(l.crop.id) ? 1.2 : 1;
-  const wtp = ref * (b.persona.cropAffinity[l.crop.id] ?? 1) * boost * score;
+  const wtp = (b.persona.cropAffinity[l.crop.id] ?? 1) * boost * (ref * (1 + whole + raw) + (l.packageRef ?? 0) * (1 + whole + pack));
   return wtp - b.priceSensitivity * ctx.priceSensitivityMultiplier * (cost + ctx.lossAversion * rise);
 }
 
@@ -68,5 +82,5 @@ export function surplus(c: Content, b: Buyer, l: Listing, ctx: BuyContext, fresh
 export function satisfaction(l: Listing, surplusValue: number, qualityIndex: number, freshnessIndex: number, arrivedFreshness?: number): number {
   const q = qualityIndex >= 0 ? l.attributes[qualityIndex]! : 0.5;
   const fr = arrivedFreshness ?? (freshnessIndex >= 0 ? l.attributes[freshnessIndex]! : 0.5);
-  return Math.min(1, Math.max(0, 0.5 + (q - 0.5) + 0.5 * (fr - 0.5) + (0.5 * surplusValue) / l.ref));
+  return Math.min(1, Math.max(0, 0.5 + (q - 0.5) + 0.5 * (fr - 0.5) + (0.5 * surplusValue) / valueRef(l)));
 }
