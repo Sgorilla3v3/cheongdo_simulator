@@ -9,6 +9,7 @@
 npm run validate          # 콘텐츠 데이터 검사 (--all: 미검증 경고까지)
 npm run sim               # 시뮬레이션 결과를 터미널 표로 (시나리오 이름: npm run sim -- orchard-gift · --seed 7 --years 2 --day 60)
 npm run report -- orchard-gift   # 시드 42·7·99 보고서를 docs/reports/에 마크다운으로 (--years 3 --seeds 42,7)
+npm run balance                  # 밸런스 기준표 (정보 수준은 시드 10개, 약 1분. --quick은 시드 3개)
 npm run manual            # 기획자 노트 숫자 다시 채우기 (-- --check: 낡았으면 실패)
 npm run crops             # docs/crop-calendar.md 재배력 표 생성
 npm run campaign          # 지역별 잠재 고객, 사업 단계 × 광고 채널별 획득 고객·CAC (--budget 500000 --channel naver_shopping_ads)

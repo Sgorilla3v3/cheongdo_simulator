@@ -5,6 +5,7 @@
   "scripts": {
     "sim": "tsx tools/simulate.ts",
     "report": "tsx tools/report.ts",
+    "balance": "tsx tools/balance.ts",
     "validate": "tsx tools/validate-content.ts",
     "crops": "tsx tools/crop-calendar.ts",
     "campaign": "tsx tools/campaign.ts",
