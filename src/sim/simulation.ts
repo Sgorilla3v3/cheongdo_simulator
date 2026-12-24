@@ -8,7 +8,7 @@ import { Inventory, storageDays, arrivalValue, type TakenPart, type GradeOrder }
 import { chooseMethod, parcelQuote, volumeBase } from "./parcel.ts";
 import { activeEvents, channelNeed, eventEffect, giftNeedExtra, type EventEffect } from "./events.ts";
 import { SupportState, type ApplicationResult } from "./support.ts";
-import { NEUTRAL, satisfaction, surplus, valueRef, type BuyContext, type Listing } from "./market.ts";
+import { NEUTRAL, choiceWeight, satisfaction, surplus, valueRef, type BuyContext, type Listing } from "./market.ts";
 import { drawVariation } from "./variation.ts";
 import { Rng, hashSeed, median } from "./rng.ts";
 import { generateFarms, type Farm, onlineActive, sellingYears } from "./farms.ts";
@@ -98,6 +98,8 @@ export interface SimResult {
   /** npcUnmet 나누기: 사지 않음(로짓의 "안 삼") / 재고가 모자라 못 삼 */
   npcNoBuy: number;
   npcShort: number;
+  /** 나를 아는 고객이 고르러 온 횟수: 산 것, 사지 않음, 그중 내 상품 (DESIGN 10-32) */
+  known: { buys: number; noBuy: number; player: number };
   farms: Farm[];
   playerRating: number;
   spendByChannel: Record<string, number>;
@@ -167,6 +169,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   const npcLeft = new Map<string, number>(); // 농가|작물 → 이월 재고
   const retailCarry = new Map<string, number>();
   const RS = c.farms.retailStock;
+  const CHOICE = eco.choice;
+  /** 나를 아는 고객(개별 고객)이 고르러 온 횟수: 산 것, 사지 않음, 그중 내 상품 (DESIGN 10-32) */
+  const known = { buys: 0, noBuy: 0, player: 0 };
   const perGameDay = cal.realDaysPerMonth / cal.daysPerMonth;
   /** 작물별 저장 장비 최대 보관 일수 (실제 일수) */
   const maxStoreDays = new Map(c.crops.map((cr) => [cr.id, Math.max(0, ...c.storage.map((e) => (e.days as Record<string, number> | undefined)?.[cr.id] ?? 0))]));
@@ -1044,6 +1049,17 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     }
     arrivals.delete(day);
 
+    // 4-a 전) 경쟁 상품 재고를 나를 아는 고객 몫만큼 떼어 둠: 잠재 수요를 먼저 계산하면 경쟁 재고가 먼저 동나
+    // 나를 아는 고객 앞에는 늘 내 상품만 남았음 (선물 세트에서 경쟁 상품과 함께 놓인 적이 없음, DESIGN 10-32).
+    // 몫 = 나를 아는 고객 수 ÷ (나를 아는 고객 + 잠재 고객). 남은 몫은 4-b 뒤 그대로 재고로 남음
+    const latentPeople = pool.latent.reduce((a, row) => a + row.reduce((x, y) => x + y, 0), 0);
+    const knownShare = customers.length / Math.max(1, customers.length + latentPeople);
+    const heldForKnown: [Listing, number][] = [];
+    for (const ls of npcGroups.values()) for (const l of ls) {
+      if (!Number.isFinite(l.stock) || l.stock <= 0) continue;
+      const h = Math.min(l.stock, toInt(l.stock * knownShare, rng.demand, 0, "stochastic"));
+      if (h > 0) { l.stock -= h; heldForKnown.push([l, h]); }
+    }
     // 4-a) 잠재 고객(나를 모르는 사람)의 수요 → NPC 판매자 (페르소나별 묶음 계산)
     for (let pi = 0; pi < reps.length; pi++) {
       const rep = reps[pi]!;
@@ -1062,6 +1078,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
       }
     }
 
+    for (const [l, h] of heldForKnown) l.stock += h;
     // 4-b) 나를 아는 개인 고객의 구매 결정 (플레이어와 NPC가 경쟁)
     // 하루 한 번 결정하되, 고객을 회차(오전·오후)로 나눠 그 회차의 재고·신선도로 삼
     const order = rng.demand.shuffle(customers.slice());
@@ -1392,12 +1409,26 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
      * 오프라인이면 그 시장의 일반 상품(상자째 선물)
      */
     function chooseFor(cu: Customer, ch: Channel, ci: number, gift = false) {
+      const r = chooseRaw(cu, ch, ci, gift);
+      if (!r) known.noBuy++; else { known.buys++; if (r.l.seller.isPlayer) known.player++; }
+      return r;
+    }
+    function chooseRaw(cu: Customer, ch: Channel, ci: number, gift: boolean) {
       let best: { l: Listing; v: number } | undefined;
-      const consider = (l: Listing, visible: number) => {
-        if (l.stock <= 0 || rng.demand.next() >= visible) return;
-        const v = surplus(c, cu, l, ctxFor(cu, l.seller, l.crop.id, gift), FI) + rng.demand.normal(0, 0.03 * valueRef(l));
-        if (v > 0 && (!best || v > best.v)) best = { l, v };
-      };
+      // 확률 선택(로짓): 노출을 무게로 곱하고, 사지 않음 무게와 함께 하나를 뽑음 (DESIGN 10-32)
+      const opts: { l: Listing; v: number; w: number }[] = [];
+      const consider = CHOICE.mode === "logit"
+        ? (l: Listing, visible: number) => {
+          if (l.stock <= 0) return;
+          const v = surplus(c, cu, l, ctxFor(cu, l.seller, l.crop.id, gift), FI);
+          const w = choiceWeight(v, valueRef(l), CHOICE.temperature, visible);
+          if (w > 0) opts.push({ l, v, w });
+        }
+        : (l: Listing, visible: number) => {
+          if (l.stock <= 0 || rng.demand.next() >= visible) return;
+          const v = surplus(c, cu, l, ctxFor(cu, l.seller, l.crop.id, gift), FI) + rng.demand.normal(0, 0.03 * valueRef(l));
+          if (v > 0 && (!best || v > best.v)) best = { l, v };
+        };
       const giftSets = gift && ch === "online";
       for (const l of npcGroups.get(giftSets ? `gift:${ci}` : `${ch}:${ci}`) ?? []) consider(l, l.seller.exposure);
       if (ch === "online") {
@@ -1408,6 +1439,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
           if (!!l.gift !== giftSets) continue;
           consider(l, knowsMe ? 1 : loyal ? vis : vis * priceExposure(l, cu.priceSensitivity));
         }
+      }
+      if (CHOICE.mode === "logit") {
+        let u = rng.demand.next() * (CHOICE.noBuyWeight + opts.reduce((a, o) => a + o.w, 0)) - CHOICE.noBuyWeight;
+        if (u < 0) return undefined; // 사지 않음
+        for (const o of opts) if ((u -= o.w) < 0) return { l: o.l, v: Math.max(0, o.v) };
+        return opts.length ? { l: opts.at(-1)!.l, v: Math.max(0, opts.at(-1)!.v) } : undefined;
       }
       return best;
     }
@@ -1580,12 +1617,12 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     /** 대표 구매자 기준으로 NPC 상품에 수요를 나눕니다 (softmax, 사지 않음 선택지 포함). */
     function npcAggregate(rep: Buyer, key: string, want: number, ctx: BuyContext) {
       const ls = (npcGroups.get(key) ?? []).filter((l) => l.stock > 0);
-      const T = eco.npcMarket.softmaxTemperature;
       const ws = ls.map((l) => {
         const v = surplus(c, rep, l, ctx, FI);
-        return v > 0 ? l.seller.exposure * Math.exp(Math.min(50, v / (T * valueRef(l)))) : 0;
+        // argmax 모드는 예전 식(이득 > 0만), logit은 이득 ≤ 0도 작은 몫 (DESIGN 10-32)
+        return CHOICE.mode === "argmax" && v <= 0 ? 0 : choiceWeight(v, valueRef(l), CHOICE.temperature, l.seller.exposure);
       });
-      const total = 1 + ws.reduce((a, b) => a + b, 0); // 1 = 사지 않음
+      const total = CHOICE.noBuyWeight + ws.reduce((a, b) => a + b, 0); // 사지 않음 무게
       let sold = 0;
       ls.forEach((l, i) => {
         if (!ws[i]) return;
@@ -1599,7 +1636,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         if (l.gift) { st.giftSets += q; st.giftRevenue += q * (l.price + l.seller.customerShippingFee); }
       });
       npcUnmet += Math.max(0, Math.round(want) - sold);
-      const noBuy = want / total;
+      const noBuy = (want * CHOICE.noBuyWeight) / total;
       npcNoBuy += noBuy; npcShort += Math.max(0, want - sold - noBuy);
     }
   }
@@ -1607,7 +1644,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
   return {
     days, customers, pool,
     npc: npc.map((x) => ({ id: x.id, typeId: x.typeId, name: x.name, ...npcStats.get(x.id)! })),
-    npcUnmet, npcNoBuy: Math.round(npcNoBuy), npcShort: Math.round(npcShort), farms,
+    npcUnmet, npcNoBuy: Math.round(npcNoBuy), npcShort: Math.round(npcShort), farms, known,
     playerRating: player.ratingIndex >= 0 ? player.attributes[player.ratingIndex]! : 0,
     spendByChannel, revenueByChannel, cropUnits,
     applications: support.applications,

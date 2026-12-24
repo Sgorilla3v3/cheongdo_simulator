@@ -411,7 +411,16 @@ export const EconomySchema = z.object({
   }),
   outOfSeasonPriceMultiplier: z.number().positive(),
   settlementDays: z.object({ online: z.number().int().min(0), localStore: z.number().int().min(0) }),
-  npcMarket: z.object({ softmaxTemperature: z.number().positive() }),
+  /**
+   * 고르는 방식 (DESIGN 10-32): logit = 상품 몫 ∝ 노출 × exp(이득 ÷ (temperature × 기준가)), 사지 않음 무게 noBuyWeight.
+   * 나를 아는 고객과 나를 모르는 수요가 같은 식. argmax = 예전 방식(보이는 것 중 이득 최대, 비교용)
+   */
+  choice: z.object({
+    mode: z.enum(["logit", "argmax"]).default("logit"),
+    temperature: z.number().positive(),
+    noBuyWeight: z.number().min(0),
+    verified: z.boolean().default(false), note: z.string().optional(),
+  }),
   /** 경영비(노동비·판매비 제외) 구성: 농자재 · 기계 · 기타 */
   costShares: z.record(z.string(), Unit01),
   /** 산지유통인: 모든 작물을 받는 최후의 판매처 (경락 기대가 × priceRate) */

@@ -88,8 +88,12 @@
     "online": 7,
     "localStore": 10
   },
-  "npcMarket": {
-    "softmaxTemperature": 0.08
+  "choice": {
+    "mode": "logit",
+    "temperature": 0.08,
+    "noBuyWeight": 1,
+    "verified": false,
+    "note": "확률 선택(로짓): 몫 ∝ 노출 × exp(이득 ÷ (온도 × 기준가)), 사지 않음 무게 1. 온도·무게는 보정값 (DESIGN 10-32). argmax는 예전 방식 비교용"
   },
   "costShares": {
     "materials": 0.55,

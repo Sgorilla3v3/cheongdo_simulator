@@ -77,6 +77,15 @@ export function surplus(c: Content, b: Buyer, l: Listing, ctx: BuyContext, fresh
   return wtp - b.priceSensitivity * ctx.priceSensitivityMultiplier * (cost + ctx.lossAversion * rise);
 }
 
+/**
+ * 확률 선택(로짓)의 상품 무게 (DESIGN 10-32): 노출 × exp(값 대비 이득 ÷ 온도). 예산 초과(이득 −∞)면 0.
+ * 사지 않음 무게와 함께 나누면 몫이 됩니다
+ */
+export function choiceWeight(v: number, ref: number, temperature: number, exposure: number): number {
+  if (v === -Infinity || exposure <= 0) return 0;
+  return exposure * Math.exp(Math.max(-50, Math.min(50, v / (temperature * ref))));
+}
+
 /** 구매 후 만족도 0~1: 품질·신선도와 가격 대비 이득 */
 /** 받은 뒤 만족도. arrivedFreshness를 주면 상품 정보의 신선도 대신 받은 상품의 신선도로 셈 */
 export function satisfaction(l: Listing, surplusValue: number, qualityIndex: number, freshnessIndex: number, arrivedFreshness?: number): number {
