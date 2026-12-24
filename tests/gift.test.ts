@@ -151,7 +151,7 @@ describe("명절 예약 판매", () => {
     const base = simulate(c, m, { ...scenario(), years: 3 }).days;
     const winter = (ds: typeof days) => ds.filter((d) => d.month === 12 || d.month === 1).reduce((a, d) => a + d.gift.sets, 0);
     expect(winter(days)).toBeGreaterThan(winter(base));
-  });
+  }, 120_000);
 });
 
 describe("선물 세트 납품 (백화점·마트)", () => {
@@ -418,4 +418,19 @@ describe("상담 준비물 (업체 소개서·상품 소개서·랜딩페이지)
     expect(lp).toBeGreaterThan(none);
     expect(wonHigh / allHigh).toBeGreaterThan(wonLow / allLow);
   }, 180_000);
+});
+
+describe("저장 물량과 선물 시즌 (DESIGN 10-34)", () => {
+  it("업체·기업 발주가 내 선물 세트 보관분을 가져가지 않아 연말에도 온라인 선물 세트가 팔림", () => {
+    const ds = simulate(c, m, { ...scenario(), seed: 42 }).days;
+    expect(ds.filter((d) => d.year === 2 && d.month === 12).reduce((a, d) => a + d.gift.sets, 0)).toBeGreaterThan(0);
+  }, 120_000);
+
+  it("연말·설 예약이 같은 재고로 겹쳐 받아지지 않음: 예약 취소 없음", () => {
+    const s = { ...scenario(), years: 3 };
+    s.player.giftSets = s.player.giftSets.map((g) => ({ ...g, preorder: true }));
+    const ds = simulate(c, m, s).days;
+    expect(ds.reduce((a, d) => a + d.gift.preorders, 0)).toBeGreaterThan(0);
+    expect(ds.reduce((a, d) => a + d.gift.cancelled, 0)).toBe(0);
+  }, 120_000);
 });

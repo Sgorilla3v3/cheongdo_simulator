@@ -967,7 +967,8 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         for (const [cropId] of giftCrops) {
           const crop = crops.get(cropId)!;
           if (!(e.crops.includes(cropId) || e.categories.includes(crop.category))) continue;
-          const lasting = inv.stock(cropId) - inv.expiring(cropId, day, CORP.leadDays) - reservedOf(cropId);
+          // 내 선물 세트용 보관분(reserveUnits)은 업체·기업 발주에 내주지 않음 (DESIGN 10-34)
+          const lasting = inv.stock(cropId) - inv.expiring(cropId, day, CORP.leadDays) - reservedOf(cropId) - giftHoldOf(cropId);
           if (!best || lasting > best.lasting) best = { crop, lasting };
         }
         rec.gift.corpOrders++;
@@ -991,7 +992,7 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
         for (const [cropId] of giftCrops) {
           const crop = crops.get(cropId)!;
           if (!(e.crops.includes(cropId) || e.categories.includes(crop.category))) continue;
-          const lasting = inv.stock(cropId) - inv.expiring(cropId, day, plan.r.leadDays) - reservedOf(cropId);
+          const lasting = inv.stock(cropId) - inv.expiring(cropId, day, plan.r.leadDays) - reservedOf(cropId) - giftHoldOf(cropId);
           if (!best || lasting > best.lasting) best = { crop, lasting };
         }
         // 발주량은 바이어 신뢰로, 납품가는 바이어 기준가(소매 기준가 × 선물 세트 가치 × 업체 가격대)에 물량·신뢰 협상을 더해 정함
@@ -1480,6 +1481,9 @@ export function simulate(c: Content, m: Marketing, s: Scenario, opts: { days?: n
     function buy(cu: Customer, l: Listing, v: number) {
       const sel = l.seller;
       l.stock -= 1;
+      // 내 상품(일반·선물 세트·명절 예약)은 같은 재고에서 나감: 같은 작물의 다른 상품 재고도 하나 줄임.
+      // 안 그러면 한 회차 안에 연말·설 예약이 같은 재고로 겹쳐 받아져 설 예약이 취소됨 (DESIGN 10-34)
+      if (sel.isPlayer) for (const o of playerListings.get(l.categoryIndex) ?? []) if (o !== l && o.crop.id === l.crop.id) o.stock = Math.max(0, o.stock - 1);
       if (l.preorderDay !== undefined) {
         // 명절 예약: 지금은 예약만 받고 출하일에 보냄 (매출·비용·만족도는 출하일에)
         reservations.push({ cu, l: { ...l, preorderDay: undefined, stock: 1 }, v, shipDay: l.preorderDay });
